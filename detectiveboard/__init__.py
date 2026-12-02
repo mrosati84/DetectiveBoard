@@ -15,6 +15,7 @@ from detectiveboard.blueprints.connections import (
     bp as connections_blueprint,
 )
 from detectiveboard.blueprints.content import bp as content_blueprint
+from detectiveboard.blueprints.feedback import bp as feedback_blueprint
 from detectiveboard.blueprints.notes import bp as notes_blueprint
 from detectiveboard.blueprints.pages import bp as pages_blueprint
 from detectiveboard.blueprints.share import bp as share_blueprint
@@ -44,6 +45,7 @@ def create_app() -> Flask:
     app.register_blueprint(notes_blueprint)
     app.register_blueprint(connections_blueprint)
     app.register_blueprint(share_blueprint)
+    app.register_blueprint(feedback_blueprint)
 
     register_error_handlers(app)
     return app

@@ -13,6 +13,7 @@
         </div>
         <div id="auth-logged-in" style="display:none;">
             <span id="auth-username"></span>
+            <button class="auth-btn" id="feedback-btn" onclick="openFeedbackModal()">Feedback</button>
             <button class="auth-btn" onclick="logout()">Log out</button>
         </div>
     </div>
@@ -135,6 +136,7 @@
 {% include 'partials/modals/_share_modal.html' %}
 {% include 'partials/modals/_help_modal.html' %}
 {% include 'partials/modals/_export_modal.html' %}
+{% include 'partials/modals/_feedback_modal.html' %}
 
 {% endblock %}
 

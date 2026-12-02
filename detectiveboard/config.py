@@ -13,6 +13,9 @@ UPLOAD_TOO_LARGE_MESSAGE = "File too large. Maximum image size is 1 MB."
 TOKEN_EXPIRY_DAYS = 30
 ALLOWED_CARD_COLORS: set[str] = {"#f5e6c8", "#f5d0c8", "#d5e8d0", "#2a1e14"}
 DEFAULT_SITE_URL = "https://detectiveboard.it.com"
+DEFAULT_GITHUB_REPO = "mrosati84/DetectiveBoard"
+FEEDBACK_TITLE_MAX_LEN = 200
+FEEDBACK_DESCRIPTION_MAX_LEN = 4000
 
 
 def load_config(app: Flask) -> None:
@@ -26,6 +29,11 @@ def load_config(app: Flask) -> None:
     app.config["SECRET_KEY"] = secret_key
     app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES + MAX_MULTIPART_OVERHEAD_BYTES
     app.config["RATE_LIMIT_AUTH"] = os.getenv("RATE_LIMIT_AUTH", "5 per minute")
+    app.config["RATE_LIMIT_FEEDBACK"] = os.getenv("RATE_LIMIT_FEEDBACK", "5 per hour")
+    app.config["GITHUB_TOKEN"] = os.getenv("GITHUB_TOKEN", "").strip()
+    app.config["GITHUB_REPO"] = (
+        os.getenv("GITHUB_REPO") or DEFAULT_GITHUB_REPO
+    ).strip()
     app.config["RATELIMIT_STORAGE_URI"] = os.getenv(
         "RATE_LIMIT_STORAGE_URI", "memory://"
     )

@@ -1,0 +1,34 @@
+<!-- Feedback modal (bug report / feature request) -->
+<div id="feedback-modal-overlay">
+    <div id="feedback-modal" role="dialog" aria-labelledby="feedback-modal-title">
+        <div id="feedback-modal-header">
+            <h2 id="feedback-modal-title">&#128172; Send Feedback</h2>
+            <button id="feedback-modal-close" type="button" onclick="closeFeedbackModal()" title="Close">&times;</button>
+        </div>
+        <form id="feedback-form">
+            <div class="form-group">
+                <label>Type</label>
+                <div class="feedback-type-group">
+                    <label><input type="radio" name="feedback_type" value="bug" checked> &#128027; Bug report</label>
+                    <label><input type="radio" name="feedback_type" value="feature"> &#128161; Feature request</label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="feedback-title">Title <span class="required">*</span></label>
+                <input type="text" id="feedback-title" name="title" required maxlength="200" autocomplete="off"
+                    placeholder="Short summary...">
+            </div>
+            <div class="form-group">
+                <label for="feedback-description">Description <span class="required">*</span></label>
+                <textarea id="feedback-description" name="description" required maxlength="4000" rows="5"
+                    placeholder="Describe the bug (steps to reproduce) or the feature you would like..."></textarea>
+            </div>
+            <div id="feedback-form-error" class="form-error" aria-live="polite"></div>
+            <div id="feedback-form-success" class="form-success" aria-live="polite" style="display:none;"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-secondary" onclick="closeFeedbackModal()">Close</button>
+                <button type="submit" id="feedback-submit-btn" class="btn-primary">Submit</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -207,6 +207,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('card-form').addEventListener('submit', onCreateCard);
     document.getElementById('note-form').addEventListener('submit', onCreateNote);
     document.getElementById('edit-card-form').addEventListener('submit', onSaveEditCard);
+    document.getElementById('feedback-form').addEventListener('submit', onSubmitFeedback);
 
     document.querySelectorAll('#modal-color-picker .color-dot').forEach(dot => {
         dot.addEventListener('click', () => {
@@ -241,6 +242,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('share-modal-overlay').addEventListener('click', (e) => {
         if (e.target === document.getElementById('share-modal-overlay')) closeShareModal();
+    });
+    document.getElementById('feedback-modal-overlay').addEventListener('click', (e) => {
+        if (e.target === document.getElementById('feedback-modal-overlay')) closeFeedbackModal();
     });
 
     document.getElementById('board').addEventListener('click', () => {
@@ -402,6 +406,7 @@ document.addEventListener('DOMContentLoaded', () => {
             closeRegisterModal();
             closeHelpModal();
             closeShareModal();
+            closeFeedbackModal();
         }
     });
 });
@@ -1535,6 +1540,92 @@ function openHelpModal() {
 
 function closeHelpModal() {
     document.getElementById('help-modal-overlay').classList.remove('open');
+}
+
+// ---- Feedback Modal ----
+
+function openFeedbackModal() {
+    const form = document.getElementById('feedback-form');
+    form.reset();
+    setFormError('feedback-form-error', '');
+    const successEl = document.getElementById('feedback-form-success');
+    successEl.style.display = 'none';
+    successEl.textContent = '';
+    const submitBtn = document.getElementById('feedback-submit-btn');
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Submit';
+    document.getElementById('feedback-modal-overlay').classList.add('open');
+    document.getElementById('feedback-title').focus();
+}
+
+function closeFeedbackModal() {
+    document.getElementById('feedback-modal-overlay').classList.remove('open');
+}
+
+async function onSubmitFeedback(e) {
+    e.preventDefault();
+    setFormError('feedback-form-error', '');
+    const successEl = document.getElementById('feedback-form-success');
+    successEl.style.display = 'none';
+    successEl.textContent = '';
+
+    const typeInput = document.querySelector('input[name="feedback_type"]:checked');
+    const feedbackType = typeInput ? typeInput.value : 'bug';
+    const title = document.getElementById('feedback-title').value.trim();
+    const description = document.getElementById('feedback-description').value.trim();
+
+    if (!title || !description) {
+        setFormError('feedback-form-error', 'Title and description are required.');
+        return;
+    }
+
+    const submitBtn = document.getElementById('feedback-submit-btn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Submitting...';
+
+    try {
+        const res = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                type: feedbackType,
+                title,
+                description,
+            }),
+        });
+        if (res.status === 401) {
+            closeFeedbackModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'feedback-form-error',
+                await getErrorMessage(res, 'Unable to submit feedback.')
+            );
+            return;
+        }
+        const data = await res.json();
+        document.getElementById('feedback-form').reset();
+        successEl.textContent = '';
+        successEl.appendChild(
+            document.createTextNode(`Thank you! Issue #${data.issue_number} was created. `)
+        );
+        if (data.issue_url) {
+            const link = document.createElement('a');
+            link.href = data.issue_url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = 'View on GitHub';
+            successEl.appendChild(link);
+        }
+        successEl.style.display = 'block';
+    } catch (_) {
+        setFormError('feedback-form-error', 'Network error while submitting feedback.');
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit';
+    }
 }
 
 // ---- Utilities ----
