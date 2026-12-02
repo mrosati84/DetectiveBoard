@@ -1739,3 +1739,43 @@ body {
     opacity: 0.6;
     cursor: progress;
 }
+
+/* ---- PayPal donate button ---- */
+
+#paypal-donate {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 200;
+    line-height: 0;
+}
+
+#paypal-donate form {
+    display: flex;
+    align-items: center;
+    margin: 0;
+}
+
+#paypal-donate input[type="image"] {
+    display: block;
+    border: 0;
+    border-radius: 6px;
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
+    transition: transform 0.15s, filter 0.15s;
+}
+
+#paypal-donate input[type="image"]:hover {
+    transform: translateY(-1px);
+    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+}
+
+#paypal-donate input[type="image"]:active {
+    transform: scale(0.97);
+}
+
+@media (max-width: 600px) {
+    #paypal-donate {
+        bottom: 12px;
+        right: 12px;
+    }
+}

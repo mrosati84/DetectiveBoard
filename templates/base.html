@@ -40,6 +40,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block content %}{% endblock %}
+    {% include 'partials/_donate_button.html' %}
     {% block scripts %}<script src="{{ url_for('static', filename='js/board.js') }}"></script>{% endblock %}
 </body>
 </html>
