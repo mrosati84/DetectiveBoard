@@ -10,6 +10,44 @@ let zoom = 1;
 
 let cards = [];
 
+// ---- Yarn spotlight & interaction state ----
+const YARN_HOVER_DELAY_MS = 100;
+let spotlightTimer = null;
+let hoveredYarnGroup = null;
+let isPanning = false;
+
+function isSpotlightSuppressed() {
+    const board = document.getElementById('board');
+    return isPanning || (board && board.classList.contains('panning'));
+}
+
+function clearYarnSpotlight() {
+    clearTimeout(spotlightTimer);
+    spotlightTimer = null;
+    hoveredYarnGroup = null;
+    const board = document.getElementById('board');
+    if (board) board.classList.remove('yarn-spotlight');
+    document.querySelectorAll('#connections-svg .yarn-hovered').forEach(el => {
+        el.classList.remove('yarn-hovered');
+    });
+    document.querySelectorAll('#board .spotlight-connected').forEach(el => {
+        el.classList.remove('spotlight-connected');
+    });
+}
+
+function activateYarnSpotlight(group, cardId1, cardId2, cardsList = cards) {
+    if (isSpotlightSuppressed()) return;
+    clearYarnSpotlight();
+    hoveredYarnGroup = group;
+    group.classList.add('yarn-hovered');
+    [cardId1, cardId2].forEach(id => {
+        const card = cardsList.find(c => c.id === id);
+        if (card && card.el) card.el.classList.add('spotlight-connected');
+    });
+    const board = document.getElementById('board');
+    if (board) board.classList.add('yarn-spotlight');
+}
+
 // ---- Auth header (passive, no board editing) ----
 
 function getToken() { return localStorage.getItem(TOKEN_KEY); }
@@ -170,8 +208,10 @@ function renderNotes(notesData) {
 }
 
 function renderConnections(connections, cardsData) {
+    clearYarnSpotlight();
     const svg = document.getElementById('connections-svg');
     svg.innerHTML = '';
+    document.getElementById('canvas').appendChild(svg);
 
     const CARD_WIDTH = 210;
     const PIN_Y_OFFSET = 4;
@@ -200,23 +240,58 @@ function renderConnections(connections, cardsData) {
         const cp1y = y1 + sag;
         const cp2x = x1 + (x2 - x1) * 0.75;
         const cp2y = y2 + sag;
+        const d = `M ${x1} ${y1} C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${x2} ${y2}`;
+
+        const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        group.setAttribute('class', 'yarn-group');
 
         const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        shadow.setAttribute('d', `M ${x1} ${y1} C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${x2} ${y2}`);
+        shadow.setAttribute('class', 'yarn-shadow');
+        shadow.setAttribute('d', d);
         shadow.setAttribute('stroke', 'rgba(0,0,0,0.25)');
         shadow.setAttribute('stroke-width', '4');
         shadow.setAttribute('fill', 'none');
         shadow.setAttribute('stroke-linecap', 'round');
-        svg.appendChild(shadow);
+        group.appendChild(shadow);
 
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', `M ${x1} ${y1} C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${x2} ${y2}`);
+        path.setAttribute('class', 'yarn-line');
+        path.setAttribute('d', d);
         path.setAttribute('stroke', '#cc1a00');
         path.setAttribute('stroke-width', '2.5');
         path.setAttribute('fill', 'none');
         path.setAttribute('stroke-linecap', 'round');
         path.setAttribute('opacity', '0.88');
-        svg.appendChild(path);
+        group.appendChild(path);
+
+        const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hitPath.setAttribute('class', 'yarn-hit');
+        hitPath.setAttribute('d', d);
+        hitPath.setAttribute('stroke', 'transparent');
+        hitPath.setAttribute('stroke-width', '11');
+        hitPath.setAttribute('fill', 'none');
+        hitPath.setAttribute('stroke-linecap', 'round');
+        hitPath.setAttribute('pointer-events', 'stroke');
+
+        hitPath.addEventListener('mouseenter', () => {
+            if (isSpotlightSuppressed()) return;
+            hoveredYarnGroup = group;
+            clearTimeout(spotlightTimer);
+            spotlightTimer = setTimeout(() => {
+                if (hoveredYarnGroup === group) {
+                    activateYarnSpotlight(group, conn.card_id_1, conn.card_id_2, cardsData);
+                }
+            }, YARN_HOVER_DELAY_MS);
+        });
+
+        hitPath.addEventListener('mouseleave', () => {
+            if (hoveredYarnGroup === group || group.classList.contains('yarn-hovered')) {
+                clearYarnSpotlight();
+            }
+        });
+
+        group.appendChild(hitPath);
+        svg.appendChild(group);
     });
 }
 
@@ -266,6 +341,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const startY = e.clientY;
         const startPanX = panX;
         const startPanY = panY;
+        isPanning = true;
+        clearYarnSpotlight();
         document.getElementById('board').classList.add('panning');
 
         function onMouseMove(e) {
@@ -274,6 +351,7 @@ document.addEventListener('DOMContentLoaded', () => {
             updateTransform();
         }
         function onMouseUp() {
+            isPanning = false;
             document.getElementById('board').classList.remove('panning');
             document.removeEventListener('mousemove', onMouseMove);
             document.removeEventListener('mouseup', onMouseUp);
@@ -285,6 +363,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Scroll wheel: pan (two-finger swipe) or zoom (ctrl+scroll / pinch)
     document.getElementById('board').addEventListener('wheel', (e) => {
         e.preventDefault();
+        clearYarnSpotlight();
         if (e.ctrlKey) {
             const board = document.getElementById('board');
             const rect = board.getBoundingClientRect();
@@ -312,6 +391,8 @@ document.addEventListener('DOMContentLoaded', () => {
         board.addEventListener('touchstart', (e) => {
             e.preventDefault();
             if (e.touches.length === 1) {
+                isPanning = true;
+                clearYarnSpotlight();
                 touchState = {
                     type: 'pan',
                     startX: e.touches[0].clientX,
@@ -320,6 +401,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     startPanY: panY,
                 };
             } else if (e.touches.length === 2) {
+                isPanning = true;
+                clearYarnSpotlight();
                 const t1 = e.touches[0], t2 = e.touches[1];
                 touchState = {
                     type: 'pinch',
@@ -361,6 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             if (e.touches.length === 0) {
                 touchState = null;
+                isPanning = false;
             } else if (e.touches.length === 1) {
                 touchState = {
                     type: 'pan',
@@ -371,5 +455,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
             }
         }, { passive: false });
+
+        board.addEventListener('touchcancel', () => {
+            if (!touchState) return;
+            touchState = null;
+            isPanning = false;
+        });
     })();
 });

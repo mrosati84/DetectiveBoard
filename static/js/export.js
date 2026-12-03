@@ -151,7 +151,7 @@ function computeExportBounds() {
     notes.forEach(n => extend(n.pos_x, n.pos_y, n.pos_x + n.el.offsetWidth, n.pos_y + n.el.offsetHeight));
 
     // getBBox() returns the exact curve bounds in SVG user units (= canvas px).
-    document.querySelectorAll('#connections-svg path').forEach(path => {
+    document.querySelectorAll('#connections-svg path:not(.yarn-hit)').forEach(path => {
         try {
             const b = path.getBBox();
             const stroke = 4;
@@ -291,7 +291,13 @@ function buildExportStage(bounds, includeBg, domScale = 1) {
 
 // Remove selection, hover/edit affordances and in-progress edits from a clone.
 function stripUiState(root) {
+    root.classList.remove('yarn-spotlight');
+    root.querySelectorAll('.yarn-spotlight').forEach(el => el.classList.remove('yarn-spotlight'));
     root.querySelectorAll('.selected').forEach(el => el.classList.remove('selected'));
+    root.querySelectorAll('.spotlight-connected').forEach(el => el.classList.remove('spotlight-connected'));
+    root.querySelectorAll('.yarn-hovered').forEach(el => el.classList.remove('yarn-hovered'));
+    root.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+    root.querySelectorAll('.yarn-hit').forEach(el => el.remove());
     // Hide (not remove) the on-card color buttons so card heights match the board.
     root.querySelectorAll('.card-colors').forEach(el => { el.style.visibility = 'hidden'; });
 

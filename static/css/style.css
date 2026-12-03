@@ -26,6 +26,21 @@ body {
     overflow: hidden;
 }
 
+#board::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 160ms ease;
+}
+
+#board.yarn-spotlight::before {
+    opacity: 1;
+}
+
 #canvas {
     position: absolute;
     top: 0;
@@ -33,6 +48,7 @@ body {
     width: 10000px;
     height: 8000px;
     transform-origin: 0 0;
+    z-index: 1;
 }
 
 #connections-svg {
@@ -44,6 +60,38 @@ body {
     pointer-events: none;
     z-index: 50;
     overflow: visible;
+}
+
+#connections-svg .yarn-group {
+    transition: opacity 160ms ease;
+}
+
+#connections-svg .yarn-shadow,
+#connections-svg .yarn-line {
+    pointer-events: none;
+}
+
+#connections-svg .yarn-line {
+    transition: stroke 160ms ease, stroke-width 160ms ease, opacity 160ms ease, filter 160ms ease;
+}
+
+#connections-svg .yarn-hit {
+    pointer-events: stroke;
+}
+
+#board.yarn-spotlight #connections-svg .yarn-group:not(.yarn-hovered) {
+    opacity: 0.25;
+}
+
+#board.yarn-spotlight #connections-svg .yarn-group.yarn-hovered {
+    opacity: 1;
+}
+
+#board.yarn-spotlight #connections-svg .yarn-group.yarn-hovered .yarn-line {
+    stroke: #e82200;
+    stroke-width: 3.2;
+    opacity: 1;
+    filter: drop-shadow(0 0 3px rgba(255, 60, 20, 0.55));
 }
 
 #reset-pan-btn {
@@ -93,6 +141,7 @@ body {
     background: rgba(0, 0, 0, 0.25);
     padding: 18px 32px;
     border-radius: 8px;
+    z-index: 1;
 }
 
 /* ---- Cards ---- */
@@ -107,7 +156,9 @@ body {
     z-index: 10;
     user-select: none;
     padding-top: 14px;
-    transition: box-shadow 0.15s ease;
+    transform: rotate(0deg) scale(1);
+    filter: brightness(1);
+    transition: box-shadow 0.15s ease, transform 130ms ease-out, filter 160ms ease;
 }
 
 .card:active {
@@ -118,9 +169,33 @@ body {
     box-shadow: 0 0 0 3px #cc2200, 2px 3px 10px rgba(0, 0, 0, 0.45);
 }
 
+.card.dragging {
+    transform: rotate(1.5deg) scale(1.03);
+    z-index: 40;
+    cursor: grabbing;
+    box-shadow: 6px 12px 24px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.card.selected.dragging {
+    box-shadow: 0 0 0 3px #cc2200, 6px 12px 24px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
 .card.card-inactive {
     opacity: 0.4;
-    filter: saturate(0.3);
+    filter: saturate(0.3) brightness(1);
+}
+
+#board.yarn-spotlight .card:not(.spotlight-connected),
+#board.yarn-spotlight .note {
+    filter: brightness(0.48);
+}
+
+#board.yarn-spotlight .card.card-inactive:not(.spotlight-connected) {
+    filter: saturate(0.3) brightness(0.48);
+}
+
+#board.yarn-spotlight .card.spotlight-connected {
+    z-index: 30;
 }
 
 .card-pin {
@@ -240,7 +315,9 @@ body {
     line-height: 1.45;
     color: #2c2c2c;
     word-break: break-word;
-    transition: box-shadow 0.15s ease;
+    transform: rotate(0deg) scale(1);
+    filter: brightness(1);
+    transition: box-shadow 0.15s ease, transform 130ms ease-out, filter 160ms ease;
 }
 
 .note:active {
@@ -249,6 +326,19 @@ body {
 
 .note.selected {
     box-shadow: 0 0 0 3px #cc2200, 2px 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.note.dragging {
+    transform: rotate(1.5deg) scale(1.03);
+    z-index: 40;
+    cursor: grabbing;
+    box-shadow: 6px 12px 24px rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2),
+                inset 0 -3px 6px rgba(0, 0, 0, 0.07);
+}
+
+.note.selected.dragging {
+    box-shadow: 0 0 0 3px #cc2200, 6px 12px 24px rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2),
+                inset 0 -3px 6px rgba(0, 0, 0, 0.07);
 }
 
 .note-text {
@@ -1777,5 +1867,20 @@ body {
     #paypal-donate {
         bottom: 12px;
         right: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #board::before,
+    .card,
+    .note,
+    #connections-svg .yarn-group,
+    #connections-svg .yarn-line {
+        transition: none;
+    }
+
+    .card.dragging,
+    .note.dragging {
+        transform: none;
     }
 }
