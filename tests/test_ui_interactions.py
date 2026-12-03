@@ -1,0 +1,834 @@
+"""Automated headless Chromium UI verification for yarn spotlight & drag lift/tilt."""
+
+from __future__ import annotations
+
+import math
+import threading
+import time
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from playwright.sync_api import Browser, Page, sync_playwright
+from werkzeug.serving import make_server
+
+from app import app
+
+
+def _seed_board_data(client: Any) -> dict[str, Any]:
+    """Create a user, board, 3 cards (one inactive), 1 note, 2 yarns, and a share token."""
+    reg_res = client.post(
+        "/api/auth/register",
+        json={"username": "detective_ui", "password": "password123"},
+    )
+    assert reg_res.status_code == 201, reg_res.get_json()
+    token = reg_res.get_json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board_res = client.post(
+        "/api/boards",
+        json={"name": "UI Interaction Case"},
+        headers=headers,
+    )
+    assert board_res.status_code == 201
+    board_id = board_res.get_json()["id"]
+
+    c1 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={
+            "title": "Suspect Alpha",
+            "description": "Connected primary",
+            "pos_x": "100",
+            "pos_y": "120",
+        },
+        headers=headers,
+    ).get_json()
+
+    c2 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={
+            "title": "Suspect Beta",
+            "description": "Connected inactive",
+            "pos_x": "440",
+            "pos_y": "140",
+            "inactive": "true",
+        },
+        headers=headers,
+    ).get_json()
+
+    c3 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={
+            "title": "Unrelated Lead",
+            "description": "Not connected to yarn 1",
+            "pos_x": "760",
+            "pos_y": "140",
+        },
+        headers=headers,
+    ).get_json()
+
+    c4 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={
+            "title": "Secondary Lead",
+            "description": "Connected to yarn 2",
+            "pos_x": "760",
+            "pos_y": "360",
+        },
+        headers=headers,
+    ).get_json()
+
+    note = client.post(
+        f"/api/boards/{board_id}/notes",
+        json={"content": "Check alibi at midnight", "pos_x": "140", "pos_y": "380"},
+        headers=headers,
+    ).get_json()
+
+    conn1 = client.post(
+        "/api/connections",
+        json={"card_id_1": c1["id"], "card_id_2": c2["id"]},
+        headers=headers,
+    ).get_json()
+
+    conn2 = client.post(
+        "/api/connections",
+        json={"card_id_1": c3["id"], "card_id_2": c4["id"]},
+        headers=headers,
+    ).get_json()
+
+    share_res = client.post(f"/api/boards/{board_id}/share", headers=headers)
+    assert share_res.status_code in (200, 201)
+    share_token = share_res.get_json()["share_token"]
+
+    return {
+        "token": token,
+        "board_id": board_id,
+        "share_token": share_token,
+        "cards": [c1, c2, c3, c4],
+        "note": note,
+        "connections": [conn1, conn2],
+    }
+
+
+@pytest.fixture(scope="module")
+def live_server() -> Iterator[str]:
+    server = make_server("127.0.0.1", 0, app)
+    port = server.server_port
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Browser]:
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        try:
+            yield b
+        finally:
+            b.close()
+
+
+def _open_editor_page(
+    browser: Browser,
+    base_url: str,
+    seed: dict[str, Any],
+    *,
+    reduced_motion: str = "no-preference",
+) -> Page:
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    context.add_init_script(f"localStorage.setItem('db_token', {seed['token']!r});")
+    page = context.new_page()
+    if reduced_motion == "reduce":
+        page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{base_url}/board", wait_until="networkidle")
+    page.click("#menu-toggle")
+    page.wait_for_selector(".board-item-name")
+    page.click(".board-item-name")
+    page.wait_for_selector("#connections-svg .yarn-group")
+    page.wait_for_selector(".card")
+    page.wait_for_selector(".note")
+    return page
+
+
+def _open_shared_page(
+    browser: Browser,
+    base_url: str,
+    seed: dict[str, Any],
+    *,
+    reduced_motion: str = "no-preference",
+) -> Page:
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = context.new_page()
+    if reduced_motion == "reduce":
+        page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{base_url}/share/{seed['share_token']}", wait_until="networkidle")
+    page.wait_for_selector("#connections-svg .yarn-group")
+    page.wait_for_selector(".card")
+    page.wait_for_selector(".note")
+    return page
+
+
+def _get_yarn_probe_point(page: Page, index: int = 0, perp_offset: float = 0.0) -> dict[str, float]:
+    """Return viewport (x, y) at midpoint of yarn `index`, offset perpendicularly by `perp_offset` px."""
+    return page.evaluate(
+        """({ index, perpOffset }) => {
+            const hit = document.querySelectorAll('#connections-svg .yarn-hit')[index];
+            const len = hit.getTotalLength();
+            const pt = hit.getPointAtLength(len / 2);
+            const ptNext = hit.getPointAtLength(Math.min(len, len / 2 + 1));
+            const tx = ptNext.x - pt.x;
+            const ty = ptNext.y - pt.y;
+            const norm = Math.hypot(tx, ty) || 1;
+            const nx = -ty / norm;
+            const ny = tx / norm;
+            const svgRect = document.getElementById('connections-svg').getBoundingClientRect();
+            const scale = svgRect.width / 10000;
+            return {
+                x: svgRect.left + (pt.x + nx * perpOffset) * scale,
+                y: svgRect.top + (pt.y + ny * perpOffset) * scale,
+            };
+        }""",
+        {"index": index, "perpOffset": perp_offset},
+    )
+
+
+def _decompose_transform(matrix_str: str) -> tuple[float, float]:
+    """Return (angle_deg, scale) from CSS `matrix(a, b, c, d, tx, ty)`."""
+    assert matrix_str.startswith("matrix("), f"Expected matrix(...), got {matrix_str!r}"
+    parts = [float(x.strip()) for x in matrix_str[7:-1].split(",")]
+    a, b = parts[0], parts[1]
+    angle_deg = math.degrees(math.atan2(b, a))
+    scale = math.hypot(a, b)
+    return angle_deg, scale
+
+
+@pytest.mark.parametrize("view_mode", ["editor", "shared"])
+def test_yarn_hit_area_and_hover_intent_delay(
+    browser: Browser, live_server: str, client: Any, view_mode: str
+) -> None:
+    seed = _seed_board_data(client)
+    page = (
+        _open_editor_page(browser, live_server, seed)
+        if view_mode == "editor"
+        else _open_shared_page(browser, live_server, seed)
+    )
+    try:
+        # 1. Verify SVG yarn structure and ~10-12px transparent hit-area
+        hit_info = page.evaluate(
+            """() => {
+                const groups = [...document.querySelectorAll('#connections-svg .yarn-group')];
+                return groups.map(g => {
+                    const hit = g.querySelector('.yarn-hit');
+                    const line = g.querySelector('.yarn-line');
+                    const shadow = g.querySelector('.yarn-shadow');
+                    return {
+                        hasAll: Boolean(hit && line && shadow),
+                        stroke: hit.getAttribute('stroke'),
+                        strokeWidth: parseFloat(hit.getAttribute('stroke-width')),
+                        pointerEvents: getComputedStyle(hit).pointerEvents,
+                        lineWidth: parseFloat(line.getAttribute('stroke-width')),
+                    };
+                });
+            }"""
+        )
+        assert len(hit_info) == 2
+        for info in hit_info:
+            assert info["hasAll"] is True
+            assert info["stroke"] == "transparent"
+            assert 10.0 <= info["strokeWidth"] <= 12.0
+            assert info["pointerEvents"] == "stroke"
+            assert info["lineWidth"] == pytest.approx(2.5)
+
+        # 2. Fast sweep (<60ms) across yarn must NOT trigger spotlight
+        pt = _get_yarn_probe_point(page, index=0, perp_offset=4.0)
+        page.mouse.move(pt["x"], pt["y"])
+        # Immediately check (<60ms): spotlight must not be active yet
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+        time.sleep(0.035)
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+        # Leave before hover-intent delay completes and wait >120ms to ensure no delayed flash
+        page.mouse.move(10, 10)
+        time.sleep(0.14)
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+
+        # 3. Hovering off-center inside 11px hit-area (4px perpendicular, outside 2.5px visible stroke)
+        #    does not activate <60ms, and activates after ~100ms
+        page.mouse.move(pt["x"], pt["y"])
+        time.sleep(0.04)
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+        page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+
+        # Verify hovered yarn + both connected cards are marked
+        state = page.evaluate(
+            """() => ({
+                hoveredCount: document.querySelectorAll('#connections-svg .yarn-group.yarn-hovered').length,
+                connectedCount: document.querySelectorAll('.card.spotlight-connected').length,
+            })"""
+        )
+        assert state["hoveredCount"] == 1
+        assert state["connectedCount"] == 2
+    finally:
+        page.context.close()
+
+
+@pytest.mark.parametrize("view_mode", ["editor", "shared"])
+def test_yarn_spotlight_dimming_elevation_and_chrome(
+    browser: Browser, live_server: str, client: Any, view_mode: str
+) -> None:
+    seed = _seed_board_data(client)
+    page = (
+        _open_editor_page(browser, live_server, seed)
+        if view_mode == "editor"
+        else _open_shared_page(browser, live_server, seed)
+    )
+    try:
+        # Pan/zoom the board via wheel so #canvas has an active CSS transform stacking context
+        page.mouse.move(640, 400)
+        page.mouse.wheel(40, 30)
+        assert page.evaluate("document.getElementById('canvas').style.transform") != ""
+
+        if view_mode == "editor":
+            # Open help modal via toolbar or function? Keep menu closed then check #auth-header, #toolbar, #menu, and also test an open modal separately
+            pass
+
+        pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
+        page.mouse.move(pt["x"], pt["y"])
+        page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        # Allow the ~160ms dimming CSS transitions to complete before reading final computed styles
+        time.sleep(0.24)
+
+        styles = page.evaluate(
+            """() => {
+                const board = document.getElementById('board');
+                const canvas = document.getElementById('canvas');
+                const before = getComputedStyle(board, '::before');
+                const allCards = [...document.querySelectorAll('.card')];
+                const connCards = allCards.filter(c => c.classList.contains('spotlight-connected'));
+                const nonConnCards = allCards.filter(c => !c.classList.contains('spotlight-connected'));
+                const inactiveConn = connCards.find(c => c.classList.contains('card-inactive'));
+                const activeConn = connCards.find(c => !c.classList.contains('card-inactive'));
+                const note = document.querySelector('.note');
+                const hoveredGroup = document.querySelector('#connections-svg .yarn-group.yarn-hovered');
+                const hoveredLine = hoveredGroup.querySelector('.yarn-line');
+                const otherGroup = document.querySelector('#connections-svg .yarn-group:not(.yarn-hovered)');
+                const svg = document.getElementById('connections-svg');
+                const authHeader = document.getElementById('auth-header');
+                const toolbar = document.getElementById('toolbar');
+                const menu = document.getElementById('menu');
+
+                const readChrome = (el) => el ? {
+                    filter: getComputedStyle(el).filter,
+                    opacity: parseFloat(getComputedStyle(el).opacity),
+                    zIndex: parseInt(getComputedStyle(el).zIndex, 10),
+                } : null;
+
+                return {
+                    boardZ: getComputedStyle(board).zIndex,
+                    canvasZ: parseInt(getComputedStyle(canvas).zIndex, 10),
+                    beforeZ: parseInt(before.zIndex, 10),
+                    beforeOpacity: parseFloat(before.opacity),
+                    beforeBg: before.backgroundColor,
+                    beforeTransitionDuration: before.transitionDuration,
+                    activeConnZ: parseInt(getComputedStyle(activeConn).zIndex, 10),
+                    activeConnFilter: getComputedStyle(activeConn).filter,
+                    activeConnOpacity: parseFloat(getComputedStyle(activeConn).opacity),
+                    inactiveConnZ: parseInt(getComputedStyle(inactiveConn).zIndex, 10),
+                    inactiveConnFilter: getComputedStyle(inactiveConn).filter,
+                    inactiveConnOpacity: parseFloat(getComputedStyle(inactiveConn).opacity),
+                    nonConnFilter: getComputedStyle(nonConnCards[0]).filter,
+                    nonConnZ: parseInt(getComputedStyle(nonConnCards[0]).zIndex, 10),
+                    nonConnTransition: getComputedStyle(nonConnCards[0]).transition,
+                    noteFilter: getComputedStyle(note).filter,
+                    noteZ: parseInt(getComputedStyle(note).zIndex, 10),
+                    svgZ: parseInt(getComputedStyle(svg).zIndex, 10),
+                    hoveredGroupOpacity: parseFloat(getComputedStyle(hoveredGroup).opacity),
+                    hoveredLineStroke: getComputedStyle(hoveredLine).stroke,
+                    hoveredLineWidth: parseFloat(getComputedStyle(hoveredLine).strokeWidth),
+                    hoveredLineFilter: getComputedStyle(hoveredLine).filter,
+                    otherGroupOpacity: parseFloat(getComputedStyle(otherGroup).opacity),
+                    otherGroupTransitionDuration: getComputedStyle(otherGroup).transitionDuration,
+                    authHeader: readChrome(authHeader),
+                    toolbar: readChrome(toolbar),
+                    menu: readChrome(menu),
+                };
+            }"""
+        )
+
+        # Cork dimming overlay sits behind #canvas so transformed #canvas does not trap connected cards
+        assert styles["boardZ"] == "auto"
+        assert styles["beforeZ"] == 0
+        assert styles["canvasZ"] == 1
+        assert styles["beforeOpacity"] == pytest.approx(1.0)
+        assert "0, 0, 0, 0.5" in styles["beforeBg"]
+        assert styles["beforeTransitionDuration"] == "0.16s"
+
+        # Connected cards elevated above resting cards/notes and below #connections-svg
+        assert 10 < styles["activeConnZ"] < styles["svgZ"]
+        assert styles["activeConnZ"] == 30
+        assert styles["activeConnFilter"] == "brightness(1)"
+        assert styles["activeConnOpacity"] == pytest.approx(1.0)
+
+        # Inactive connected card preserves opacity 0.4 and saturate(0.3) while elevated
+        assert styles["inactiveConnZ"] == 30
+        assert styles["inactiveConnOpacity"] == pytest.approx(0.4)
+        assert "saturate(0.3)" in styles["inactiveConnFilter"]
+        assert "brightness(0.48)" not in styles["inactiveConnFilter"]
+
+        # Non-connected cards and sticky notes dim (~45-55% darkening) with ~150-180ms transition
+        assert "brightness(0.48)" in styles["nonConnFilter"]
+        assert styles["nonConnZ"] == 10
+        assert "filter 0.16s" in styles["nonConnTransition"]
+        assert "brightness(0.48)" in styles["noteFilter"]
+        assert styles["noteZ"] == 9
+
+        # Hovered yarn stays crisp & highlighted; other yarns dim
+        assert styles["hoveredGroupOpacity"] == pytest.approx(1.0)
+        assert styles["hoveredLineStroke"] == "rgb(232, 34, 0)"
+        assert styles["hoveredLineWidth"] == pytest.approx(3.2)
+        assert "drop-shadow" in styles["hoveredLineFilter"]
+        assert styles["otherGroupOpacity"] == pytest.approx(0.25)
+        assert styles["otherGroupTransitionDuration"] == "0.16s"
+
+        # UI chrome stays completely unaffected above #board
+        assert styles["authHeader"]["filter"] == "none"
+        assert styles["authHeader"]["opacity"] == pytest.approx(1.0)
+        assert styles["authHeader"]["zIndex"] >= 400
+        if view_mode == "editor":
+            assert styles["toolbar"]["filter"] == "none"
+            assert styles["toolbar"]["opacity"] == pytest.approx(1.0)
+            assert styles["toolbar"]["zIndex"] >= 200
+            assert styles["menu"]["filter"] == "none"
+            assert styles["menu"]["opacity"] == pytest.approx(1.0)
+            assert styles["menu"]["zIndex"] >= 190
+
+            # Verify open modal also stays undimmed above #board
+            page.evaluate("openHelpModal()")
+            modal_style = page.evaluate(
+                """() => {
+                    const m = document.getElementById('help-modal-overlay');
+                    const s = getComputedStyle(m);
+                    return { filter: s.filter, opacity: parseFloat(s.opacity), zIndex: parseInt(s.zIndex, 10) };
+                }"""
+            )
+            assert modal_style["filter"] == "none"
+            assert modal_style["opacity"] == pytest.approx(1.0)
+            assert modal_style["zIndex"] >= 300
+    finally:
+        page.context.close()
+
+
+@pytest.mark.parametrize("view_mode", ["editor", "shared"])
+def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
+    browser: Browser, live_server: str, client: Any, view_mode: str
+) -> None:
+    seed = _seed_board_data(client)
+    page = (
+        _open_editor_page(browser, live_server, seed)
+        if view_mode == "editor"
+        else _open_shared_page(browser, live_server, seed)
+    )
+    try:
+        pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
+
+        # 1. Mouseleave clears spotlight
+        page.mouse.move(pt["x"], pt["y"])
+        page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        page.mouse.move(10, 10)
+        page.wait_for_function(
+            "!document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        assert page.evaluate("document.querySelectorAll('.spotlight-connected, .yarn-hovered').length") == 0
+
+        # 2. Board re-render clears spotlight
+        page.mouse.move(pt["x"], pt["y"])
+        page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        if view_mode == "editor":
+            page.evaluate("renderConnections()")
+        else:
+            page.evaluate("renderConnections([], cards)")
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+        assert page.evaluate("document.querySelectorAll('.spotlight-connected, .yarn-hovered').length") == 0
+
+        if view_mode == "shared":
+            # Restore connections for pan test
+            page.goto(f"{live_server}/share/{seed['share_token']}", wait_until="networkidle")
+            page.wait_for_selector("#connections-svg .yarn-group")
+
+        # 2.5 Wheel clears active spotlight
+        page.mouse.move(pt["x"], pt["y"])
+        page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        page.mouse.wheel(0, 20)
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+        page.evaluate("resetPan()")
+
+        # 3. Middle-mouse pan clears active spotlight & suppresses spotlight while panning
+        pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
+        page.mouse.move(pt["x"], pt["y"])
+        page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        page.mouse.move(640, 400)
+        page.mouse.down(button="middle")
+        assert page.evaluate("document.getElementById('board').classList.contains('panning')") is True
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+        pt2 = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
+        page.mouse.move(pt2["x"], pt2["y"])
+        time.sleep(0.15)
+        assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+        page.mouse.up(button="middle")
+        page.evaluate("resetPan()")
+
+        if view_mode == "editor":
+            # 4. Card drag suppresses spotlight
+            card_box = page.locator(".card").first.bounding_box()
+            assert card_box is not None
+            cx = card_box["x"] + card_box["width"] / 2
+            cy = card_box["y"] + card_box["height"] / 2
+            page.mouse.move(cx, cy)
+            page.mouse.down(button="left")
+            page.mouse.move(cx + 12, cy + 12)
+            assert page.locator(".card").first.evaluate("el => el.classList.contains('dragging')") is True
+            # Move cursor onto second yarn while dragging card
+            yarn2_pt = _get_yarn_probe_point(page, index=1, perp_offset=0.0)
+            page.mouse.move(yarn2_pt["x"], yarn2_pt["y"])
+            time.sleep(0.15)
+            assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+            page.mouse.up(button="left")
+
+            # 5. Note drag suppresses spotlight
+            note_box = page.locator(".note").first.bounding_box()
+            assert note_box is not None
+            nx = note_box["x"] + note_box["width"] / 2
+            ny = note_box["y"] + note_box["height"] / 2
+            page.mouse.move(nx, ny)
+            page.mouse.down(button="left")
+            page.mouse.move(nx + 12, ny + 12)
+            assert page.locator(".note").first.evaluate("el => el.classList.contains('dragging')") is True
+            page.mouse.move(yarn2_pt["x"], yarn2_pt["y"])
+            time.sleep(0.15)
+            assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
+            page.mouse.up(button="left")
+
+            # 6. Click & dblclick passthrough on .yarn-hit
+            # Select an untouched card (nth(1)), then click .yarn-hit to deselect it
+            target_card = page.locator(".card").nth(1)
+            target_card.click()
+            assert target_card.evaluate("el => el.classList.contains('selected')") is True
+            yarn2_pt = _get_yarn_probe_point(page, index=1, perp_offset=0.0)
+            page.mouse.click(yarn2_pt["x"], yarn2_pt["y"])
+            assert target_card.evaluate("el => el.classList.contains('selected')") is False
+
+            # Double-click .yarn-hit opens create card modal
+            page.mouse.dblclick(yarn2_pt["x"], yarn2_pt["y"])
+            assert page.evaluate("document.getElementById('modal-overlay').classList.contains('open')") is True
+            page.evaluate("closeModal()")
+    finally:
+        page.context.close()
+
+    # 7. prefers-reduced-motion: reduce disables spotlight transitions
+    rm_page = (
+        _open_editor_page(browser, live_server, seed, reduced_motion="reduce")
+        if view_mode == "editor"
+        else _open_shared_page(browser, live_server, seed, reduced_motion="reduce")
+    )
+    try:
+        rm_pt = _get_yarn_probe_point(rm_page, index=0, perp_offset=0.0)
+        rm_page.mouse.move(rm_pt["x"], rm_pt["y"])
+        rm_page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        durations = rm_page.evaluate(
+            """() => ({
+                before: getComputedStyle(document.getElementById('board'), '::before').transitionDuration,
+                card: getComputedStyle(document.querySelector('.card')).transitionDuration,
+                note: getComputedStyle(document.querySelector('.note')).transitionDuration,
+                yarnGroup: getComputedStyle(document.querySelector('#connections-svg .yarn-group')).transitionDuration,
+                yarnLine: getComputedStyle(document.querySelector('#connections-svg .yarn-line')).transitionDuration,
+            })"""
+        )
+        assert durations == {
+            "before": "0s",
+            "card": "0s",
+            "note": "0s",
+            "yarnGroup": "0s",
+            "yarnLine": "0s",
+        }
+    finally:
+        rm_page.context.close()
+
+
+@pytest.mark.parametrize("item_selector,expected_base_z", [(".card", 10), (".note", 9)])
+def test_drag_lift_and_tilt_mouse_and_touch(
+    browser: Browser,
+    live_server: str,
+    client: Any,
+    item_selector: str,
+    expected_base_z: int,
+) -> None:
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        item = page.locator(item_selector).first
+        resting = item.evaluate(
+            """el => {
+                const s = getComputedStyle(el);
+                return {
+                    zIndex: parseInt(s.zIndex, 10),
+                    boxShadow: s.boxShadow,
+                    transition: s.transition,
+                };
+            }"""
+        )
+        assert resting["zIndex"] == expected_base_z
+        assert "0.13s ease-out" in resting["transition"] or "130ms ease-out" in resting["transition"]
+
+        box = item.bounding_box()
+        assert box is not None
+        cx = box["x"] + box["width"] / 2
+        cy = box["y"] + box["height"] / 2
+
+        # 1. Mouse movement <= 3px does NOT apply .dragging (click selects without twitching)
+        page.mouse.move(cx, cy)
+        page.mouse.down(button="left")
+        page.mouse.move(cx + 3, cy)
+        assert item.evaluate("el => el.classList.contains('dragging')") is False
+
+        # 2. Mouse movement > 3px applies .dragging with ~1.5deg tilt, ~1.03 scale, z-index 40, deeper shadow
+        page.mouse.move(cx + 4, cy)
+        assert item.evaluate("el => el.classList.contains('dragging')") is True
+        # Wait for the 130ms ease-out transform transition to finish
+        time.sleep(0.2)
+
+        drag_css = item.evaluate(
+            """el => {
+                const s = getComputedStyle(el);
+                return {
+                    transform: s.transform,
+                    zIndex: parseInt(s.zIndex, 10),
+                    boxShadow: s.boxShadow,
+                    cursor: s.cursor,
+                };
+            }"""
+        )
+        angle_deg, scale = _decompose_transform(drag_css["transform"])
+        assert angle_deg == pytest.approx(1.5, abs=0.1)
+        assert scale == pytest.approx(1.03, abs=0.01)
+        assert expected_base_z < drag_css["zIndex"] < 50
+        assert drag_css["zIndex"] == 40
+        assert drag_css["cursor"] == "grabbing"
+        assert drag_css["boxShadow"] != resting["boxShadow"]
+
+        # 3. mouseup removes .dragging
+        page.mouse.up(button="left")
+        assert item.evaluate("el => el.classList.contains('dragging')") is False
+
+        # 4. Selected item preserves #cc2200 ring during .dragging
+        box2 = item.bounding_box()
+        assert box2 is not None
+        cx2 = box2["x"] + box2["width"] / 2
+        cy2 = box2["y"] + box2["height"] / 2
+        page.mouse.click(cx2, cy2)
+        assert item.evaluate("el => el.classList.contains('selected')") is True
+        time.sleep(0.2)
+        selected_shadow = item.evaluate("el => getComputedStyle(el).boxShadow")
+        assert "rgb(204, 34, 0)" in selected_shadow
+
+        page.mouse.move(cx2, cy2)
+        page.mouse.down(button="left")
+        page.mouse.move(cx2 + 10, cy2)
+        assert item.evaluate("el => el.classList.contains('selected') && el.classList.contains('dragging')") is True
+        time.sleep(0.2)
+        selected_drag_shadow = item.evaluate("el => getComputedStyle(el).boxShadow")
+        assert "rgb(204, 34, 0)" in selected_drag_shadow
+        assert selected_drag_shadow != selected_shadow
+        page.mouse.up(button="left")
+        assert item.evaluate("el => el.classList.contains('dragging')") is False
+
+        # 5. Touch threshold: <= 5px does NOT apply .dragging; > 5px DOES apply .dragging; touchend removes it
+        touch_result = page.evaluate(
+            """async selector => {
+                const el = document.querySelector(selector);
+                const rect = el.getBoundingClientRect();
+                const x0 = rect.left + rect.width / 2;
+                const y0 = rect.top + rect.height / 2;
+                const makeTouch = (x, y) => new Touch({
+                    identifier: 1,
+                    target: el,
+                    clientX: x,
+                    clientY: y,
+                    pageX: x,
+                    pageY: y,
+                });
+
+                const tStart = makeTouch(x0, y0);
+                el.dispatchEvent(new TouchEvent('touchstart', {
+                    bubbles: true,
+                    cancelable: true,
+                    touches: [tStart],
+                    targetTouches: [tStart],
+                    changedTouches: [tStart],
+                }));
+
+                const tWithin = makeTouch(x0 + 5, y0);
+                document.dispatchEvent(new TouchEvent('touchmove', {
+                    bubbles: true,
+                    cancelable: true,
+                    touches: [tWithin],
+                    targetTouches: [tWithin],
+                    changedTouches: [tWithin],
+                }));
+                const duringWithin = el.classList.contains('dragging');
+
+                const tPast = makeTouch(x0 + 6, y0);
+                document.dispatchEvent(new TouchEvent('touchmove', {
+                    bubbles: true,
+                    cancelable: true,
+                    touches: [tPast],
+                    targetTouches: [tPast],
+                    changedTouches: [tPast],
+                }));
+                const duringPast = el.classList.contains('dragging');
+                await new Promise(r => setTimeout(r, 200));
+                const dragTransform = getComputedStyle(el).transform;
+                const dragZ = parseInt(getComputedStyle(el).zIndex, 10);
+
+                document.dispatchEvent(new TouchEvent('touchend', {
+                    bubbles: true,
+                    cancelable: true,
+                    touches: [],
+                    targetTouches: [],
+                    changedTouches: [tPast],
+                }));
+                const afterEnd = el.classList.contains('dragging');
+
+                // Also verify touchcancel clears .dragging cleanly
+                const tStart2 = makeTouch(x0, y0);
+                el.dispatchEvent(new TouchEvent('touchstart', {
+                    bubbles: true,
+                    cancelable: true,
+                    touches: [tStart2],
+                    targetTouches: [tStart2],
+                    changedTouches: [tStart2],
+                }));
+                const tPast2 = makeTouch(x0 + 8, y0);
+                document.dispatchEvent(new TouchEvent('touchmove', {
+                    bubbles: true,
+                    cancelable: true,
+                    touches: [tPast2],
+                    targetTouches: [tPast2],
+                    changedTouches: [tPast2],
+                }));
+                const duringSecond = el.classList.contains('dragging');
+                document.dispatchEvent(new TouchEvent('touchcancel', {
+                    bubbles: true,
+                    cancelable: true,
+                    touches: [],
+                    targetTouches: [],
+                    changedTouches: [tPast2],
+                }));
+                const afterCancel = el.classList.contains('dragging');
+
+                return { duringWithin, duringPast, dragTransform, dragZ, afterEnd, duringSecond, afterCancel };
+            }""",
+            item_selector,
+        )
+        assert touch_result["duringWithin"] is False
+        assert touch_result["duringPast"] is True
+        t_angle, t_scale = _decompose_transform(touch_result["dragTransform"])
+        assert t_angle == pytest.approx(1.5, abs=0.1)
+        assert t_scale == pytest.approx(1.03, abs=0.01)
+        assert touch_result["dragZ"] == 40
+        assert touch_result["afterEnd"] is False
+        assert touch_result["duringSecond"] is True
+        assert touch_result["afterCancel"] is False
+    finally:
+        page.context.close()
+
+    # 6. prefers-reduced-motion: reduce disables transition and tilt/scale transform on .dragging
+    rm_page = _open_editor_page(browser, live_server, seed, reduced_motion="reduce")
+    try:
+        rm_item = rm_page.locator(item_selector).first
+        rm_box = rm_item.bounding_box()
+        assert rm_box is not None
+        rx = rm_box["x"] + rm_box["width"] / 2
+        ry = rm_box["y"] + rm_box["height"] / 2
+        rm_page.mouse.move(rx, ry)
+        rm_page.mouse.down(button="left")
+        rm_page.mouse.move(rx + 12, ry)
+        rm_css = rm_item.evaluate(
+            """el => ({
+                hasDragging: el.classList.contains('dragging'),
+                transitionDuration: getComputedStyle(el).transitionDuration,
+                transform: getComputedStyle(el).transform,
+                zIndex: parseInt(getComputedStyle(el).zIndex, 10),
+            })"""
+        )
+        assert rm_css["hasDragging"] is True
+        assert rm_css["transitionDuration"] == "0s"
+        assert rm_css["transform"] == "none"
+        assert rm_css["zIndex"] == 40
+        rm_page.mouse.up(button="left")
+    finally:
+        rm_page.context.close()
+
+
+def test_export_strips_spotlight_and_drag_ui_state(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
+        page.mouse.move(pt["x"], pt["y"])
+        page.wait_for_function(
+            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            timeout=1000,
+        )
+        # Allow the ~160ms dimming CSS transitions to complete before reading final computed styles
+        time.sleep(0.24)
+        cleanup = page.evaluate(
+            """() => {
+                document.querySelector('.card').classList.add('dragging', 'selected');
+                const stage = buildExportStage(computeExportBounds(), false, 1);
+                return {
+                    yarnSpotlight: stage.querySelectorAll('.yarn-spotlight').length,
+                    spotlightConnected: stage.querySelectorAll('.spotlight-connected').length,
+                    yarnHovered: stage.querySelectorAll('.yarn-hovered').length,
+                    dragging: stage.querySelectorAll('.dragging').length,
+                    selected: stage.querySelectorAll('.selected').length,
+                    yarnHit: stage.querySelectorAll('.yarn-hit').length,
+                    yarnLine: stage.querySelectorAll('.yarn-line').length,
+                };
+            }"""
+        )
+        assert cleanup["yarnSpotlight"] == 0
+        assert cleanup["spotlightConnected"] == 0
+        assert cleanup["yarnHovered"] == 0
+        assert cleanup["dragging"] == 0
+        assert cleanup["selected"] == 0
+        assert cleanup["yarnHit"] == 0
+        assert cleanup["yarnLine"] == 2
+    finally:
+        page.context.close()

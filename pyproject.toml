@@ -18,6 +18,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "cryptography>=50.0.1",
+    "playwright>=1.65.3",
     "pytest>=9.1.1",
 ]
 
