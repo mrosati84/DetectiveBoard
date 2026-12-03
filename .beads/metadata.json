@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "detectiveboard",
+  "project_id": "e3955ef9-7552-4cba-9a1d-bf8a97a1c846"
+}
