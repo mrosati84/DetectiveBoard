@@ -6,6 +6,7 @@ from flask import Blueprint, Response, jsonify
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.database import db_session
+from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import collaborators as collaborators_service
 from detectiveboard.services import notifications as notifications_service
@@ -56,6 +57,11 @@ def rename_board(board_id: int) -> Response | tuple[Response, int]:
         session.commit()
     if board is None:
         return jsonify({"error": "Board not found"}), 404
+    emit_board_event(
+        board_id,
+        "board:renamed",
+        {"board_id": board_id, "name": board["name"]},
+    )
     return jsonify(board)
 
 

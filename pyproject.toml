@@ -13,6 +13,9 @@ dependencies = [
     "gunicorn>=23.0",
     "flask-limiter>=3.5",
     "sqlalchemy>=2.0,<2.1",
+    "flask-socketio>=5.7.2",
+    "gevent>=26.9.0",
+    "gevent-websocket>=0.10.1",
 ]
 
 [dependency-groups]

@@ -76,6 +76,7 @@ _apply_migrations()
 
 from app import app  # noqa: E402
 from detectiveboard.extensions import limiter  # noqa: E402
+from detectiveboard.realtime import clear_sessions  # noqa: E402
 
 
 @pytest.fixture
@@ -113,6 +114,7 @@ def _clean_state() -> Iterator[None]:
     finally:
         conn.close()
     limiter.reset()
+    clear_sessions()
     yield
 
 

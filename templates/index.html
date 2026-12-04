@@ -166,6 +166,8 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/vendor/html-to-image-1.11.11.js') }}"></script>
 <script src="{{ url_for('static', filename='js/vendor/jspdf-2.5.2.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/realtime.js') }}"></script>
 {{ super() }}
 <script src="{{ url_for('static', filename='js/export.js') }}"></script>
 {% endblock %}

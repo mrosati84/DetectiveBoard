@@ -1,6 +1,8 @@
 """Card persistence."""
 
-from sqlalchemy import delete, insert, update
+from typing import cast
+
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
@@ -40,6 +42,13 @@ def card_is_owned(session: Session, card_id: int, user_id: int) -> bool:
 
 def card_is_accessible(session: Session, card_id: int, user_id: int) -> bool:
     return card_accessible_by_user(session, card_id, user_id)
+
+
+def get_card_board_id(session: Session, card_id: int) -> int | None:
+    row = session.execute(select(Card.board_id).where(Card.id == card_id)).first()
+    if row is None or row[0] is None:
+        return None
+    return cast("int", row[0])
 
 
 def create_card(
@@ -101,5 +110,6 @@ __all__ = [
     "card_is_owned",
     "create_card",
     "delete_card",
+    "get_card_board_id",
     "update_card",
 ]

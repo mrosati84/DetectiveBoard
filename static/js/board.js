@@ -57,6 +57,10 @@ function authHeaders(extra) {
     const h = Object.assign({}, extra);
     const token = getToken();
     if (token) h['Authorization'] = 'Bearer ' + token;
+    if (window.DetectiveRealtime) {
+        const sid = window.DetectiveRealtime.getSocketId();
+        if (sid) h['X-Socket-ID'] = sid;
+    }
     return h;
 }
 
@@ -80,11 +84,17 @@ function onLoggedIn() {
     document.getElementById('menu-toggle').style.display = '';
     document.getElementById('no-board-text').textContent = 'Open the menu to load or create a board';
     document.getElementById('auth-logo').setAttribute('href', '/board');
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.connect(getToken());
+    }
     loadBoards();
     loadNotifications();
 }
 
 function onLoggedOut() {
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.disconnect();
+    }
     currentUser = null;
     document.getElementById('auth-logged-out').style.display = 'flex';
     document.getElementById('auth-logged-in').style.display = 'none';
@@ -144,6 +154,9 @@ async function handleRegister(e) {
 }
 
 function logout() {
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.disconnect();
+    }
     clearNotifications();
     clearToken();
     window.location.href = '/';
@@ -241,6 +254,7 @@ function activateYarnSpotlight(group, cardId1, cardId2) {
 // ---- Init ----
 
 document.addEventListener('DOMContentLoaded', () => {
+    initRealtimeSync();
     checkAuth();
 
     document.getElementById('login-form').addEventListener('submit', handleLogin);
@@ -688,6 +702,9 @@ async function deleteBoard(boardId, boardName) {
     if (res.status === 401) { handleUnauthorized(); return; }
     if (res.ok) {
         if (currentBoardId === boardId) {
+            if (window.DetectiveRealtime) {
+                window.DetectiveRealtime.leaveBoard(boardId);
+            }
             currentBoardId = null;
             clearBoard();
             document.getElementById('no-board-msg').style.display = '';
@@ -710,6 +727,9 @@ async function leaveBoard(boardId, boardName) {
             if (remaining && remaining.length > 0) {
                 await loadBoard(remaining[0].id);
             } else {
+                if (window.DetectiveRealtime) {
+                    window.DetectiveRealtime.leaveBoard(boardId);
+                }
                 currentBoardId = null;
                 clearBoard();
                 document.getElementById('no-board-msg').style.display = '';
@@ -742,6 +762,10 @@ async function loadBoard(boardId) {
     document.getElementById('toolbar').style.display = '';
     updateShareButton();
     updateCollaborateButton();
+
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.joinBoard(boardId);
+    }
 
     loadBoards();
     return true;
@@ -910,6 +934,9 @@ function makeDraggable(el, card) {
                 el.style.left = card.pos_x + 'px';
                 el.style.top = card.pos_y + 'px';
                 renderConnections();
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y);
+                }
             }
         }
 
@@ -960,6 +987,9 @@ function makeDraggable(el, card) {
                 el.style.left = card.pos_x + 'px';
                 el.style.top = card.pos_y + 'px';
                 renderConnections();
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y);
+                }
             }
         }
 
@@ -1438,6 +1468,9 @@ function makeNoteDraggable(el, note) {
                 note.pos_y = startPosY + dy / zoom;
                 el.style.left = note.pos_x + 'px';
                 el.style.top = note.pos_y + 'px';
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y);
+                }
             }
         }
 
@@ -1487,6 +1520,9 @@ function makeNoteDraggable(el, note) {
                 note.pos_y = startPosY + dy / zoom;
                 el.style.left = note.pos_x + 'px';
                 el.style.top = note.pos_y + 'px';
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y);
+                }
             }
         }
 
@@ -2417,6 +2453,229 @@ async function onNotificationClick(notification) {
             alert('This board is no longer accessible.');
         }
     }
+}
+
+// ---- Real-time board sync ----
+
+let realtimeNoticeTimer = null;
+
+function showRealtimeNotice(message) {
+    if (!message) return;
+    let toast = document.getElementById('realtime-notice');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'realtime-notice';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
+        toast.style.cssText = [
+            'position:fixed',
+            'bottom:72px',
+            'left:50%',
+            'transform:translateX(-50%)',
+            'background:rgba(42,30,20,0.92)',
+            'color:#fffef0',
+            'padding:8px 16px',
+            'border-radius:6px',
+            'font-size:13px',
+            'z-index:2500',
+            'box-shadow:0 4px 12px rgba(0,0,0,0.35)',
+            'pointer-events:none',
+            'transition:opacity 0.2s ease',
+        ].join(';');
+        document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.style.opacity = '1';
+    if (realtimeNoticeTimer) clearTimeout(realtimeNoticeTimer);
+    realtimeNoticeTimer = setTimeout(() => {
+        if (toast) toast.style.opacity = '0';
+    }, 3500);
+}
+
+function syncEditPanelWithCard(card) {
+    if (editingCardId !== card.id) return;
+    const panel = document.getElementById('edit-panel');
+    if (!panel || !panel.classList.contains('open')) return;
+
+    const titleInput = document.getElementById('edit-card-title');
+    if (titleInput && document.activeElement !== titleInput) {
+        titleInput.value = card.title || '';
+    }
+    const descInput = document.getElementById('edit-card-description');
+    if (descInput && document.activeElement !== descInput) {
+        descInput.value = card.description || '';
+    }
+
+    const imgWrap = document.getElementById('edit-current-image-wrap');
+    const img = document.getElementById('edit-current-image');
+    if (imgWrap && img) {
+        if (card.image_path) {
+            img.src = card.image_path;
+            imgWrap.style.display = '';
+        } else {
+            imgWrap.style.display = 'none';
+            img.src = '';
+        }
+    }
+
+    const pinPos = card.pin_position || 'center';
+    document.querySelectorAll('input[name="pin_position"]').forEach(r => {
+        r.checked = r.value === pinPos;
+    });
+
+    const inactiveInput = document.getElementById('edit-card-inactive');
+    if (inactiveInput) inactiveInput.checked = !!card.inactive;
+
+    const cardColor = card.color || '';
+    document.querySelectorAll('#edit-color-picker .color-dot').forEach(dot => {
+        dot.classList.toggle('color-dot-selected', dot.dataset.color === cardColor);
+    });
+    const colorInput = document.getElementById('edit-card-color');
+    if (colorInput) colorInput.value = cardColor;
+}
+
+function initRealtimeSync() {
+    if (!window.DetectiveRealtime) return;
+    window.DetectiveRealtime.setHandlers({
+        'card:created': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.card) return;
+            if (cards.some(c => c.id === payload.card.id)) return;
+            addCard(payload.card);
+        },
+        'card:updated': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.card) return;
+            const updated = payload.card;
+            const card = cards.find(c => c.id === updated.id);
+            if (!card) {
+                addCard(updated);
+                renderConnections();
+                return;
+            }
+            card.title = updated.title;
+            card.description = updated.description;
+            card.image_path = updated.image_path;
+            card.pos_x = updated.pos_x;
+            card.pos_y = updated.pos_y;
+            card.pin_position = updated.pin_position;
+            card.inactive = updated.inactive;
+            card.color = updated.color || null;
+            if (!card.el.classList.contains('dragging')) {
+                card.el.style.left = card.pos_x + 'px';
+                card.el.style.top = card.pos_y + 'px';
+            }
+            updateCardElement(card);
+            renderConnections();
+            syncEditPanelWithCard(card);
+        },
+        'card:deleted': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const id = payload.card_id;
+            const card = cards.find(c => c.id === id);
+            if (card && card.el) card.el.remove();
+            cards = cards.filter(c => c.id !== id);
+            connections = connections.filter(c => c.card_id_1 !== id && c.card_id_2 !== id);
+            selectedCardIds.delete(id);
+            renderConnections();
+            updateToolbar();
+            refreshExportButton();
+            if (editingCardId === id) {
+                closeEditPanel();
+                showRealtimeNotice('The card you were editing was deleted.');
+            }
+        },
+        'note:created': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.note) return;
+            if (notes.some(n => n.id === payload.note.id)) return;
+            addNote(payload.note);
+        },
+        'note:updated': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.note) return;
+            const updated = payload.note;
+            const note = notes.find(n => n.id === updated.id);
+            if (!note) {
+                addNote(updated);
+                return;
+            }
+            note.content = updated.content;
+            note.pos_x = updated.pos_x;
+            note.pos_y = updated.pos_y;
+            if (!note.el.classList.contains('dragging')) {
+                note.el.style.left = note.pos_x + 'px';
+                note.el.style.top = note.pos_y + 'px';
+            }
+            const textEl = note.el.querySelector('.note-text');
+            if (textEl) {
+                textEl.textContent = note.content;
+            }
+        },
+        'note:deleted': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const id = payload.note_id;
+            const note = notes.find(n => n.id === id);
+            if (note && note.el) note.el.remove();
+            notes = notes.filter(n => n.id !== id);
+            selectedNoteIds.delete(id);
+            updateToolbar();
+            refreshExportButton();
+        },
+        'connection:created': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.connection) return;
+            const conn = payload.connection;
+            if (connections.some(c => c.id === conn.id) || areConnected(conn.card_id_1, conn.card_id_2)) {
+                return;
+            }
+            connections.push(conn);
+            renderConnections();
+            updateToolbar();
+        },
+        'connection:deleted': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const connId = payload.connection_id;
+            const id1 = payload.card_id_1;
+            const id2 = payload.card_id_2;
+            connections = connections.filter(c => {
+                if (connId != null && c.id === connId) return false;
+                if (id1 != null && id2 != null) {
+                    if ((c.card_id_1 === id1 && c.card_id_2 === id2) ||
+                        (c.card_id_1 === id2 && c.card_id_2 === id1)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            renderConnections();
+            updateToolbar();
+        },
+        'board:renamed': (payload) => {
+            if (!payload || payload.board_id == null || typeof payload.name !== 'string') return;
+            if (payload.board_id === currentBoardId) {
+                currentBoardName = payload.name;
+            }
+            const item = document.querySelector(`.board-item[data-board-id="${payload.board_id}"] .board-item-name`);
+            if (item) {
+                item.textContent = payload.name;
+            }
+        },
+        'card:drag': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const card = cards.find(c => c.id === payload.card_id);
+            if (!card || !card.el || card.el.classList.contains('dragging')) return;
+            card.pos_x = payload.pos_x;
+            card.pos_y = payload.pos_y;
+            card.el.style.left = card.pos_x + 'px';
+            card.el.style.top = card.pos_y + 'px';
+            renderConnections();
+        },
+        'note:drag': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const note = notes.find(n => n.id === payload.note_id);
+            if (!note || !note.el || note.el.classList.contains('dragging')) return;
+            note.pos_x = payload.pos_x;
+            note.pos_y = payload.pos_y;
+            note.el.style.left = note.pos_x + 'px';
+            note.el.style.top = note.pos_y + 'px';
+        },
+    });
 }
 
 // ---- Utilities ----

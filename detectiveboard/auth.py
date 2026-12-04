@@ -27,6 +27,18 @@ def create_token(user_id: int) -> str:
     )
 
 
+def decode_token(token: str) -> dict[str, object]:
+    """Decode and verify a JWT issued by :func:`create_token`."""
+    return cast(
+        "dict[str, object]",
+        pyjwt.decode(
+            token,
+            cast("str", current_app.config["SECRET_KEY"]),
+            algorithms=["HS256"],
+        ),
+    )
+
+
 def current_user_id() -> int:
     return cast("int", g.user_id)
 
@@ -39,14 +51,7 @@ def require_auth(f: _F) -> _F:
             return jsonify({"error": "Authentication required"}), 401
         token = auth_header[7:]
         try:
-            payload = cast(
-                "dict[str, object]",
-                pyjwt.decode(
-                    token,
-                    cast("str", current_app.config["SECRET_KEY"]),
-                    algorithms=["HS256"],
-                ),
-            )
+            payload = decode_token(token)
             g.user_id = cast("int", payload["user_id"])
         except pyjwt.ExpiredSignatureError:
             return jsonify({"error": "Token expired"}), 401
