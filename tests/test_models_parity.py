@@ -41,6 +41,7 @@ from detectiveboard.models import (
     Card,
     Connection,
     Note,
+    Notification,
     User,
 )
 
@@ -50,6 +51,7 @@ MAPPED_TABLES = (
     "cards",
     "connections",
     "notes",
+    "notifications",
     "users",
 )
 MAPPED_MODELS: tuple[type[Base], ...] = (
@@ -59,6 +61,7 @@ MAPPED_MODELS: tuple[type[Base], ...] = (
     Card,
     Connection,
     Note,
+    Notification,
 )
 
 CARD_COLUMNS = (
@@ -180,8 +183,11 @@ def test_foreign_keys_match_and_cascade(table_name: str) -> None:
             cast("str | None", options.get("ondelete")),
         )
     assert declared == live, table_name
-    for _, _, ondelete in live.values():
-        assert ondelete == "CASCADE", table_name
+    for col_name, (_, _, ondelete) in live.items():
+        if table_name == "notifications" and col_name == "board_id":
+            assert ondelete == "SET NULL", table_name
+        else:
+            assert ondelete == "CASCADE", table_name
 
 
 @pytest.mark.parametrize("table_name", MAPPED_TABLES)

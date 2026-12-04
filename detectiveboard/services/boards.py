@@ -20,6 +20,16 @@ def board_is_accessible(session: Session, board_id: int, user_id: int) -> bool:
     return user_can_access_board(session, board_id, user_id)
 
 
+def get_board_meta(session: Session, board_id: int) -> tuple[str, int | None] | None:
+    """Return ``(board_name, owner_id)`` for ``board_id``, or ``None`` if absent."""
+    row = session.execute(
+        select(Board.name, Board.user_id).where(Board.id == board_id)
+    ).first()
+    if row is None:
+        return None
+    return cast("str", row[0]), cast("int | None", row[1])
+
+
 def _collab_count_subquery():
     return (
         select(func.count(BoardCollaborator.id))

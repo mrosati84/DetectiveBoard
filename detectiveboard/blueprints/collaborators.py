@@ -8,6 +8,7 @@ from detectiveboard.auth import current_user_id, require_auth
 from detectiveboard.database import db_session
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import collaborators as collaborators_service
+from detectiveboard.services import notifications as notifications_service
 
 bp = Blueprint("collaborators", __name__)
 
@@ -90,6 +91,18 @@ def add_board_collaborators(board_id: int) -> Response | tuple[Response, int]:
         added = collaborators_service.add_collaborators(
             session, board_id, ordered_resolved
         )
+        if added:
+            board_meta = boards_service.get_board_meta(session, board_id)
+            board_name = board_meta[0] if board_meta is not None else ""
+            added_user_ids = [ordered_resolved[u] for u in added]
+            notifications_service.create_notifications_for_users(
+                session,
+                user_ids=added_user_ids,
+                type=notifications_service.NOTIFICATION_TYPE_BOARD_SHARED,
+                board_id=board_id,
+                board_name=board_name,
+                actor_username=owner_username or "",
+            )
         session.commit()
         collaborators = collaborators_service.list_collaborators(session, board_id)
 
@@ -104,12 +117,24 @@ def add_board_collaborators(board_id: int) -> Response | tuple[Response, int]:
 def revoke_board_collaborator(
     board_id: int, user_id: int
 ) -> Response | tuple[Response, int]:
+    owner_id = current_user_id()
     with db_session() as session:
-        if not boards_service.board_is_owned(session, board_id, current_user_id()):
+        if not boards_service.board_is_owned(session, board_id, owner_id):
             return jsonify({"error": "Board not found"}), 404
         removed = collaborators_service.revoke_collaborator(session, board_id, user_id)
         if not removed:
             return jsonify({"error": "Collaborator not found"}), 404
+        board_meta = boards_service.get_board_meta(session, board_id)
+        board_name = board_meta[0] if board_meta is not None else ""
+        owner_username = collaborators_service.get_owner_username(session, owner_id)
+        notifications_service.create_notification(
+            session,
+            user_id=user_id,
+            type=notifications_service.NOTIFICATION_TYPE_ACCESS_REVOKED,
+            board_id=board_id,
+            board_name=board_name,
+            actor_username=owner_username or "",
+        )
         session.commit()
         collaborators = collaborators_service.list_collaborators(session, board_id)
     return jsonify({"collaborators": collaborators, "removed": [user_id]})
@@ -137,12 +162,25 @@ def revoke_board_collaborators_bulk(
             seen.add(entry)
             user_ids.append(entry)
 
+    owner_id = current_user_id()
     with db_session() as session:
-        if not boards_service.board_is_owned(session, board_id, current_user_id()):
+        if not boards_service.board_is_owned(session, board_id, owner_id):
             return jsonify({"error": "Board not found"}), 404
         removed = collaborators_service.revoke_collaborators(
             session, board_id, user_ids
         )
+        if removed:
+            board_meta = boards_service.get_board_meta(session, board_id)
+            board_name = board_meta[0] if board_meta is not None else ""
+            owner_username = collaborators_service.get_owner_username(session, owner_id)
+            notifications_service.create_notifications_for_users(
+                session,
+                user_ids=removed,
+                type=notifications_service.NOTIFICATION_TYPE_ACCESS_REVOKED,
+                board_id=board_id,
+                board_name=board_name,
+                actor_username=owner_username or "",
+            )
         session.commit()
         collaborators = collaborators_service.list_collaborators(session, board_id)
     return jsonify({"collaborators": collaborators, "removed": removed})

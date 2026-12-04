@@ -8,6 +8,7 @@ from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.database import db_session
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import collaborators as collaborators_service
+from detectiveboard.services import notifications as notifications_service
 
 bp = Blueprint("boards", __name__)
 
@@ -84,5 +85,17 @@ def leave_board(board_id: int) -> Response | tuple[Response, int]:
         removed = collaborators_service.revoke_collaborator(session, board_id, user_id)
         if not removed:
             return jsonify({"error": "You are not a collaborator on this board"}), 404
+        board_meta = boards_service.get_board_meta(session, board_id)
+        if board_meta is not None and board_meta[1] is not None:
+            board_name, owner_id = board_meta
+            actor_username = collaborators_service.get_owner_username(session, user_id)
+            notifications_service.create_notification(
+                session,
+                user_id=owner_id,
+                type=notifications_service.NOTIFICATION_TYPE_COLLABORATOR_LEFT,
+                board_id=board_id,
+                board_name=board_name,
+                actor_username=actor_username or "",
+            )
         session.commit()
     return jsonify({"success": True})
