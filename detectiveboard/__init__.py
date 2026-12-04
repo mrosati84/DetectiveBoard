@@ -44,7 +44,7 @@ def create_app() -> Flask:
     limiter.init_app(app)
     socketio.init_app(
         app,
-        cors_allowed_origins="*",
+        cors_allowed_origins=app.config["CORS_ALLOWED_ORIGINS"],
         message_queue=os.getenv("REDIS_URL") or None,
     )
     register_realtime_handlers()

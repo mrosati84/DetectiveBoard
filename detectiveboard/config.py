@@ -18,6 +18,29 @@ FEEDBACK_TITLE_MAX_LEN = 200
 FEEDBACK_DESCRIPTION_MAX_LEN = 4000
 
 
+def parse_cors_origins(
+    raw: str | None, *, default_site_url: str = DEFAULT_SITE_URL, debug: bool = False
+) -> str | list[str]:
+    """Parse ``CORS_ALLOWED_ORIGINS`` for Flask-SocketIO.
+
+    - ``"*"`` allows all origins.
+    - Comma-separated URLs are normalized (trimmed, trailing ``/`` stripped).
+    - When unset/empty, defaults to ``[default_site_url]`` (plus localhost dev
+      origins when ``debug`` is enabled).
+    """
+    value = (raw or "").strip()
+    if value == "*":
+        return "*"
+    if value:
+        origins = [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
+        if origins:
+            return origins
+    defaults = [default_site_url.rstrip("/")]
+    if debug:
+        defaults.extend(["http://127.0.0.1:5000", "http://localhost:5000"])
+    return defaults
+
+
 def load_config(app: Flask) -> None:
     """Populate ``app.config`` from the environment.
 
@@ -39,6 +62,12 @@ def load_config(app: Flask) -> None:
     )
     # Canonical public origin used for SEO tags, sitemap and robots.txt.
     app.config["SITE_URL"] = (os.getenv("SITE_URL") or DEFAULT_SITE_URL).rstrip("/")
+    is_debug = os.getenv("FLASK_DEBUG", "").strip().lower() in {"1", "true", "yes"}
+    app.config["CORS_ALLOWED_ORIGINS"] = parse_cors_origins(
+        os.getenv("CORS_ALLOWED_ORIGINS"),
+        default_site_url=app.config["SITE_URL"],
+        debug=is_debug,
+    )
     app.config["UPLOAD_FOLDER"] = os.environ.get("UPLOAD_FOLDER") or os.path.join(
         str(app.static_folder), "uploads"
     )

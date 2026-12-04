@@ -454,3 +454,19 @@ def test_rest_mutations_broadcast_and_skip_actor_sid(client: FlaskClient) -> Non
 
     ws_owner.disconnect()
     ws_collab.disconnect()
+
+
+def test_cors_allowed_origins_config() -> None:
+    from detectiveboard.config import DEFAULT_SITE_URL, parse_cors_origins
+
+    assert parse_cors_origins(None) == [DEFAULT_SITE_URL]
+    assert parse_cors_origins("") == [DEFAULT_SITE_URL]
+    assert parse_cors_origins(None, debug=True) == [
+        DEFAULT_SITE_URL,
+        "http://127.0.0.1:5000",
+        "http://localhost:5000",
+    ]
+    assert parse_cors_origins("*") == "*"
+    assert parse_cors_origins(
+        "https://detectiveboard.it.com/, https://www.detectiveboard.it.com"
+    ) == ["https://detectiveboard.it.com", "https://www.detectiveboard.it.com"]
