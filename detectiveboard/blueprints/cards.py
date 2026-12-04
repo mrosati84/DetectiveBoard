@@ -5,6 +5,7 @@ from flask import Blueprint, Response, jsonify, request
 from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.config import ALLOWED_CARD_COLORS
 from detectiveboard.database import db_session
+from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import cards as cards_service
 from detectiveboard.services.uploads import save_uploaded_card_image
@@ -16,7 +17,7 @@ bp = Blueprint("cards", __name__)
 @require_auth
 def create_card(board_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not boards_service.board_is_owned(session, board_id, current_user_id()):
+        if not boards_service.board_is_accessible(session, board_id, current_user_id()):
             return jsonify({"error": "Board not found"}), 404
 
         title = (request.form.get("title") or "").strip()
@@ -52,6 +53,7 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
             image_path,
         )
         session.commit()
+    emit_board_event(board_id, "card:created", {"board_id": board_id, "card": card})
     return jsonify(card), 201
 
 
@@ -59,7 +61,7 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def update_card(card_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not cards_service.card_is_owned(session, card_id, current_user_id()):
+        if not cards_service.card_is_accessible(session, card_id, current_user_id()):
             return jsonify({"error": "Card not found"}), 404
 
         updates: dict[str, object] = {}
@@ -93,8 +95,11 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
             if not updates:
                 return jsonify({"error": "Nothing to update"}), 400
 
+        board_id = cards_service.get_card_board_id(session, card_id)
         card = cards_service.update_card(session, card_id, updates)
         session.commit()
+    if board_id is not None:
+        emit_board_event(board_id, "card:updated", {"board_id": board_id, "card": card})
     return jsonify(card)
 
 
@@ -102,8 +107,13 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def delete_card(card_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not cards_service.card_is_owned(session, card_id, current_user_id()):
+        if not cards_service.card_is_accessible(session, card_id, current_user_id()):
             return jsonify({"error": "Card not found"}), 404
+        board_id = cards_service.get_card_board_id(session, card_id)
         cards_service.delete_card(session, card_id)
         session.commit()
+    if board_id is not None:
+        emit_board_event(
+            board_id, "card:deleted", {"board_id": board_id, "card_id": card_id}
+        )
     return jsonify({"success": True})

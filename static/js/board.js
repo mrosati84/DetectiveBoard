@@ -57,6 +57,10 @@ function authHeaders(extra) {
     const h = Object.assign({}, extra);
     const token = getToken();
     if (token) h['Authorization'] = 'Bearer ' + token;
+    if (window.DetectiveRealtime) {
+        const sid = window.DetectiveRealtime.getSocketId();
+        if (sid) h['X-Socket-ID'] = sid;
+    }
     return h;
 }
 
@@ -80,15 +84,25 @@ function onLoggedIn() {
     document.getElementById('menu-toggle').style.display = '';
     document.getElementById('no-board-text').textContent = 'Open the menu to load or create a board';
     document.getElementById('auth-logo').setAttribute('href', '/board');
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.connect(getToken());
+    }
     loadBoards();
+    loadNotifications();
 }
 
 function onLoggedOut() {
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.disconnect();
+    }
     currentUser = null;
     document.getElementById('auth-logged-out').style.display = 'flex';
     document.getElementById('auth-logged-in').style.display = 'none';
     document.getElementById('menu-toggle').style.display = 'none';
     closeMenu();
+    clearNotifications();
+    clearPresenceBar();
+    clearRemoteCursors();
     currentBoardId = null;
     clearBoard();
     document.getElementById('no-board-msg').style.display = '';
@@ -142,6 +156,12 @@ async function handleRegister(e) {
 }
 
 function logout() {
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.disconnect();
+    }
+    clearNotifications();
+    clearPresenceBar();
+    clearRemoteCursors();
     clearToken();
     window.location.href = '/';
 }
@@ -238,6 +258,7 @@ function activateYarnSpotlight(group, cardId1, cardId2) {
 // ---- Init ----
 
 document.addEventListener('DOMContentLoaded', () => {
+    initRealtimeSync();
     checkAuth();
 
     document.getElementById('login-form').addEventListener('submit', handleLogin);
@@ -247,6 +268,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('note-form').addEventListener('submit', onCreateNote);
     document.getElementById('edit-card-form').addEventListener('submit', onSaveEditCard);
     document.getElementById('feedback-form').addEventListener('submit', onSubmitFeedback);
+    document.getElementById('collaborators-add-form').addEventListener('submit', onSubmitCollaborators);
+    initCollaboratorsChipInput();
 
     document.querySelectorAll('#modal-color-picker .color-dot').forEach(dot => {
         dot.addEventListener('click', () => {
@@ -285,6 +308,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('feedback-modal-overlay').addEventListener('click', (e) => {
         if (e.target === document.getElementById('feedback-modal-overlay')) closeFeedbackModal();
     });
+    document.getElementById('collaborators-modal-overlay').addEventListener('click', (e) => {
+        if (e.target === document.getElementById('collaborators-modal-overlay')) closeCollaboratorsModal();
+    });
 
     document.getElementById('board').addEventListener('click', () => {
         closeMenu();
@@ -310,6 +336,15 @@ document.addEventListener('DOMContentLoaded', () => {
             y: (e.clientY - rect.top - panY) / zoom,
         };
         openModal();
+    });
+
+    document.getElementById('board').addEventListener('pointermove', (e) => {
+        if (!currentBoardId || !window.DetectiveRealtime) return;
+        const board = document.getElementById('board');
+        const rect = board.getBoundingClientRect();
+        const x = (e.clientX - rect.left - panX) / zoom;
+        const y = (e.clientY - rect.top - panY) / zoom;
+        window.DetectiveRealtime.emitCursorMove(currentBoardId, x, y);
     });
 
     // Middle mouse button pan
@@ -460,7 +495,17 @@ document.addEventListener('DOMContentLoaded', () => {
             closeRegisterModal();
             closeHelpModal();
             closeShareModal();
+            closeCollaboratorsModal();
             closeFeedbackModal();
+            closeNotificationsDropdown();
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!notificationsDropdownOpen) return;
+        const wrapper = document.getElementById('notifications-wrapper');
+        if (wrapper && !wrapper.contains(e.target)) {
+            closeNotificationsDropdown();
         }
     });
 });
@@ -470,6 +515,10 @@ document.addEventListener('DOMContentLoaded', () => {
 function updateTransform() {
     document.getElementById('canvas').style.transform =
         `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    const cursorsLayer = document.getElementById('cursors-layer');
+    if (cursorsLayer) {
+        cursorsLayer.style.setProperty('--canvas-zoom', String(zoom));
+    }
     document.getElementById('reset-pan-btn').style.display =
         (panX !== 0 || panY !== 0) ? 'inline-block' : 'none';
 }
@@ -492,40 +541,105 @@ function closeMenu() {
 
 async function loadBoards() {
     const res = await fetch('/api/boards', { headers: authHeaders() });
-    if (res.status === 401) { handleUnauthorized(); return; }
+    if (res.status === 401) { handleUnauthorized(); return []; }
+    if (!res.ok) return [];
     const data = await res.json();
     renderBoardsList(data);
+    return data;
 }
 
 function renderBoardsList(boardsData) {
     const list = document.getElementById('boards-list');
     list.innerHTML = '';
     if (boardsData.length === 0) {
-        list.innerHTML = '<p style="font-size:12px;opacity:0.5;padding:6px 0">No boards yet.</p>';
+        list.innerHTML = '<p class="boards-empty-msg">No boards yet.</p>';
         return;
     }
-    boardsData.forEach(b => {
-        const item = document.createElement('div');
-        item.className = 'board-item' + (b.id === currentBoardId ? ' active' : '');
-        item.innerHTML = `
-            <span class="board-item-name">${escHtml(b.name)}</span>
-            <button class="board-rename-btn" title="Rename board">✎</button>
-            <button class="board-delete-btn" title="Delete board">&times;</button>
-        `;
-        item.querySelector('.board-item-name').addEventListener('click', () => {
-            document.getElementById('menu').classList.remove('open');
-            loadBoard(b.id);
+
+    const ownedBoards = boardsData.filter(b => b.is_owner !== false);
+    const sharedBoards = boardsData.filter(b => b.is_owner === false);
+
+    // My Boards section
+    const ownedSection = document.createElement('div');
+    ownedSection.className = 'boards-section';
+    ownedSection.dataset.section = 'owned';
+    ownedSection.innerHTML = '<div class="boards-section-title">My Boards</div>';
+
+    if (ownedBoards.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'boards-empty-msg';
+        empty.textContent = 'No owned boards yet.';
+        ownedSection.appendChild(empty);
+    } else {
+        ownedBoards.forEach(b => {
+            const item = document.createElement('div');
+            item.className = 'board-item' + (b.id === currentBoardId ? ' active' : '');
+            item.dataset.boardId = b.id;
+            const collabCount = Number(b.collaborators_count || 0);
+            const collabBadgeHtml = collabCount > 0
+                ? `<button type="button" class="board-collab-badge" title="Shared with ${collabCount} collaborator${collabCount === 1 ? '' : 's'} — click to manage">&#128101; ${collabCount}</button>`
+                : '';
+            item.innerHTML = `
+                <span class="board-item-name">${escHtml(b.name)}</span>
+                ${collabBadgeHtml}
+                <button type="button" class="board-rename-btn" title="Rename board">✎</button>
+                <button type="button" class="board-delete-btn" title="Delete board">&times;</button>
+            `;
+            item.querySelector('.board-item-name').addEventListener('click', () => {
+                document.getElementById('menu').classList.remove('open');
+                loadBoard(b.id);
+            });
+            const badgeBtn = item.querySelector('.board-collab-badge');
+            if (badgeBtn) {
+                badgeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openCollaboratorsModal(b.id);
+                });
+            }
+            item.querySelector('.board-rename-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                startRenameBoard(item, b);
+            });
+            item.querySelector('.board-delete-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                deleteBoard(b.id, b.name);
+            });
+            ownedSection.appendChild(item);
         });
-        item.querySelector('.board-rename-btn').addEventListener('click', (e) => {
-            e.stopPropagation();
-            startRenameBoard(item, b);
+    }
+    list.appendChild(ownedSection);
+
+    // Shared with me section
+    if (sharedBoards.length > 0) {
+        const sharedSection = document.createElement('div');
+        sharedSection.className = 'boards-section';
+        sharedSection.dataset.section = 'shared';
+        sharedSection.innerHTML = '<div class="boards-section-title">Shared with me</div>';
+
+        sharedBoards.forEach(b => {
+            const item = document.createElement('div');
+            item.className = 'board-item board-item-shared' + (b.id === currentBoardId ? ' active' : '');
+            item.dataset.boardId = b.id;
+            const ownerLabel = b.owner_username ? `by @${escHtml(b.owner_username)}` : '';
+            item.innerHTML = `
+                <div class="board-item-info">
+                    <span class="board-item-name">${escHtml(b.name)}</span>
+                    ${ownerLabel ? `<span class="board-item-owner">${ownerLabel}</span>` : ''}
+                </div>
+                <button type="button" class="board-leave-btn" title="Leave shared board">Leave</button>
+            `;
+            item.querySelector('.board-item-info').addEventListener('click', () => {
+                document.getElementById('menu').classList.remove('open');
+                loadBoard(b.id);
+            });
+            item.querySelector('.board-leave-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                leaveBoard(b.id, b.name);
+            });
+            sharedSection.appendChild(item);
         });
-        item.querySelector('.board-delete-btn').addEventListener('click', (e) => {
-            e.stopPropagation();
-            deleteBoard(b.id, b.name);
-        });
-        list.appendChild(item);
-    });
+        list.appendChild(sharedSection);
+    }
 }
 
 async function onCreateBoard(e) {
@@ -549,6 +663,7 @@ async function onCreateBoard(e) {
 
 function startRenameBoard(item, b) {
     const nameSpan = item.querySelector('.board-item-name');
+    const collabBadge = item.querySelector('.board-collab-badge');
     const renameBtn = item.querySelector('.board-rename-btn');
     const deleteBtn = item.querySelector('.board-delete-btn');
 
@@ -558,6 +673,7 @@ function startRenameBoard(item, b) {
     input.value = b.name;
 
     nameSpan.replaceWith(input);
+    if (collabBadge) collabBadge.style.display = 'none';
     renameBtn.style.display = 'none';
     deleteBtn.style.display = 'none';
     input.focus();
@@ -603,6 +719,9 @@ async function deleteBoard(boardId, boardName) {
     if (res.status === 401) { handleUnauthorized(); return; }
     if (res.ok) {
         if (currentBoardId === boardId) {
+            if (window.DetectiveRealtime) {
+                window.DetectiveRealtime.leaveBoard(boardId);
+            }
             currentBoardId = null;
             clearBoard();
             document.getElementById('no-board-msg').style.display = '';
@@ -612,18 +731,44 @@ async function deleteBoard(boardId, boardName) {
     }
 }
 
+async function leaveBoard(boardId, boardName) {
+    if (!confirm(`Leave shared board "${boardName}"?\nYou will lose access until the owner invites you again.`)) return;
+    const res = await fetch(`/api/boards/${boardId}/leave`, {
+        method: 'POST',
+        headers: authHeaders(),
+    });
+    if (res.status === 401) { handleUnauthorized(); return; }
+    if (res.ok) {
+        const remaining = await loadBoards();
+        if (currentBoardId === boardId) {
+            if (remaining && remaining.length > 0) {
+                await loadBoard(remaining[0].id);
+            } else {
+                if (window.DetectiveRealtime) {
+                    window.DetectiveRealtime.leaveBoard(boardId);
+                }
+                currentBoardId = null;
+                clearBoard();
+                document.getElementById('no-board-msg').style.display = '';
+                document.getElementById('toolbar').style.display = 'none';
+            }
+        }
+    }
+}
+
 // ---- Board loading ----
 
 async function loadBoard(boardId) {
     const res = await fetch(`/api/boards/${boardId}`, { headers: authHeaders() });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (!res.ok) return;
+    if (res.status === 401) { handleUnauthorized(); return false; }
+    if (!res.ok) return false;
     const data = await res.json();
 
     currentBoardId = boardId;
     clearBoard();
     currentBoardName = data.board.name || '';
-    currentBoardShareToken = data.board.share_token || null;
+    currentBoardIsOwner = data.board.is_owner !== false;
+    currentBoardShareToken = currentBoardIsOwner ? (data.board.share_token || null) : null;
 
     connections = data.connections;
     data.cards.forEach(card => addCard(card));
@@ -633,12 +778,20 @@ async function loadBoard(boardId) {
     document.getElementById('no-board-msg').style.display = 'none';
     document.getElementById('toolbar').style.display = '';
     updateShareButton();
+    updateCollaborateButton();
+
+    if (window.DetectiveRealtime) {
+        window.DetectiveRealtime.joinBoard(boardId);
+    }
 
     loadBoards();
+    return true;
 }
 
 function clearBoard() {
     clearYarnSpotlight();
+    clearRemoteCursors();
+    clearPresenceBar();
     document.querySelectorAll('.card').forEach(el => el.remove());
     document.querySelectorAll('.note').forEach(el => el.remove());
     document.getElementById('connections-svg').innerHTML = '';
@@ -648,9 +801,11 @@ function clearBoard() {
     notes = [];
     connections = [];
     currentBoardShareToken = null;
+    currentBoardIsOwner = false;
     currentBoardName = '';
     updateToolbar();
     document.getElementById('share-btn').style.display = 'none';
+    document.getElementById('collaborate-btn').style.display = 'none';
     updateShareBanner();
 }
 
@@ -798,6 +953,9 @@ function makeDraggable(el, card) {
                 el.style.left = card.pos_x + 'px';
                 el.style.top = card.pos_y + 'px';
                 renderConnections();
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y);
+                }
             }
         }
 
@@ -848,6 +1006,9 @@ function makeDraggable(el, card) {
                 el.style.left = card.pos_x + 'px';
                 el.style.top = card.pos_y + 'px';
                 renderConnections();
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y);
+                }
             }
         }
 
@@ -1326,6 +1487,9 @@ function makeNoteDraggable(el, note) {
                 note.pos_y = startPosY + dy / zoom;
                 el.style.left = note.pos_x + 'px';
                 el.style.top = note.pos_y + 'px';
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y);
+                }
             }
         }
 
@@ -1375,6 +1539,9 @@ function makeNoteDraggable(el, note) {
                 note.pos_y = startPosY + dy / zoom;
                 el.style.left = note.pos_x + 'px';
                 el.style.top = note.pos_y + 'px';
+                if (window.DetectiveRealtime && currentBoardId) {
+                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y);
+                }
             }
         }
 
@@ -1582,8 +1749,8 @@ function updateCardElement(card) {
 
 function updateShareButton() {
     const btn = document.getElementById('share-btn');
-    btn.style.display = currentBoardId ? 'inline-block' : 'none';
-    if (currentBoardShareToken) {
+    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-block' : 'none';
+    if (currentBoardIsOwner && currentBoardShareToken) {
         btn.textContent = '⛔ Stop sharing';
         btn.classList.add('share-btn-active');
     } else {
@@ -1595,7 +1762,7 @@ function updateShareButton() {
 
 function updateShareBanner() {
     const banner = document.getElementById('share-url-banner');
-    if (currentBoardShareToken) {
+    if (currentBoardIsOwner && currentBoardShareToken) {
         const shareUrl = window.location.origin + '/share/' + currentBoardShareToken;
         document.getElementById('share-banner-input').value = shareUrl;
         document.getElementById('share-banner-copy-btn').textContent = 'Copy';
@@ -1621,7 +1788,7 @@ async function copyShareBannerUrl() {
 }
 
 async function onShareToggle() {
-    if (!currentBoardId) return;
+    if (!currentBoardId || !currentBoardIsOwner) return;
     if (currentBoardShareToken) {
         if (!confirm('Stop sharing this board?\nThe share link will stop working.')) return;
         const res = await fetch(`/api/boards/${currentBoardId}/share`, {
@@ -1765,6 +1932,1147 @@ async function onSubmitFeedback(e) {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Submit';
     }
+}
+
+// ---- Collaborators Modal ----
+
+let currentBoardIsOwner = false;
+let collaboratorsModalBoardId = null;
+let pendingCollaboratorUsernames = [];
+let currentCollaborators = [];
+
+function updateCollaborateButton() {
+    const btn = document.getElementById('collaborate-btn');
+    if (!btn) return;
+    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-block' : 'none';
+}
+
+function initCollaboratorsChipInput() {
+    const chipBox = document.getElementById('collaborators-chip-box');
+    const input = document.getElementById('collaborators-username-input');
+    if (!chipBox || !input) return;
+
+    chipBox.addEventListener('click', () => input.focus());
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === ',' || (e.key === 'Enter' && input.value.trim() !== '')) {
+            e.preventDefault();
+            commitCollaboratorInput(input.value);
+            input.value = '';
+        } else if (e.key === 'Backspace' && input.value === '' && pendingCollaboratorUsernames.length > 0) {
+            pendingCollaboratorUsernames.pop();
+            renderCollaboratorChips();
+        }
+    });
+
+    input.addEventListener('paste', (e) => {
+        const text = (e.clipboardData || window.clipboardData).getData('text');
+        if (text && (text.includes(',') || /\s/.test(text.trim()))) {
+            e.preventDefault();
+            commitCollaboratorInput(text);
+            input.value = '';
+        }
+    });
+}
+
+function commitCollaboratorInput(rawText) {
+    const parts = (rawText || '').split(/[\s,]+/);
+    let changed = false;
+    for (const part of parts) {
+        const clean = part.trim().toLowerCase();
+        if (clean && !pendingCollaboratorUsernames.includes(clean)) {
+            pendingCollaboratorUsernames.push(clean);
+            changed = true;
+        }
+    }
+    if (changed) {
+        renderCollaboratorChips();
+    }
+}
+
+function renderCollaboratorChips() {
+    const container = document.getElementById('collaborators-chips');
+    if (!container) return;
+    container.innerHTML = '';
+    pendingCollaboratorUsernames.forEach((username) => {
+        const chip = document.createElement('span');
+        chip.className = 'collaborator-chip';
+        chip.appendChild(document.createTextNode(username));
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'collaborator-chip-remove';
+        removeBtn.title = `Remove ${username}`;
+        removeBtn.setAttribute('aria-label', `Remove ${username}`);
+        removeBtn.textContent = '\u00d7';
+        removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            pendingCollaboratorUsernames = pendingCollaboratorUsernames.filter(u => u !== username);
+            renderCollaboratorChips();
+        });
+
+        chip.appendChild(removeBtn);
+        container.appendChild(chip);
+    });
+}
+
+async function openCollaboratorsModal(boardId) {
+    const targetBoardId = (typeof boardId === 'number') ? boardId : currentBoardId;
+    if (typeof boardId !== 'number' && !currentBoardIsOwner) return;
+    if (!targetBoardId) return;
+    collaboratorsModalBoardId = targetBoardId;
+    pendingCollaboratorUsernames = [];
+    renderCollaboratorChips();
+    document.getElementById('collaborators-username-input').value = '';
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+    document.getElementById('collaborators-list').innerHTML = '<p class="collaborators-empty">Loading...</p>';
+    updateRemoveSelectedButton();
+    document.getElementById('collaborators-modal-overlay').classList.add('open');
+    document.getElementById('collaborators-username-input').focus();
+    await loadCollaborators();
+}
+
+function closeCollaboratorsModal() {
+    collaboratorsModalBoardId = null;
+    const overlay = document.getElementById('collaborators-modal-overlay');
+    if (overlay) overlay.classList.remove('open');
+}
+
+function setCollaboratorsSuccess(message) {
+    const el = document.getElementById('collaborators-form-success');
+    if (!el) return;
+    if (message) {
+        el.textContent = message;
+        el.style.display = 'block';
+    } else {
+        el.textContent = '';
+        el.style.display = 'none';
+    }
+}
+
+async function loadCollaborators() {
+    if (!collaboratorsModalBoardId) return;
+    try {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
+            headers: authHeaders(),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to load collaborators.')
+            );
+            currentCollaborators = [];
+            renderCollaboratorsList();
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        renderCollaboratorsList();
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while loading collaborators.');
+    }
+}
+
+function renderCollaboratorsList() {
+    const listEl = document.getElementById('collaborators-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!currentCollaborators.length) {
+        const empty = document.createElement('p');
+        empty.className = 'collaborators-empty';
+        empty.textContent = 'No collaborators yet.';
+        listEl.appendChild(empty);
+        updateRemoveSelectedButton();
+        return;
+    }
+
+    currentCollaborators.forEach((collab) => {
+        const row = document.createElement('div');
+        row.className = 'collaborator-row';
+        row.dataset.userId = collab.user_id;
+
+        const label = document.createElement('label');
+        label.className = 'collaborator-row-label';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'collaborator-select-cb';
+        checkbox.value = String(collab.user_id);
+        checkbox.addEventListener('change', updateRemoveSelectedButton);
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'collaborator-username';
+        nameSpan.textContent = collab.username;
+
+        label.appendChild(checkbox);
+        label.appendChild(nameSpan);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'collaborator-remove-btn';
+        removeBtn.textContent = 'Remove';
+        removeBtn.addEventListener('click', () => removeSingleCollaborator(collab.user_id, removeBtn));
+
+        row.appendChild(label);
+        row.appendChild(removeBtn);
+        listEl.appendChild(row);
+    });
+
+    updateRemoveSelectedButton();
+}
+
+function updateRemoveSelectedButton() {
+    const btn = document.getElementById('collaborators-remove-selected-btn');
+    if (!btn) return;
+    const checked = document.querySelectorAll('#collaborators-list .collaborator-select-cb:checked');
+    if (checked.length > 0) {
+        btn.style.display = 'inline-block';
+        btn.textContent = `Remove selected (${checked.length})`;
+    } else {
+        btn.style.display = 'none';
+    }
+}
+
+async function onSubmitCollaborators(e) {
+    e.preventDefault();
+    if (!collaboratorsModalBoardId) return;
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+
+    const input = document.getElementById('collaborators-username-input');
+    if (input.value.trim() !== '') {
+        commitCollaboratorInput(input.value);
+        input.value = '';
+    }
+
+    if (pendingCollaboratorUsernames.length === 0) {
+        setFormError('collaborators-form-error', 'Enter at least one username.');
+        return;
+    }
+
+    const addBtn = document.getElementById('collaborators-add-btn');
+    addBtn.disabled = true;
+    addBtn.textContent = 'Adding...';
+
+    try {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ usernames: pendingCollaboratorUsernames }),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to add collaborators.')
+            );
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        const added = data.added || [];
+        pendingCollaboratorUsernames = [];
+        renderCollaboratorChips();
+        renderCollaboratorsList();
+        loadBoards();
+        if (added.length > 0) {
+            setCollaboratorsSuccess(`Added ${added.join(', ')}.`);
+        } else {
+            setCollaboratorsSuccess('Already collaborating on this board.');
+        }
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while adding collaborators.');
+    } finally {
+        addBtn.disabled = false;
+        addBtn.textContent = 'Add';
+    }
+}
+
+async function removeSingleCollaborator(userId, btnEl) {
+    if (!collaboratorsModalBoardId) return;
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+    if (btnEl) btnEl.disabled = true;
+
+    try {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators/${userId}`, {
+            method: 'DELETE',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to remove collaborator.')
+            );
+            if (btnEl) btnEl.disabled = false;
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        renderCollaboratorsList();
+        loadBoards();
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while removing collaborator.');
+        if (btnEl) btnEl.disabled = false;
+    }
+}
+
+async function removeSelectedCollaborators() {
+    if (!collaboratorsModalBoardId) return;
+    const checked = Array.from(
+        document.querySelectorAll('#collaborators-list .collaborator-select-cb:checked')
+    );
+    const userIds = checked.map(cb => Number(cb.value)).filter(n => Number.isInteger(n));
+    if (userIds.length === 0) return;
+
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+
+    const btn = document.getElementById('collaborators-remove-selected-btn');
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
+            method: 'DELETE',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ user_ids: userIds }),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to remove selected collaborators.')
+            );
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        renderCollaboratorsList();
+        loadBoards();
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while removing collaborators.');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+// ---- In-App Notifications ----
+
+let notificationsList = [];
+let notificationsUnreadCount = 0;
+let notificationsDropdownOpen = false;
+
+function formatRelativeTime(isoString) {
+    if (!isoString) return '';
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+    if (diffSec < 60) return 'just now';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 30) return `${diffDay}d ago`;
+    return date.toLocaleDateString();
+}
+
+function formatNotificationMessage(n) {
+    const actor = n.actor_username ? `@${n.actor_username}` : 'Someone';
+    const boardName = n.board_name || 'a board';
+    switch (n.type) {
+        case 'board_shared':
+            return `${actor} shared "${boardName}" with you`;
+        case 'access_revoked':
+            return `${actor} revoked your access to "${boardName}"`;
+        case 'collaborator_left':
+            return `${actor} left "${boardName}"`;
+        default:
+            return `${actor} updated "${boardName}"`;
+    }
+}
+
+function updateNotificationsBadge() {
+    const badge = document.getElementById('notifications-badge');
+    if (!badge) return;
+    const count = Math.max(0, Number(notificationsUnreadCount) || 0);
+    if (count > 0) {
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.style.display = 'inline-flex';
+    } else {
+        badge.textContent = '0';
+        badge.style.display = 'none';
+    }
+    const markAllBtn = document.getElementById('notifications-mark-all-btn');
+    if (markAllBtn) {
+        markAllBtn.disabled = count === 0;
+    }
+}
+
+function renderNotificationsList() {
+    const listEl = document.getElementById('notifications-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!notificationsList.length) {
+        const empty = document.createElement('div');
+        empty.className = 'notifications-empty';
+        empty.textContent = 'No notifications yet.';
+        listEl.appendChild(empty);
+        return;
+    }
+
+    notificationsList.forEach((n) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'notification-item' + (n.is_read ? '' : ' unread');
+        item.setAttribute('role', 'menuitem');
+        item.dataset.notificationId = String(n.id);
+
+        const dot = document.createElement('span');
+        dot.className = 'notification-unread-dot';
+        dot.setAttribute('aria-hidden', 'true');
+
+        const body = document.createElement('span');
+        body.className = 'notification-body';
+
+        const msg = document.createElement('span');
+        msg.className = 'notification-message';
+        msg.textContent = formatNotificationMessage(n);
+
+        const meta = document.createElement('span');
+        meta.className = 'notification-time';
+        meta.textContent = formatRelativeTime(n.created_at);
+
+        body.appendChild(msg);
+        body.appendChild(meta);
+        item.appendChild(dot);
+        item.appendChild(body);
+
+        item.addEventListener('click', () => onNotificationClick(n));
+        listEl.appendChild(item);
+    });
+}
+
+async function loadNotifications() {
+    if (!getToken()) return;
+    try {
+        const res = await fetch('/api/notifications', { headers: authHeaders() });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) return;
+        const data = await res.json();
+        notificationsList = Array.isArray(data.notifications) ? data.notifications : [];
+        notificationsUnreadCount = Number(data.unread_count) || 0;
+        updateNotificationsBadge();
+        renderNotificationsList();
+    } catch (_) {
+        // Ignore transient network errors when refreshing notifications.
+    }
+}
+
+function clearNotifications() {
+    notificationsList = [];
+    notificationsUnreadCount = 0;
+    closeNotificationsDropdown();
+    updateNotificationsBadge();
+    const listEl = document.getElementById('notifications-list');
+    if (listEl) listEl.innerHTML = '';
+}
+
+function toggleNotificationsDropdown(event) {
+    if (event) event.stopPropagation();
+    const dropdown = document.getElementById('notifications-dropdown');
+    const btn = document.getElementById('notifications-btn');
+    if (!dropdown || !btn) return;
+    notificationsDropdownOpen = !notificationsDropdownOpen;
+    dropdown.classList.toggle('open', notificationsDropdownOpen);
+    btn.setAttribute('aria-expanded', notificationsDropdownOpen ? 'true' : 'false');
+    if (notificationsDropdownOpen) {
+        renderNotificationsList();
+        loadNotifications();
+    }
+}
+
+function closeNotificationsDropdown() {
+    notificationsDropdownOpen = false;
+    const dropdown = document.getElementById('notifications-dropdown');
+    const btn = document.getElementById('notifications-btn');
+    if (dropdown) dropdown.classList.remove('open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+async function markNotificationRead(notificationId) {
+    const target = notificationsList.find((item) => item.id === notificationId);
+    if (target && !target.is_read) {
+        target.is_read = true;
+        notificationsUnreadCount = Math.max(0, notificationsUnreadCount - 1);
+        updateNotificationsBadge();
+        renderNotificationsList();
+    }
+    try {
+        const res = await fetch(`/api/notifications/${notificationId}/read`, {
+            method: 'PATCH',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+    } catch (_) {
+        // Keep optimistic state; next loadNotifications() will resync.
+    }
+}
+
+async function markAllNotificationsRead() {
+    if (notificationsUnreadCount === 0) return;
+    notificationsList.forEach((item) => { item.is_read = true; });
+    notificationsUnreadCount = 0;
+    updateNotificationsBadge();
+    renderNotificationsList();
+    try {
+        const res = await fetch('/api/notifications/read-all', {
+            method: 'POST',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+    } catch (_) {
+        // Next loadNotifications() will resync.
+    }
+}
+
+async function onNotificationClick(notification) {
+    if (!notification.is_read) {
+        await markNotificationRead(notification.id);
+    }
+    if (notification.type === 'board_shared') {
+        closeNotificationsDropdown();
+        if (notification.board_id) {
+            const loaded = await loadBoard(notification.board_id);
+            if (!loaded) {
+                alert('This board is no longer accessible.');
+            }
+        } else {
+            alert('This board is no longer accessible.');
+        }
+    }
+}
+
+// ---- Real-time board sync ----
+
+const TOAST_DEFAULT_DURATION_MS = 5000;
+const recentEvictionToasts = new Map(); // boardId -> timestamp
+
+function getToastContainer() {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'toast-container';
+        container.setAttribute('aria-live', 'polite');
+        container.setAttribute('aria-atomic', 'false');
+        document.body.appendChild(container);
+    }
+    return container;
+}
+
+function showToast(message, options) {
+    if (!message) return;
+    const opts = options || {};
+    const durationMs = typeof opts.durationMs === 'number' ? opts.durationMs : TOAST_DEFAULT_DURATION_MS;
+    const container = getToastContainer();
+
+    const toast = document.createElement('div');
+    toast.className = 'toast' + (opts.type === 'warning' ? ' toast-warning' : '');
+    toast.setAttribute('role', 'status');
+
+    const msgEl = document.createElement('span');
+    msgEl.className = 'toast-message';
+    msgEl.textContent = message;
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss notification');
+    closeBtn.textContent = '\u00d7';
+
+    toast.appendChild(msgEl);
+    toast.appendChild(closeBtn);
+    container.appendChild(toast);
+
+    let dismissed = false;
+    let dismissTimer = null;
+
+    const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        if (dismissTimer) {
+            clearTimeout(dismissTimer);
+            dismissTimer = null;
+        }
+        toast.classList.remove('toast-visible');
+        setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 220);
+    };
+
+    closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismiss();
+    });
+
+    if (typeof opts.onClick === 'function') {
+        toast.classList.add('toast-clickable');
+        toast.addEventListener('click', () => {
+            dismiss();
+            opts.onClick();
+        });
+    }
+
+    requestAnimationFrame(() => {
+        toast.classList.add('toast-visible');
+    });
+
+    if (durationMs > 0) {
+        dismissTimer = setTimeout(dismiss, durationMs);
+    }
+}
+
+function wasRecentlyEvicted(boardId) {
+    const key = Number(boardId);
+    const ts = recentEvictionToasts.get(key);
+    if (!ts) return false;
+    if (Date.now() - ts < 3000) return true;
+    recentEvictionToasts.delete(key);
+    return false;
+}
+
+function handleBoardAccessLost(boardId, boardName, reason) {
+    if (boardId == null) return;
+    const targetId = Number(boardId);
+    const displayName = boardName || currentBoardName || 'this board';
+
+    if (currentBoardId === targetId) {
+        if (window.DetectiveRealtime) {
+            window.DetectiveRealtime.leaveBoard(targetId);
+        }
+        closeEditPanel();
+        if (collaboratorsModalBoardId === targetId) {
+            closeCollaboratorsModal();
+        }
+        closeShareModal();
+        currentBoardId = null;
+        clearBoard();
+        document.getElementById('no-board-msg').style.display = '';
+        document.getElementById('toolbar').style.display = 'none';
+
+        if (!wasRecentlyEvicted(targetId)) {
+            recentEvictionToasts.set(targetId, Date.now());
+            const notice = reason === 'deleted'
+                ? `Board "${displayName}" was deleted.`
+                : `Your access to "${displayName}" was revoked.`;
+            showToast(notice, { type: 'warning', durationMs: 6000 });
+        }
+    }
+
+    loadBoards();
+}
+
+let realtimeNoticeTimer = null;
+
+function showRealtimeNotice(message) {
+    if (!message) return;
+    let toast = document.getElementById('realtime-notice');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'realtime-notice';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
+        toast.style.cssText = [
+            'position:fixed',
+            'bottom:72px',
+            'left:50%',
+            'transform:translateX(-50%)',
+            'background:rgba(42,30,20,0.92)',
+            'color:#fffef0',
+            'padding:8px 16px',
+            'border-radius:6px',
+            'font-size:13px',
+            'z-index:2500',
+            'box-shadow:0 4px 12px rgba(0,0,0,0.35)',
+            'pointer-events:none',
+            'transition:opacity 0.2s ease',
+        ].join(';');
+        document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.style.opacity = '1';
+    if (realtimeNoticeTimer) clearTimeout(realtimeNoticeTimer);
+    realtimeNoticeTimer = setTimeout(() => {
+        if (toast) toast.style.opacity = '0';
+    }, 3500);
+}
+
+function syncEditPanelWithCard(card) {
+    if (editingCardId !== card.id) return;
+    const panel = document.getElementById('edit-panel');
+    if (!panel || !panel.classList.contains('open')) return;
+
+    const titleInput = document.getElementById('edit-card-title');
+    if (titleInput && document.activeElement !== titleInput) {
+        titleInput.value = card.title || '';
+    }
+    const descInput = document.getElementById('edit-card-description');
+    if (descInput && document.activeElement !== descInput) {
+        descInput.value = card.description || '';
+    }
+
+    const imgWrap = document.getElementById('edit-current-image-wrap');
+    const img = document.getElementById('edit-current-image');
+    if (imgWrap && img) {
+        if (card.image_path) {
+            img.src = card.image_path;
+            imgWrap.style.display = '';
+        } else {
+            imgWrap.style.display = 'none';
+            img.src = '';
+        }
+    }
+
+    const pinPos = card.pin_position || 'center';
+    document.querySelectorAll('input[name="pin_position"]').forEach(r => {
+        r.checked = r.value === pinPos;
+    });
+
+    const inactiveInput = document.getElementById('edit-card-inactive');
+    if (inactiveInput) inactiveInput.checked = !!card.inactive;
+
+    const cardColor = card.color || '';
+    document.querySelectorAll('#edit-color-picker .color-dot').forEach(dot => {
+        dot.classList.toggle('color-dot-selected', dot.dataset.color === cardColor);
+    });
+    const colorInput = document.getElementById('edit-card-color');
+    if (colorInput) colorInput.value = cardColor;
+}
+
+function initRealtimeSync() {
+    if (!window.DetectiveRealtime) return;
+    window.DetectiveRealtime.setHandlers({
+        'card:created': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.card) return;
+            if (cards.some(c => c.id === payload.card.id)) return;
+            addCard(payload.card);
+        },
+        'card:updated': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.card) return;
+            const updated = payload.card;
+            const card = cards.find(c => c.id === updated.id);
+            if (!card) {
+                addCard(updated);
+                renderConnections();
+                return;
+            }
+            card.title = updated.title;
+            card.description = updated.description;
+            card.image_path = updated.image_path;
+            card.pos_x = updated.pos_x;
+            card.pos_y = updated.pos_y;
+            card.pin_position = updated.pin_position;
+            card.inactive = updated.inactive;
+            card.color = updated.color || null;
+            if (!card.el.classList.contains('dragging')) {
+                card.el.style.left = card.pos_x + 'px';
+                card.el.style.top = card.pos_y + 'px';
+            }
+            updateCardElement(card);
+            renderConnections();
+            syncEditPanelWithCard(card);
+        },
+        'card:deleted': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const id = payload.card_id;
+            const card = cards.find(c => c.id === id);
+            if (card && card.el) card.el.remove();
+            cards = cards.filter(c => c.id !== id);
+            connections = connections.filter(c => c.card_id_1 !== id && c.card_id_2 !== id);
+            selectedCardIds.delete(id);
+            renderConnections();
+            updateToolbar();
+            refreshExportButton();
+            if (editingCardId === id) {
+                closeEditPanel();
+                showRealtimeNotice('The card you were editing was deleted.');
+            }
+        },
+        'note:created': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.note) return;
+            if (notes.some(n => n.id === payload.note.id)) return;
+            addNote(payload.note);
+        },
+        'note:updated': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.note) return;
+            const updated = payload.note;
+            const note = notes.find(n => n.id === updated.id);
+            if (!note) {
+                addNote(updated);
+                return;
+            }
+            note.content = updated.content;
+            note.pos_x = updated.pos_x;
+            note.pos_y = updated.pos_y;
+            if (!note.el.classList.contains('dragging')) {
+                note.el.style.left = note.pos_x + 'px';
+                note.el.style.top = note.pos_y + 'px';
+            }
+            const textEl = note.el.querySelector('.note-text');
+            if (textEl) {
+                textEl.textContent = note.content;
+            }
+        },
+        'note:deleted': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const id = payload.note_id;
+            const note = notes.find(n => n.id === id);
+            if (note && note.el) note.el.remove();
+            notes = notes.filter(n => n.id !== id);
+            selectedNoteIds.delete(id);
+            updateToolbar();
+            refreshExportButton();
+        },
+        'connection:created': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || !payload.connection) return;
+            const conn = payload.connection;
+            if (connections.some(c => c.id === conn.id) || areConnected(conn.card_id_1, conn.card_id_2)) {
+                return;
+            }
+            connections.push(conn);
+            renderConnections();
+            updateToolbar();
+        },
+        'connection:deleted': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const connId = payload.connection_id;
+            const id1 = payload.card_id_1;
+            const id2 = payload.card_id_2;
+            connections = connections.filter(c => {
+                if (connId != null && c.id === connId) return false;
+                if (id1 != null && id2 != null) {
+                    if ((c.card_id_1 === id1 && c.card_id_2 === id2) ||
+                        (c.card_id_1 === id2 && c.card_id_2 === id1)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            renderConnections();
+            updateToolbar();
+        },
+        'board:renamed': (payload) => {
+            if (!payload || payload.board_id == null || typeof payload.name !== 'string') return;
+            if (payload.board_id === currentBoardId) {
+                currentBoardName = payload.name;
+            }
+            const item = document.querySelector(`.board-item[data-board-id="${payload.board_id}"] .board-item-name`);
+            if (item) {
+                item.textContent = payload.name;
+            }
+        },
+        'card:drag': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const card = cards.find(c => c.id === payload.card_id);
+            if (!card || !card.el || card.el.classList.contains('dragging')) return;
+            card.pos_x = payload.pos_x;
+            card.pos_y = payload.pos_y;
+            card.el.style.left = card.pos_x + 'px';
+            card.el.style.top = card.pos_y + 'px';
+            renderConnections();
+        },
+        'note:drag': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            const note = notes.find(n => n.id === payload.note_id);
+            if (!note || !note.el || note.el.classList.contains('dragging')) return;
+            note.pos_x = payload.pos_x;
+            note.pos_y = payload.pos_y;
+            note.el.style.left = note.pos_x + 'px';
+            note.el.style.top = note.pos_y + 'px';
+        },
+        'presence:update': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            renderPresenceBar(Array.isArray(payload.users) ? payload.users : []);
+        },
+        'cursor:move': (payload) => {
+            renderRemoteCursor(payload);
+        },
+        'cursor:remove': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || payload.user_id == null) return;
+            removeRemoteCursor(payload.user_id);
+        },
+        'notification:new': (payload) => {
+            if (!payload || !payload.notification) return;
+            const notif = payload.notification;
+            if (typeof payload.unread_count === 'number') {
+                notificationsUnreadCount = payload.unread_count;
+            } else if (!notif.is_read) {
+                notificationsUnreadCount += 1;
+            }
+            const existingIdx = notificationsList.findIndex(item => item.id === notif.id);
+            if (existingIdx !== -1) {
+                notificationsList[existingIdx] = notif;
+            } else {
+                notificationsList.unshift(notif);
+            }
+            updateNotificationsBadge();
+            renderNotificationsList();
+
+            const skipDuplicateRevokeToast = (
+                notif.type === 'access_revoked' &&
+                notif.board_id != null &&
+                wasRecentlyEvicted(notif.board_id)
+            );
+            if (!skipDuplicateRevokeToast) {
+                const toastOpts = {};
+                if (notif.type === 'access_revoked') {
+                    toastOpts.type = 'warning';
+                }
+                if (notif.type === 'board_shared' && notif.board_id) {
+                    toastOpts.onClick = () => onNotificationClick(notif);
+                }
+                showToast(formatNotificationMessage(notif), toastOpts);
+            }
+        },
+        'board:shared': () => {
+            loadBoards();
+        },
+        'board:revoked': (payload) => {
+            if (!payload || payload.board_id == null) return;
+            handleBoardAccessLost(payload.board_id, payload.board_name, 'revoked');
+        },
+        'board:deleted': (payload) => {
+            if (!payload || payload.board_id == null) return;
+            handleBoardAccessLost(payload.board_id, payload.board_name, 'deleted');
+        },
+        'collaborator:left': (payload) => {
+            loadBoards();
+            if (payload && payload.board_id != null && collaboratorsModalBoardId === payload.board_id) {
+                const overlay = document.getElementById('collaborators-modal-overlay');
+                if (overlay && overlay.classList.contains('open')) {
+                    loadCollaborators();
+                }
+            }
+        },
+        'disconnect': () => {
+            clearRemoteCursors();
+            clearPresenceBar();
+        },
+    });
+}
+
+// ---- Live cursors & online presence ----
+
+const REMOTE_CURSOR_IDLE_MS = 5000;
+const REMOTE_CURSOR_FADE_MS = 220;
+const remoteCursors = new Map(); // userId (number) -> { el, fadeTimer, removeTimer }
+
+function isCurrentUserEntry(entry) {
+    if (!currentUser || !entry) return false;
+    if (currentUser.id != null && entry.user_id != null) {
+        return Number(entry.user_id) === Number(currentUser.id);
+    }
+    if (currentUser.username && entry.username) {
+        return entry.username === currentUser.username;
+    }
+    return false;
+}
+
+function getCursorsLayer() {
+    let layer = document.getElementById('cursors-layer');
+    if (!layer) {
+        const canvas = document.getElementById('canvas');
+        if (!canvas) return null;
+        layer = document.createElement('div');
+        layer.id = 'cursors-layer';
+        layer.className = 'cursors-layer';
+        layer.setAttribute('aria-hidden', 'true');
+        canvas.appendChild(layer);
+    }
+    layer.style.setProperty('--canvas-zoom', String(zoom));
+    return layer;
+}
+
+function createRemoteCursorElement(userId, username, color) {
+    const cursorEl = document.createElement('div');
+    cursorEl.className = 'remote-cursor';
+    cursorEl.dataset.userId = String(userId);
+
+    const inner = document.createElement('div');
+    inner.className = 'remote-cursor-inner';
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'remote-cursor-pointer');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '22');
+    svg.setAttribute('viewBox', '0 0 18 22');
+    svg.setAttribute('fill', 'none');
+
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', 'M1.5 1.5L16.5 11.2L9.4 12.6L6.2 19.5L1.5 1.5Z');
+    path.setAttribute('fill', color || '#2563eb');
+    path.setAttribute('stroke', '#ffffff');
+    path.setAttribute('stroke-width', '1.5');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+
+    const label = document.createElement('span');
+    label.className = 'remote-cursor-label';
+    label.style.backgroundColor = color || '#2563eb';
+    label.textContent = username || 'Collaborator';
+
+    inner.appendChild(svg);
+    inner.appendChild(label);
+    cursorEl.appendChild(inner);
+    return cursorEl;
+}
+
+function renderRemoteCursor(payload) {
+    if (!payload || payload.board_id !== currentBoardId) return;
+    if (payload.user_id == null || isCurrentUserEntry(payload)) return;
+    const x = Number(payload.x);
+    const y = Number(payload.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+    const layer = getCursorsLayer();
+    if (!layer) return;
+
+    const userId = Number(payload.user_id);
+    const color = typeof payload.color === 'string' && payload.color ? payload.color : '#2563eb';
+    const username = typeof payload.username === 'string' ? payload.username : 'Collaborator';
+
+    let entry = remoteCursors.get(userId);
+    if (!entry) {
+        const el = createRemoteCursorElement(userId, username, color);
+        el.style.transform = `translate(${x}px, ${y}px)`;
+        layer.appendChild(el);
+        entry = { el, fadeTimer: null, removeTimer: null };
+        remoteCursors.set(userId, entry);
+    } else {
+        if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
+        if (entry.removeTimer) clearTimeout(entry.removeTimer);
+        entry.el.classList.remove('remote-cursor-fading');
+        entry.el.style.transform = `translate(${x}px, ${y}px)`;
+        const label = entry.el.querySelector('.remote-cursor-label');
+        if (label) {
+            if (label.textContent !== username) label.textContent = username;
+            label.style.backgroundColor = color;
+        }
+        const path = entry.el.querySelector('.remote-cursor-pointer path');
+        if (path) path.setAttribute('fill', color);
+    }
+
+    entry.fadeTimer = setTimeout(() => {
+        entry.el.classList.add('remote-cursor-fading');
+        entry.removeTimer = setTimeout(() => {
+            removeRemoteCursor(userId);
+        }, REMOTE_CURSOR_FADE_MS);
+    }, REMOTE_CURSOR_IDLE_MS);
+}
+
+function removeRemoteCursor(userId) {
+    const key = Number(userId);
+    const entry = remoteCursors.get(key);
+    if (!entry) return;
+    if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
+    if (entry.removeTimer) clearTimeout(entry.removeTimer);
+    if (entry.el && entry.el.parentNode) {
+        entry.el.parentNode.removeChild(entry.el);
+    }
+    remoteCursors.delete(key);
+}
+
+function clearRemoteCursors() {
+    remoteCursors.forEach((entry) => {
+        if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
+        if (entry.removeTimer) clearTimeout(entry.removeTimer);
+        if (entry.el && entry.el.parentNode) {
+            entry.el.parentNode.removeChild(entry.el);
+        }
+    });
+    remoteCursors.clear();
+    const layer = document.getElementById('cursors-layer');
+    if (layer) layer.innerHTML = '';
+}
+
+function getPresenceInitials(username) {
+    const clean = String(username || '').trim();
+    if (!clean) return '?';
+    const parts = clean.split(/[\s._-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return clean.slice(0, 2).toUpperCase();
+}
+
+function renderPresenceBar(users) {
+    const bar = document.getElementById('presence-bar');
+    if (!bar) return;
+
+    const activeIds = new Set();
+    const others = [];
+    users.forEach((u) => {
+        if (!u || u.user_id == null) return;
+        activeIds.add(Number(u.user_id));
+        if (!isCurrentUserEntry(u)) {
+            others.push(u);
+        }
+    });
+
+    // Clean up any stale remote cursors for users who are no longer online.
+    Array.from(remoteCursors.keys()).forEach((uid) => {
+        if (!activeIds.has(uid)) {
+            removeRemoteCursor(uid);
+        }
+    });
+
+    bar.innerHTML = '';
+    if (others.length === 0) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    others.forEach((u) => {
+        const pill = document.createElement('span');
+        pill.className = 'presence-avatar';
+        pill.style.backgroundColor = u.color || '#2563eb';
+        pill.title = u.username ? `${u.username} (online)` : 'Online collaborator';
+        pill.setAttribute('aria-label', pill.title);
+        pill.dataset.userId = String(u.user_id);
+        pill.textContent = getPresenceInitials(u.username);
+        bar.appendChild(pill);
+    });
+    bar.style.display = 'flex';
+}
+
+function clearPresenceBar() {
+    const bar = document.getElementById('presence-bar');
+    if (!bar) return;
+    bar.innerHTML = '';
+    bar.style.display = 'none';
 }
 
 // ---- Utilities ----

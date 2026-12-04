@@ -12,7 +12,29 @@
             <button class="auth-btn auth-btn-primary" onclick="openLoginModal()">Log in</button>
         </div>
         <div id="auth-logged-in" style="display:none;">
+            <div id="presence-bar" class="presence-bar" aria-label="Online collaborators" style="display:none;"></div>
             <span id="auth-username"></span>
+            <div id="notifications-wrapper">
+                <button type="button" class="auth-btn notifications-bell-btn" id="notifications-btn"
+                    onclick="toggleNotificationsDropdown(event)" title="Notifications"
+                    aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+                    <svg class="notifications-bell-icon" viewBox="0 0 24 24" width="16" height="16"
+                        fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    <span id="notifications-badge" class="notifications-badge" style="display:none;">0</span>
+                </button>
+                <div id="notifications-dropdown" class="notifications-dropdown" role="menu" aria-label="Notifications">
+                    <div class="notifications-dropdown-header">
+                        <span class="notifications-dropdown-title">Notifications</span>
+                        <button type="button" id="notifications-mark-all-btn" class="notifications-mark-all-btn"
+                            onclick="markAllNotificationsRead()">Mark all as read</button>
+                    </div>
+                    <div id="notifications-list" class="notifications-list"></div>
+                </div>
+            </div>
             <button class="auth-btn" id="feedback-btn" onclick="openFeedbackModal()">Feedback</button>
             <button class="auth-btn" onclick="logout()">Log out</button>
         </div>
@@ -30,6 +52,7 @@
 <div id="board">
     <div id="canvas">
         <svg id="connections-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="cursors-layer" class="cursors-layer" aria-hidden="true"></div>
     </div>
     <div id="no-board-msg">
         <p id="no-board-text">Open the menu to load or create a board</p>
@@ -63,6 +86,7 @@
     <button id="connect-btn" class="toolbar-btn" onclick="connectCards()">&#128279; Connect</button>
     <button id="disconnect-btn" class="toolbar-btn" onclick="disconnectCards()">&#9986; Disconnect</button>
     <button id="share-btn" class="toolbar-btn" onclick="onShareToggle()" style="display:none;">&#128279; Share</button>
+    <button id="collaborate-btn" class="toolbar-btn" onclick="openCollaboratorsModal()" style="display:none;">&#128101; Collaborate</button>
     <button id="export-btn" class="toolbar-btn" onclick="openExportModal()" title="Export board" disabled>&#128190; Export</button>
     <button id="help-btn" class="toolbar-btn" onclick="openHelpModal()" title="Help">? Help</button>
 </div>
@@ -128,12 +152,16 @@
     </form>
 </div>
 
+<!-- In-app real-time toast notifications -->
+<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
 <!-- MODALS -->
 {% include 'partials/modals/_note_modal.html' %}
 {% include 'partials/modals/_card_creation_modal.html' %}
 {% include 'partials/modals/_login_modal.html' %}
 {% include 'partials/modals/_register_modal.html' %}
 {% include 'partials/modals/_share_modal.html' %}
+{% include 'partials/modals/_collaborators_modal.html' %}
 {% include 'partials/modals/_help_modal.html' %}
 {% include 'partials/modals/_export_modal.html' %}
 {% include 'partials/modals/_feedback_modal.html' %}
@@ -143,6 +171,8 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/vendor/html-to-image-1.11.11.js') }}"></script>
 <script src="{{ url_for('static', filename='js/vendor/jspdf-2.5.2.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/realtime.js') }}"></script>
 {{ super() }}
 <script src="{{ url_for('static', filename='js/export.js') }}"></script>
 {% endblock %}

@@ -254,7 +254,14 @@ def test_get_board_shape(client: FlaskClient) -> None:
     body = _json(resp)
     assert set(body) == {"board", "cards", "connections", "notes"}
     board = cast("dict[str, object]", body["board"])
-    assert set(board) == {"id", "name", "share_token"}
+    assert set(board) == {
+        "id",
+        "name",
+        "share_token",
+        "is_owner",
+        "owner_username",
+        "collaborators_count",
+    }
     assert body["cards"] == []
     assert body["connections"] == []
     assert body["notes"] == []
@@ -695,6 +702,14 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     (("GET", "HEAD", "OPTIONS"), "/api/boards/<int:board_id>"),
     (("OPTIONS", "PATCH"), "/api/boards/<int:board_id>"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/cards"),
+    (("DELETE", "OPTIONS"), "/api/boards/<int:board_id>/collaborators"),
+    (("GET", "HEAD", "OPTIONS"), "/api/boards/<int:board_id>/collaborators"),
+    (("OPTIONS", "POST"), "/api/boards/<int:board_id>/collaborators"),
+    (
+        ("DELETE", "OPTIONS"),
+        "/api/boards/<int:board_id>/collaborators/<int:user_id>",
+    ),
+    (("OPTIONS", "POST"), "/api/boards/<int:board_id>/leave"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/notes"),
     (("DELETE", "OPTIONS"), "/api/boards/<int:board_id>/share"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/share"),
@@ -702,8 +717,12 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     (("OPTIONS", "PUT"), "/api/cards/<int:card_id>"),
     (("DELETE", "OPTIONS"), "/api/connections"),
     (("OPTIONS", "POST"), "/api/connections"),
+    (("OPTIONS", "POST"), "/api/feedback"),
     (("DELETE", "OPTIONS"), "/api/notes/<int:note_id>"),
     (("OPTIONS", "PUT"), "/api/notes/<int:note_id>"),
+    (("GET", "HEAD", "OPTIONS"), "/api/notifications"),
+    (("OPTIONS", "PATCH"), "/api/notifications/<int:notification_id>/read"),
+    (("OPTIONS", "POST"), "/api/notifications/read-all"),
     (("GET", "HEAD", "OPTIONS"), "/api/share/<token>"),
     (("GET", "HEAD", "OPTIONS"), "/apple-touch-icon.png"),
     (("GET", "HEAD", "OPTIONS"), "/assets/<path:filename>"),
