@@ -6,6 +6,7 @@ REST endpoints.
 """
 
 from dataclasses import dataclass
+import math
 from typing import cast
 
 import jwt as pyjwt
@@ -32,6 +33,22 @@ class ClientSession:
 _sessions: dict[str, ClientSession] = {}
 _handlers_registered = False
 
+CURSOR_PALETTE: tuple[str, ...] = (
+    "#e11d48",  # vivid crimson
+    "#2563eb",  # royal blue
+    "#059669",  # emerald
+    "#d97706",  # deep amber
+    "#7c3aed",  # vivid violet
+    "#0891b2",  # rich teal
+    "#db2777",  # magenta
+    "#ea580c",  # burnt orange
+)
+
+
+def user_color(user_id: int) -> str:
+    """Return a deterministic high-contrast color for a user ID."""
+    return CURSOR_PALETTE[abs(user_id) % len(CURSOR_PALETTE)]
+
 
 def board_room(board_id: int) -> str:
     return f"board:{board_id}"
@@ -47,6 +64,48 @@ def get_session(sid: str) -> ClientSession | None:
 
 def get_board_sessions(board_id: int) -> list[ClientSession]:
     return [s for s in _sessions.values() if s.board_id == board_id]
+
+
+def get_board_presence(board_id: int) -> list[dict[str, object]]:
+    """Return deduplicated online users on ``board_id``, sorted by user_id."""
+    by_user: dict[int, ClientSession] = {}
+    for sess in _sessions.values():
+        if sess.board_id == board_id and sess.user_id not in by_user:
+            by_user[sess.user_id] = sess
+    return [
+        {
+            "user_id": uid,
+            "username": by_user[uid].username,
+            "color": user_color(uid),
+        }
+        for uid in sorted(by_user)
+    ]
+
+
+def _user_has_session_on_board(user_id: int, board_id: int) -> bool:
+    return any(
+        s.user_id == user_id and s.board_id == board_id
+        for s in _sessions.values()
+    )
+
+
+def emit_presence_update(board_id: int) -> None:
+    """Broadcast the deduplicated online presence list for ``board_id``."""
+    socketio.emit(
+        "presence:update",
+        {"board_id": board_id, "users": get_board_presence(board_id)},
+        to=board_room(board_id),
+    )
+
+
+def _emit_cursor_remove_if_gone(board_id: int, user_id: int) -> None:
+    """Emit ``cursor:remove`` if ``user_id`` has no remaining tabs on ``board_id``."""
+    if not _user_has_session_on_board(user_id, board_id):
+        socketio.emit(
+            "cursor:remove",
+            {"board_id": board_id, "user_id": user_id},
+            to=board_room(board_id),
+        )
 
 
 def get_user_sids(user_id: int) -> list[str]:
@@ -71,7 +130,10 @@ def _as_int(value: object) -> int | None:
 def _as_float(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value)
+    val = float(value)
+    if not math.isfinite(val):
+        return None
+    return val
 
 
 def emit_board_event(
@@ -148,7 +210,10 @@ def register_realtime_handlers() -> None:
         sid = _current_sid()
         client = _sessions.pop(sid, None)
         if client is not None and client.board_id is not None:
-            leave_room(board_room(client.board_id))
+            old_board_id = client.board_id
+            leave_room(board_room(old_board_id))
+            emit_presence_update(old_board_id)
+            _emit_cursor_remove_if_gone(old_board_id, client.user_id)
 
     @socketio.on("board:join")
     def handle_board_join(data: object = None) -> dict[str, object]:
@@ -166,11 +231,18 @@ def register_realtime_handlers() -> None:
         if not allowed:
             return {"ok": False, "error": "Forbidden"}
 
-        if client.board_id is not None and client.board_id != board_id:
-            leave_room(board_room(client.board_id))
+        old_board_id = client.board_id
+        if old_board_id is not None and old_board_id != board_id:
+            leave_room(board_room(old_board_id))
 
         join_room(board_room(board_id))
         client.board_id = board_id
+
+        if old_board_id is not None and old_board_id != board_id:
+            emit_presence_update(old_board_id)
+            _emit_cursor_remove_if_gone(old_board_id, client.user_id)
+
+        emit_presence_update(board_id)
         return {"ok": True, "board_id": board_id}
 
     @socketio.on("board:leave")
@@ -185,10 +257,47 @@ def register_realtime_handlers() -> None:
         )
         target_id = requested_id if requested_id is not None else client.board_id
         if target_id is not None:
+            was_on_board = client.board_id == target_id
             leave_room(board_room(target_id))
-            if client.board_id == target_id:
+            if was_on_board:
                 client.board_id = None
+                emit_presence_update(target_id)
+                _emit_cursor_remove_if_gone(target_id, client.user_id)
         return {"ok": True}
+
+    @socketio.on("cursor:move")
+    def handle_cursor_move(data: object = None) -> None:
+        if not isinstance(data, dict):
+            return
+        sid = _current_sid()
+        client = _sessions.get(sid)
+        if client is None:
+            return
+
+        board_id = _as_int(data.get("board_id"))
+        x = _as_float(data.get("x"))
+        y = _as_float(data.get("y"))
+        if (
+            board_id is None
+            or x is None
+            or y is None
+            or client.board_id != board_id
+        ):
+            return
+
+        socketio.emit(
+            "cursor:move",
+            {
+                "board_id": board_id,
+                "user_id": client.user_id,
+                "username": client.username,
+                "color": user_color(client.user_id),
+                "x": x,
+                "y": y,
+            },
+            to=board_room(board_id),
+            skip_sid=sid,
+        )
 
     @socketio.on("card:drag")
     def handle_card_drag(data: object = None) -> None:

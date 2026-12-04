@@ -4,6 +4,7 @@
     'use strict';
 
     const DRAG_THROTTLE_MS = 35;
+    const CURSOR_THROTTLE_MS = 45;
 
     const BOARD_EVENTS = [
         'card:created',
@@ -17,6 +18,9 @@
         'board:renamed',
         'card:drag',
         'note:drag',
+        'presence:update',
+        'cursor:move',
+        'cursor:remove',
     ];
 
     let socket = null;
@@ -31,6 +35,10 @@
     let lastNoteDragEmit = 0;
     let pendingNoteDrag = null;
     let noteDragTimer = null;
+
+    let lastCursorEmit = 0;
+    let pendingCursorMove = null;
+    let cursorMoveTimer = null;
 
     function dispatch(event, payload) {
         const list = handlers[event];
@@ -57,6 +65,14 @@
         });
     }
 
+    function clearCursorTimer() {
+        if (cursorMoveTimer) {
+            clearTimeout(cursorMoveTimer);
+            cursorMoveTimer = null;
+        }
+        pendingCursorMove = null;
+    }
+
     function clearDragTimers() {
         if (cardDragTimer) {
             clearTimeout(cardDragTimer);
@@ -68,6 +84,7 @@
             noteDragTimer = null;
         }
         pendingNoteDrag = null;
+        clearCursorTimer();
     }
 
     function connect(token) {
@@ -120,6 +137,9 @@
     function joinBoard(boardId) {
         if (typeof boardId !== 'number' || !Number.isFinite(boardId)) return;
         const previous = activeBoardId;
+        if (previous !== boardId) {
+            clearCursorTimer();
+        }
         activeBoardId = boardId;
         if (socket && socket.connected) {
             if (previous !== null && previous !== boardId) {
@@ -130,6 +150,7 @@
     }
 
     function leaveBoard(boardId) {
+        clearCursorTimer();
         const target = typeof boardId === 'number' ? boardId : activeBoardId;
         if (target !== null && socket && socket.connected) {
             socket.emit('board:leave', { board_id: target });
@@ -209,6 +230,41 @@
         }
     }
 
+    function emitCursorMove(boardId, x, y) {
+        if (!socket || !socket.connected || boardId == null) return;
+        if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
+            return;
+        }
+        const payload = {
+            board_id: boardId,
+            x: x,
+            y: y,
+        };
+        const now = Date.now();
+        const elapsed = now - lastCursorEmit;
+        if (elapsed >= CURSOR_THROTTLE_MS) {
+            lastCursorEmit = now;
+            pendingCursorMove = null;
+            if (cursorMoveTimer) {
+                clearTimeout(cursorMoveTimer);
+                cursorMoveTimer = null;
+            }
+            socket.emit('cursor:move', payload);
+        } else {
+            pendingCursorMove = payload;
+            if (!cursorMoveTimer) {
+                cursorMoveTimer = setTimeout(function () {
+                    cursorMoveTimer = null;
+                    if (pendingCursorMove && socket && socket.connected && pendingCursorMove.board_id === activeBoardId) {
+                        lastCursorEmit = Date.now();
+                        socket.emit('cursor:move', pendingCursorMove);
+                        pendingCursorMove = null;
+                    }
+                }, CURSOR_THROTTLE_MS - elapsed);
+            }
+        }
+    }
+
     window.DetectiveRealtime = {
         connect: connect,
         disconnect: disconnect,
@@ -217,6 +273,7 @@
         getSocketId: getSocketId,
         emitCardDrag: emitCardDrag,
         emitNoteDrag: emitNoteDrag,
+        emitCursorMove: emitCursorMove,
         on: on,
         setHandlers: setHandlers,
     };

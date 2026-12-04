@@ -12,6 +12,7 @@
             <button class="auth-btn auth-btn-primary" onclick="openLoginModal()">Log in</button>
         </div>
         <div id="auth-logged-in" style="display:none;">
+            <div id="presence-bar" class="presence-bar" aria-label="Online collaborators" style="display:none;"></div>
             <span id="auth-username"></span>
             <div id="notifications-wrapper">
                 <button type="button" class="auth-btn notifications-bell-btn" id="notifications-btn"
@@ -51,6 +52,7 @@
 <div id="board">
     <div id="canvas">
         <svg id="connections-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="cursors-layer" class="cursors-layer" aria-hidden="true"></div>
     </div>
     <div id="no-board-msg">
         <p id="no-board-text">Open the menu to load or create a board</p>

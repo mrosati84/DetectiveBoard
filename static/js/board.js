@@ -101,6 +101,8 @@ function onLoggedOut() {
     document.getElementById('menu-toggle').style.display = 'none';
     closeMenu();
     clearNotifications();
+    clearPresenceBar();
+    clearRemoteCursors();
     currentBoardId = null;
     clearBoard();
     document.getElementById('no-board-msg').style.display = '';
@@ -158,6 +160,8 @@ function logout() {
         window.DetectiveRealtime.disconnect();
     }
     clearNotifications();
+    clearPresenceBar();
+    clearRemoteCursors();
     clearToken();
     window.location.href = '/';
 }
@@ -334,6 +338,15 @@ document.addEventListener('DOMContentLoaded', () => {
         openModal();
     });
 
+    document.getElementById('board').addEventListener('pointermove', (e) => {
+        if (!currentBoardId || !window.DetectiveRealtime) return;
+        const board = document.getElementById('board');
+        const rect = board.getBoundingClientRect();
+        const x = (e.clientX - rect.left - panX) / zoom;
+        const y = (e.clientY - rect.top - panY) / zoom;
+        window.DetectiveRealtime.emitCursorMove(currentBoardId, x, y);
+    });
+
     // Middle mouse button pan
     document.getElementById('board').addEventListener('mousedown', (e) => {
         if (e.button !== 1) return;
@@ -502,6 +515,10 @@ document.addEventListener('DOMContentLoaded', () => {
 function updateTransform() {
     document.getElementById('canvas').style.transform =
         `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    const cursorsLayer = document.getElementById('cursors-layer');
+    if (cursorsLayer) {
+        cursorsLayer.style.setProperty('--canvas-zoom', String(zoom));
+    }
     document.getElementById('reset-pan-btn').style.display =
         (panX !== 0 || panY !== 0) ? 'inline-block' : 'none';
 }
@@ -773,6 +790,8 @@ async function loadBoard(boardId) {
 
 function clearBoard() {
     clearYarnSpotlight();
+    clearRemoteCursors();
+    clearPresenceBar();
     document.querySelectorAll('.card').forEach(el => el.remove());
     document.querySelectorAll('.note').forEach(el => el.remove());
     document.getElementById('connections-svg').innerHTML = '';
@@ -2675,7 +2694,214 @@ function initRealtimeSync() {
             note.el.style.left = note.pos_x + 'px';
             note.el.style.top = note.pos_y + 'px';
         },
+        'presence:update': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId) return;
+            renderPresenceBar(Array.isArray(payload.users) ? payload.users : []);
+        },
+        'cursor:move': (payload) => {
+            renderRemoteCursor(payload);
+        },
+        'cursor:remove': (payload) => {
+            if (!payload || payload.board_id !== currentBoardId || payload.user_id == null) return;
+            removeRemoteCursor(payload.user_id);
+        },
+        'disconnect': () => {
+            clearRemoteCursors();
+            clearPresenceBar();
+        },
     });
+}
+
+// ---- Live cursors & online presence ----
+
+const REMOTE_CURSOR_IDLE_MS = 5000;
+const REMOTE_CURSOR_FADE_MS = 220;
+const remoteCursors = new Map(); // userId (number) -> { el, fadeTimer, removeTimer }
+
+function isCurrentUserEntry(entry) {
+    if (!currentUser || !entry) return false;
+    if (currentUser.id != null && entry.user_id != null) {
+        return Number(entry.user_id) === Number(currentUser.id);
+    }
+    if (currentUser.username && entry.username) {
+        return entry.username === currentUser.username;
+    }
+    return false;
+}
+
+function getCursorsLayer() {
+    let layer = document.getElementById('cursors-layer');
+    if (!layer) {
+        const canvas = document.getElementById('canvas');
+        if (!canvas) return null;
+        layer = document.createElement('div');
+        layer.id = 'cursors-layer';
+        layer.className = 'cursors-layer';
+        layer.setAttribute('aria-hidden', 'true');
+        canvas.appendChild(layer);
+    }
+    layer.style.setProperty('--canvas-zoom', String(zoom));
+    return layer;
+}
+
+function createRemoteCursorElement(userId, username, color) {
+    const cursorEl = document.createElement('div');
+    cursorEl.className = 'remote-cursor';
+    cursorEl.dataset.userId = String(userId);
+
+    const inner = document.createElement('div');
+    inner.className = 'remote-cursor-inner';
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'remote-cursor-pointer');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '22');
+    svg.setAttribute('viewBox', '0 0 18 22');
+    svg.setAttribute('fill', 'none');
+
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', 'M1.5 1.5L16.5 11.2L9.4 12.6L6.2 19.5L1.5 1.5Z');
+    path.setAttribute('fill', color || '#2563eb');
+    path.setAttribute('stroke', '#ffffff');
+    path.setAttribute('stroke-width', '1.5');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+
+    const label = document.createElement('span');
+    label.className = 'remote-cursor-label';
+    label.style.backgroundColor = color || '#2563eb';
+    label.textContent = username || 'Collaborator';
+
+    inner.appendChild(svg);
+    inner.appendChild(label);
+    cursorEl.appendChild(inner);
+    return cursorEl;
+}
+
+function renderRemoteCursor(payload) {
+    if (!payload || payload.board_id !== currentBoardId) return;
+    if (payload.user_id == null || isCurrentUserEntry(payload)) return;
+    const x = Number(payload.x);
+    const y = Number(payload.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+    const layer = getCursorsLayer();
+    if (!layer) return;
+
+    const userId = Number(payload.user_id);
+    const color = typeof payload.color === 'string' && payload.color ? payload.color : '#2563eb';
+    const username = typeof payload.username === 'string' ? payload.username : 'Collaborator';
+
+    let entry = remoteCursors.get(userId);
+    if (!entry) {
+        const el = createRemoteCursorElement(userId, username, color);
+        el.style.transform = `translate(${x}px, ${y}px)`;
+        layer.appendChild(el);
+        entry = { el, fadeTimer: null, removeTimer: null };
+        remoteCursors.set(userId, entry);
+    } else {
+        if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
+        if (entry.removeTimer) clearTimeout(entry.removeTimer);
+        entry.el.classList.remove('remote-cursor-fading');
+        entry.el.style.transform = `translate(${x}px, ${y}px)`;
+        const label = entry.el.querySelector('.remote-cursor-label');
+        if (label) {
+            if (label.textContent !== username) label.textContent = username;
+            label.style.backgroundColor = color;
+        }
+        const path = entry.el.querySelector('.remote-cursor-pointer path');
+        if (path) path.setAttribute('fill', color);
+    }
+
+    entry.fadeTimer = setTimeout(() => {
+        entry.el.classList.add('remote-cursor-fading');
+        entry.removeTimer = setTimeout(() => {
+            removeRemoteCursor(userId);
+        }, REMOTE_CURSOR_FADE_MS);
+    }, REMOTE_CURSOR_IDLE_MS);
+}
+
+function removeRemoteCursor(userId) {
+    const key = Number(userId);
+    const entry = remoteCursors.get(key);
+    if (!entry) return;
+    if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
+    if (entry.removeTimer) clearTimeout(entry.removeTimer);
+    if (entry.el && entry.el.parentNode) {
+        entry.el.parentNode.removeChild(entry.el);
+    }
+    remoteCursors.delete(key);
+}
+
+function clearRemoteCursors() {
+    remoteCursors.forEach((entry) => {
+        if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
+        if (entry.removeTimer) clearTimeout(entry.removeTimer);
+        if (entry.el && entry.el.parentNode) {
+            entry.el.parentNode.removeChild(entry.el);
+        }
+    });
+    remoteCursors.clear();
+    const layer = document.getElementById('cursors-layer');
+    if (layer) layer.innerHTML = '';
+}
+
+function getPresenceInitials(username) {
+    const clean = String(username || '').trim();
+    if (!clean) return '?';
+    const parts = clean.split(/[\s._-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return clean.slice(0, 2).toUpperCase();
+}
+
+function renderPresenceBar(users) {
+    const bar = document.getElementById('presence-bar');
+    if (!bar) return;
+
+    const activeIds = new Set();
+    const others = [];
+    users.forEach((u) => {
+        if (!u || u.user_id == null) return;
+        activeIds.add(Number(u.user_id));
+        if (!isCurrentUserEntry(u)) {
+            others.push(u);
+        }
+    });
+
+    // Clean up any stale remote cursors for users who are no longer online.
+    Array.from(remoteCursors.keys()).forEach((uid) => {
+        if (!activeIds.has(uid)) {
+            removeRemoteCursor(uid);
+        }
+    });
+
+    bar.innerHTML = '';
+    if (others.length === 0) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    others.forEach((u) => {
+        const pill = document.createElement('span');
+        pill.className = 'presence-avatar';
+        pill.style.backgroundColor = u.color || '#2563eb';
+        pill.title = u.username ? `${u.username} (online)` : 'Online collaborator';
+        pill.setAttribute('aria-label', pill.title);
+        pill.dataset.userId = String(u.user_id);
+        pill.textContent = getPresenceInitials(u.username);
+        bar.appendChild(pill);
+    });
+    bar.style.display = 'flex';
+}
+
+function clearPresenceBar() {
+    const bar = document.getElementById('presence-bar');
+    if (!bar) return;
+    bar.innerHTML = '';
+    bar.style.display = 'none';
 }
 
 // ---- Utilities ----

@@ -269,7 +269,7 @@ function buildExportStage(bounds, includeBg, domScale = 1) {
     if (domScale !== 1) canvas.style.zoom = String(domScale);
 
     // #connections-svg styles are id-based; inline them on the clone.
-    const svg = canvas.querySelector('svg');
+    const svg = canvas.querySelector('#connections-svg');
     if (svg) {
         svg.removeAttribute('id');
         Object.assign(svg.style, {
@@ -298,6 +298,7 @@ function stripUiState(root) {
     root.querySelectorAll('.yarn-hovered').forEach(el => el.classList.remove('yarn-hovered'));
     root.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
     root.querySelectorAll('.yarn-hit').forEach(el => el.remove());
+    root.querySelectorAll('#cursors-layer, .cursors-layer').forEach(el => el.remove());
     // Hide (not remove) the on-card color buttons so card heights match the board.
     root.querySelectorAll('.card-colors').forEach(el => { el.style.visibility = 'hidden'; });
 
