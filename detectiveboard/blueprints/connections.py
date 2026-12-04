@@ -24,7 +24,7 @@ def create_connection() -> Response | tuple[Response, int]:
         id1, id2 = id2, id1
 
     with db_session() as session:
-        if not connections_service.both_cards_owned(
+        if not connections_service.both_cards_accessible(
             session, current_user_id(), id1, id2
         ):
             return jsonify({"error": "Card not found"}), 404
@@ -48,7 +48,7 @@ def delete_connection() -> Response | tuple[Response, int]:
         id1, id2 = id2, id1
 
     with db_session() as session:
-        if not connections_service.both_cards_owned(
+        if not connections_service.both_cards_accessible(
             session, current_user_id(), id1, id2
         ):
             return jsonify({"error": "Card not found"}), 404

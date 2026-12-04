@@ -4,7 +4,7 @@ from sqlalchemy import delete, insert, update
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
-from detectiveboard.db import note_belongs_to_user
+from detectiveboard.db import note_accessible_by_user, note_belongs_to_user
 from detectiveboard.models import Note
 
 # Returned/selected column order matches the previous raw-SQL NOTE_FIELDS.
@@ -15,6 +15,10 @@ _UPDATABLE_NOTE_FIELDS = frozenset({"content", "pos_x", "pos_y"})
 
 def note_is_owned(session: Session, note_id: int, user_id: int) -> bool:
     return note_belongs_to_user(session, note_id, user_id)
+
+
+def note_is_accessible(session: Session, note_id: int, user_id: int) -> bool:
+    return note_accessible_by_user(session, note_id, user_id)
 
 
 def create_note(

@@ -498,40 +498,105 @@ function closeMenu() {
 
 async function loadBoards() {
     const res = await fetch('/api/boards', { headers: authHeaders() });
-    if (res.status === 401) { handleUnauthorized(); return; }
+    if (res.status === 401) { handleUnauthorized(); return []; }
+    if (!res.ok) return [];
     const data = await res.json();
     renderBoardsList(data);
+    return data;
 }
 
 function renderBoardsList(boardsData) {
     const list = document.getElementById('boards-list');
     list.innerHTML = '';
     if (boardsData.length === 0) {
-        list.innerHTML = '<p style="font-size:12px;opacity:0.5;padding:6px 0">No boards yet.</p>';
+        list.innerHTML = '<p class="boards-empty-msg">No boards yet.</p>';
         return;
     }
-    boardsData.forEach(b => {
-        const item = document.createElement('div');
-        item.className = 'board-item' + (b.id === currentBoardId ? ' active' : '');
-        item.innerHTML = `
-            <span class="board-item-name">${escHtml(b.name)}</span>
-            <button class="board-rename-btn" title="Rename board">✎</button>
-            <button class="board-delete-btn" title="Delete board">&times;</button>
-        `;
-        item.querySelector('.board-item-name').addEventListener('click', () => {
-            document.getElementById('menu').classList.remove('open');
-            loadBoard(b.id);
+
+    const ownedBoards = boardsData.filter(b => b.is_owner !== false);
+    const sharedBoards = boardsData.filter(b => b.is_owner === false);
+
+    // My Boards section
+    const ownedSection = document.createElement('div');
+    ownedSection.className = 'boards-section';
+    ownedSection.dataset.section = 'owned';
+    ownedSection.innerHTML = '<div class="boards-section-title">My Boards</div>';
+
+    if (ownedBoards.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'boards-empty-msg';
+        empty.textContent = 'No owned boards yet.';
+        ownedSection.appendChild(empty);
+    } else {
+        ownedBoards.forEach(b => {
+            const item = document.createElement('div');
+            item.className = 'board-item' + (b.id === currentBoardId ? ' active' : '');
+            item.dataset.boardId = b.id;
+            const collabCount = Number(b.collaborators_count || 0);
+            const collabBadgeHtml = collabCount > 0
+                ? `<button type="button" class="board-collab-badge" title="Shared with ${collabCount} collaborator${collabCount === 1 ? '' : 's'} — click to manage">&#128101; ${collabCount}</button>`
+                : '';
+            item.innerHTML = `
+                <span class="board-item-name">${escHtml(b.name)}</span>
+                ${collabBadgeHtml}
+                <button type="button" class="board-rename-btn" title="Rename board">✎</button>
+                <button type="button" class="board-delete-btn" title="Delete board">&times;</button>
+            `;
+            item.querySelector('.board-item-name').addEventListener('click', () => {
+                document.getElementById('menu').classList.remove('open');
+                loadBoard(b.id);
+            });
+            const badgeBtn = item.querySelector('.board-collab-badge');
+            if (badgeBtn) {
+                badgeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openCollaboratorsModal(b.id);
+                });
+            }
+            item.querySelector('.board-rename-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                startRenameBoard(item, b);
+            });
+            item.querySelector('.board-delete-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                deleteBoard(b.id, b.name);
+            });
+            ownedSection.appendChild(item);
         });
-        item.querySelector('.board-rename-btn').addEventListener('click', (e) => {
-            e.stopPropagation();
-            startRenameBoard(item, b);
+    }
+    list.appendChild(ownedSection);
+
+    // Shared with me section
+    if (sharedBoards.length > 0) {
+        const sharedSection = document.createElement('div');
+        sharedSection.className = 'boards-section';
+        sharedSection.dataset.section = 'shared';
+        sharedSection.innerHTML = '<div class="boards-section-title">Shared with me</div>';
+
+        sharedBoards.forEach(b => {
+            const item = document.createElement('div');
+            item.className = 'board-item board-item-shared' + (b.id === currentBoardId ? ' active' : '');
+            item.dataset.boardId = b.id;
+            const ownerLabel = b.owner_username ? `by @${escHtml(b.owner_username)}` : '';
+            item.innerHTML = `
+                <div class="board-item-info">
+                    <span class="board-item-name">${escHtml(b.name)}</span>
+                    ${ownerLabel ? `<span class="board-item-owner">${ownerLabel}</span>` : ''}
+                </div>
+                <button type="button" class="board-leave-btn" title="Leave shared board">Leave</button>
+            `;
+            item.querySelector('.board-item-info').addEventListener('click', () => {
+                document.getElementById('menu').classList.remove('open');
+                loadBoard(b.id);
+            });
+            item.querySelector('.board-leave-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                leaveBoard(b.id, b.name);
+            });
+            sharedSection.appendChild(item);
         });
-        item.querySelector('.board-delete-btn').addEventListener('click', (e) => {
-            e.stopPropagation();
-            deleteBoard(b.id, b.name);
-        });
-        list.appendChild(item);
-    });
+        list.appendChild(sharedSection);
+    }
 }
 
 async function onCreateBoard(e) {
@@ -555,6 +620,7 @@ async function onCreateBoard(e) {
 
 function startRenameBoard(item, b) {
     const nameSpan = item.querySelector('.board-item-name');
+    const collabBadge = item.querySelector('.board-collab-badge');
     const renameBtn = item.querySelector('.board-rename-btn');
     const deleteBtn = item.querySelector('.board-delete-btn');
 
@@ -564,6 +630,7 @@ function startRenameBoard(item, b) {
     input.value = b.name;
 
     nameSpan.replaceWith(input);
+    if (collabBadge) collabBadge.style.display = 'none';
     renameBtn.style.display = 'none';
     deleteBtn.style.display = 'none';
     input.focus();
@@ -618,6 +685,28 @@ async function deleteBoard(boardId, boardName) {
     }
 }
 
+async function leaveBoard(boardId, boardName) {
+    if (!confirm(`Leave shared board "${boardName}"?\nYou will lose access until the owner invites you again.`)) return;
+    const res = await fetch(`/api/boards/${boardId}/leave`, {
+        method: 'POST',
+        headers: authHeaders(),
+    });
+    if (res.status === 401) { handleUnauthorized(); return; }
+    if (res.ok) {
+        const remaining = await loadBoards();
+        if (currentBoardId === boardId) {
+            if (remaining && remaining.length > 0) {
+                await loadBoard(remaining[0].id);
+            } else {
+                currentBoardId = null;
+                clearBoard();
+                document.getElementById('no-board-msg').style.display = '';
+                document.getElementById('toolbar').style.display = 'none';
+            }
+        }
+    }
+}
+
 // ---- Board loading ----
 
 async function loadBoard(boardId) {
@@ -629,7 +718,8 @@ async function loadBoard(boardId) {
     currentBoardId = boardId;
     clearBoard();
     currentBoardName = data.board.name || '';
-    currentBoardShareToken = data.board.share_token || null;
+    currentBoardIsOwner = data.board.is_owner !== false;
+    currentBoardShareToken = currentBoardIsOwner ? (data.board.share_token || null) : null;
 
     connections = data.connections;
     data.cards.forEach(card => addCard(card));
@@ -638,7 +728,6 @@ async function loadBoard(boardId) {
 
     document.getElementById('no-board-msg').style.display = 'none';
     document.getElementById('toolbar').style.display = '';
-    currentBoardIsOwner = data.board.is_owner !== false;
     updateShareButton();
     updateCollaborateButton();
 
@@ -1592,8 +1681,8 @@ function updateCardElement(card) {
 
 function updateShareButton() {
     const btn = document.getElementById('share-btn');
-    btn.style.display = currentBoardId ? 'inline-block' : 'none';
-    if (currentBoardShareToken) {
+    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-block' : 'none';
+    if (currentBoardIsOwner && currentBoardShareToken) {
         btn.textContent = '⛔ Stop sharing';
         btn.classList.add('share-btn-active');
     } else {
@@ -1605,7 +1694,7 @@ function updateShareButton() {
 
 function updateShareBanner() {
     const banner = document.getElementById('share-url-banner');
-    if (currentBoardShareToken) {
+    if (currentBoardIsOwner && currentBoardShareToken) {
         const shareUrl = window.location.origin + '/share/' + currentBoardShareToken;
         document.getElementById('share-banner-input').value = shareUrl;
         document.getElementById('share-banner-copy-btn').textContent = 'Copy';
@@ -1631,7 +1720,7 @@ async function copyShareBannerUrl() {
 }
 
 async function onShareToggle() {
-    if (!currentBoardId) return;
+    if (!currentBoardId || !currentBoardIsOwner) return;
     if (currentBoardShareToken) {
         if (!confirm('Stop sharing this board?\nThe share link will stop working.')) return;
         const res = await fetch(`/api/boards/${currentBoardId}/share`, {
@@ -1780,6 +1869,7 @@ async function onSubmitFeedback(e) {
 // ---- Collaborators Modal ----
 
 let currentBoardIsOwner = false;
+let collaboratorsModalBoardId = null;
 let pendingCollaboratorUsernames = [];
 let currentCollaborators = [];
 
@@ -1858,8 +1948,11 @@ function renderCollaboratorChips() {
     });
 }
 
-async function openCollaboratorsModal() {
-    if (!currentBoardId || !currentBoardIsOwner) return;
+async function openCollaboratorsModal(boardId) {
+    const targetBoardId = (typeof boardId === 'number') ? boardId : currentBoardId;
+    if (typeof boardId !== 'number' && !currentBoardIsOwner) return;
+    if (!targetBoardId) return;
+    collaboratorsModalBoardId = targetBoardId;
     pendingCollaboratorUsernames = [];
     renderCollaboratorChips();
     document.getElementById('collaborators-username-input').value = '';
@@ -1873,6 +1966,7 @@ async function openCollaboratorsModal() {
 }
 
 function closeCollaboratorsModal() {
+    collaboratorsModalBoardId = null;
     const overlay = document.getElementById('collaborators-modal-overlay');
     if (overlay) overlay.classList.remove('open');
 }
@@ -1890,9 +1984,9 @@ function setCollaboratorsSuccess(message) {
 }
 
 async function loadCollaborators() {
-    if (!currentBoardId) return;
+    if (!collaboratorsModalBoardId) return;
     try {
-        const res = await fetch(`/api/boards/${currentBoardId}/collaborators`, {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
             headers: authHeaders(),
         });
         if (res.status === 401) {
@@ -1980,7 +2074,7 @@ function updateRemoveSelectedButton() {
 
 async function onSubmitCollaborators(e) {
     e.preventDefault();
-    if (!currentBoardId) return;
+    if (!collaboratorsModalBoardId) return;
     setFormError('collaborators-form-error', '');
     setCollaboratorsSuccess('');
 
@@ -2000,7 +2094,7 @@ async function onSubmitCollaborators(e) {
     addBtn.textContent = 'Adding...';
 
     try {
-        const res = await fetch(`/api/boards/${currentBoardId}/collaborators`, {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ usernames: pendingCollaboratorUsernames }),
@@ -2023,6 +2117,7 @@ async function onSubmitCollaborators(e) {
         pendingCollaboratorUsernames = [];
         renderCollaboratorChips();
         renderCollaboratorsList();
+        loadBoards();
         if (added.length > 0) {
             setCollaboratorsSuccess(`Added ${added.join(', ')}.`);
         } else {
@@ -2037,13 +2132,13 @@ async function onSubmitCollaborators(e) {
 }
 
 async function removeSingleCollaborator(userId, btnEl) {
-    if (!currentBoardId) return;
+    if (!collaboratorsModalBoardId) return;
     setFormError('collaborators-form-error', '');
     setCollaboratorsSuccess('');
     if (btnEl) btnEl.disabled = true;
 
     try {
-        const res = await fetch(`/api/boards/${currentBoardId}/collaborators/${userId}`, {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators/${userId}`, {
             method: 'DELETE',
             headers: authHeaders(),
         });
@@ -2063,6 +2158,7 @@ async function removeSingleCollaborator(userId, btnEl) {
         const data = await res.json();
         currentCollaborators = data.collaborators || [];
         renderCollaboratorsList();
+        loadBoards();
     } catch (_) {
         setFormError('collaborators-form-error', 'Network error while removing collaborator.');
         if (btnEl) btnEl.disabled = false;
@@ -2070,7 +2166,7 @@ async function removeSingleCollaborator(userId, btnEl) {
 }
 
 async function removeSelectedCollaborators() {
-    if (!currentBoardId) return;
+    if (!collaboratorsModalBoardId) return;
     const checked = Array.from(
         document.querySelectorAll('#collaborators-list .collaborator-select-cb:checked')
     );
@@ -2084,7 +2180,7 @@ async function removeSelectedCollaborators() {
     if (btn) btn.disabled = true;
 
     try {
-        const res = await fetch(`/api/boards/${currentBoardId}/collaborators`, {
+        const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
             method: 'DELETE',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ user_ids: userIds }),
@@ -2104,6 +2200,7 @@ async function removeSelectedCollaborators() {
         const data = await res.json();
         currentCollaborators = data.collaborators || [];
         renderCollaboratorsList();
+        loadBoards();
     } catch (_) {
         setFormError('collaborators-form-error', 'Network error while removing collaborators.');
     } finally {

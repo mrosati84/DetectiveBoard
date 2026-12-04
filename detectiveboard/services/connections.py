@@ -4,7 +4,7 @@ from sqlalchemy import delete, insert
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
-from detectiveboard.db import card_belongs_to_user
+from detectiveboard.db import card_accessible_by_user, card_belongs_to_user
 from detectiveboard.models import Connection
 
 
@@ -17,6 +17,17 @@ def both_cards_owned(
     return card_belongs_to_user(session, card_id_1, user_id) and card_belongs_to_user(
         session, card_id_2, user_id
     )
+
+
+def both_cards_accessible(
+    session: Session,
+    user_id: int,
+    card_id_1: int,
+    card_id_2: int,
+) -> bool:
+    return card_accessible_by_user(
+        session, card_id_1, user_id
+    ) and card_accessible_by_user(session, card_id_2, user_id)
 
 
 def create_connection(

@@ -254,7 +254,14 @@ def test_get_board_shape(client: FlaskClient) -> None:
     body = _json(resp)
     assert set(body) == {"board", "cards", "connections", "notes"}
     board = cast("dict[str, object]", body["board"])
-    assert set(board) == {"id", "name", "share_token"}
+    assert set(board) == {
+        "id",
+        "name",
+        "share_token",
+        "is_owner",
+        "owner_username",
+        "collaborators_count",
+    }
     assert body["cards"] == []
     assert body["connections"] == []
     assert body["notes"] == []
@@ -702,6 +709,7 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
         ("DELETE", "OPTIONS"),
         "/api/boards/<int:board_id>/collaborators/<int:user_id>",
     ),
+    (("OPTIONS", "POST"), "/api/boards/<int:board_id>/leave"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/notes"),
     (("DELETE", "OPTIONS"), "/api/boards/<int:board_id>/share"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/share"),

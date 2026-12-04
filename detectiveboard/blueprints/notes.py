@@ -16,7 +16,7 @@ bp = Blueprint("notes", __name__)
 @require_auth
 def create_note(board_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not boards_service.board_is_owned(session, board_id, current_user_id()):
+        if not boards_service.board_is_accessible(session, board_id, current_user_id()):
             return jsonify({"error": "Board not found"}), 404
 
         data = json_body()
@@ -32,7 +32,7 @@ def create_note(board_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def update_note(note_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not notes_service.note_is_owned(session, note_id, current_user_id()):
+        if not notes_service.note_is_accessible(session, note_id, current_user_id()):
             return jsonify({"error": "Note not found"}), 404
 
         data = json_body()
@@ -51,7 +51,7 @@ def update_note(note_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def delete_note(note_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not notes_service.note_is_owned(session, note_id, current_user_id()):
+        if not notes_service.note_is_accessible(session, note_id, current_user_id()):
             return jsonify({"error": "Note not found"}), 404
         notes_service.delete_note(session, note_id)
         session.commit()

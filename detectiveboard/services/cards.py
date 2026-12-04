@@ -4,7 +4,7 @@ from sqlalchemy import delete, insert, update
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
-from detectiveboard.db import card_belongs_to_user
+from detectiveboard.db import card_accessible_by_user, card_belongs_to_user
 from detectiveboard.models import Card
 
 # Returned/selected column order matches the previous raw-SQL CARD_FIELDS.
@@ -36,6 +36,10 @@ _UPDATABLE_CARD_FIELDS = frozenset(
 
 def card_is_owned(session: Session, card_id: int, user_id: int) -> bool:
     return card_belongs_to_user(session, card_id, user_id)
+
+
+def card_is_accessible(session: Session, card_id: int, user_id: int) -> bool:
+    return card_accessible_by_user(session, card_id, user_id)
 
 
 def create_card(
@@ -93,6 +97,7 @@ def delete_card(session: Session, card_id: int) -> None:
 
 __all__ = [
     "CARD_RETURNING",
+    "card_is_accessible",
     "card_is_owned",
     "create_card",
     "delete_card",

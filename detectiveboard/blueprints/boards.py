@@ -7,6 +7,7 @@ from flask import Blueprint, Response, jsonify
 from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.database import db_session
 from detectiveboard.services import boards as boards_service
+from detectiveboard.services import collaborators as collaborators_service
 
 bp = Blueprint("boards", __name__)
 
@@ -59,8 +60,29 @@ def rename_board(board_id: int) -> Response | tuple[Response, int]:
 
 @bp.route("/api/boards/<int:board_id>", methods=["DELETE"])
 @require_auth
-def delete_board(board_id: int) -> Response:
+def delete_board(board_id: int) -> Response | tuple[Response, int]:
+    user_id = current_user_id()
     with db_session() as session:
-        boards_service.delete_board(session, board_id, current_user_id())
+        if not boards_service.board_is_owned(session, board_id, user_id):
+            if boards_service.board_is_accessible(session, board_id, user_id):
+                return jsonify(
+                    {"error": "Only the board owner can delete this board"}
+                ), 403
+            return jsonify({"success": True})
+        boards_service.delete_board(session, board_id, user_id)
+        session.commit()
+    return jsonify({"success": True})
+
+
+@bp.route("/api/boards/<int:board_id>/leave", methods=["POST"])
+@require_auth
+def leave_board(board_id: int) -> Response | tuple[Response, int]:
+    user_id = current_user_id()
+    with db_session() as session:
+        if boards_service.board_is_owned(session, board_id, user_id):
+            return jsonify({"error": "Board owner cannot leave their own board"}), 400
+        removed = collaborators_service.revoke_collaborator(session, board_id, user_id)
+        if not removed:
+            return jsonify({"error": "You are not a collaborator on this board"}), 404
         session.commit()
     return jsonify({"success": True})

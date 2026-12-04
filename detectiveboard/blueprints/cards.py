@@ -16,7 +16,7 @@ bp = Blueprint("cards", __name__)
 @require_auth
 def create_card(board_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not boards_service.board_is_owned(session, board_id, current_user_id()):
+        if not boards_service.board_is_accessible(session, board_id, current_user_id()):
             return jsonify({"error": "Board not found"}), 404
 
         title = (request.form.get("title") or "").strip()
@@ -59,7 +59,7 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def update_card(card_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not cards_service.card_is_owned(session, card_id, current_user_id()):
+        if not cards_service.card_is_accessible(session, card_id, current_user_id()):
             return jsonify({"error": "Card not found"}), 404
 
         updates: dict[str, object] = {}
@@ -102,7 +102,7 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def delete_card(card_id: int) -> Response | tuple[Response, int]:
     with db_session() as session:
-        if not cards_service.card_is_owned(session, card_id, current_user_id()):
+        if not cards_service.card_is_accessible(session, card_id, current_user_id()):
             return jsonify({"error": "Card not found"}), 404
         cards_service.delete_card(session, card_id)
         session.commit()
