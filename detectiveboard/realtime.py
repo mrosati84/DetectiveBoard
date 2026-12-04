@@ -159,6 +159,69 @@ def emit_board_event(
         socketio.emit(event, payload, to=board_room(board_id))
 
 
+def emit_user_event(
+    user_id: int,
+    event: str,
+    payload: dict[str, object],
+) -> None:
+    """Emit a real-time event to a user's personal room ``user:<user_id>``."""
+    socketio.emit(event, payload, to=user_room(user_id))
+
+
+def evict_user_from_board(user_id: int, board_id: int) -> bool:
+    """Forcefully remove all active tabs of ``user_id`` from ``board:<board_id>``.
+
+    Clears each matching session's ``board_id``, removes the sid from the
+    Socket.IO room so no further board broadcasts reach them, and notifies
+    remaining room members via ``presence:update`` and ``cursor:remove``.
+    """
+    room = board_room(board_id)
+    evicted = False
+    for sess in list(_sessions.values()):
+        if sess.user_id == user_id and sess.board_id == board_id:
+            socketio.server.leave_room(sess.sid, room, namespace="/")
+            sess.board_id = None
+            evicted = True
+
+    if evicted:
+        emit_presence_update(board_id)
+        socketio.emit(
+            "cursor:remove",
+            {"board_id": board_id, "user_id": user_id},
+            to=room,
+        )
+    return evicted
+
+
+def close_board_room(
+    board_id: int,
+    board_name: str,
+    collaborator_user_ids: list[int],
+    skip_sid: str | None = None,
+) -> None:
+    """Broadcast ``board:deleted`` and evict all active sessions from ``board:<board_id>``."""
+    room = board_room(board_id)
+    payload: dict[str, object] = {
+        "board_id": board_id,
+        "board_name": board_name,
+    }
+    clean_skip = skip_sid.strip() if isinstance(skip_sid, str) and skip_sid.strip() else None
+    if clean_skip:
+        socketio.emit("board:deleted", payload, to=room, skip_sid=clean_skip)
+    else:
+        socketio.emit("board:deleted", payload, to=room)
+
+    seen_users: set[int] = set()
+    for collab_id in collaborator_user_ids:
+        if collab_id not in seen_users:
+            seen_users.add(collab_id)
+            emit_user_event(collab_id, "board:deleted", payload)
+
+    for sess in list(get_board_sessions(board_id)):
+        socketio.server.leave_room(sess.sid, room, namespace="/")
+        sess.board_id = None
+
+
 def register_realtime_handlers() -> None:
     """Register Socket.IO event handlers once per process."""
     global _handlers_registered

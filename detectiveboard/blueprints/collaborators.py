@@ -6,6 +6,7 @@ from flask import Blueprint, Response, jsonify, request
 
 from detectiveboard.auth import current_user_id, require_auth
 from detectiveboard.database import db_session
+from detectiveboard.realtime import emit_user_event, evict_user_from_board
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import collaborators as collaborators_service
 from detectiveboard.services import notifications as notifications_service
@@ -91,11 +92,15 @@ def add_board_collaborators(board_id: int) -> Response | tuple[Response, int]:
         added = collaborators_service.add_collaborators(
             session, board_id, ordered_resolved
         )
+        added_user_ids: list[int] = []
+        board_name = ""
+        notif_by_user: dict[int, dict[str, object]] = {}
+        unread_by_user: dict[int, int] = {}
         if added:
             board_meta = boards_service.get_board_meta(session, board_id)
             board_name = board_meta[0] if board_meta is not None else ""
             added_user_ids = [ordered_resolved[u] for u in added]
-            notifications_service.create_notifications_for_users(
+            notif_by_user = notifications_service.create_notifications_by_user(
                 session,
                 user_ids=added_user_ids,
                 type=notifications_service.NOTIFICATION_TYPE_BOARD_SHARED,
@@ -104,7 +109,34 @@ def add_board_collaborators(board_id: int) -> Response | tuple[Response, int]:
                 actor_username=owner_username or "",
             )
         session.commit()
+        if added_user_ids:
+            unread_by_user = (
+                notifications_service.count_unread_notifications_for_users(
+                    session, added_user_ids
+                )
+            )
         collaborators = collaborators_service.list_collaborators(session, board_id)
+
+    for target_user_id in added_user_ids:
+        notif = notif_by_user.get(target_user_id)
+        if notif is not None:
+            emit_user_event(
+                target_user_id,
+                "notification:new",
+                {
+                    "notification": notif,
+                    "unread_count": unread_by_user.get(target_user_id, 0),
+                },
+            )
+        emit_user_event(
+            target_user_id,
+            "board:shared",
+            {
+                "board_id": board_id,
+                "board_name": board_name,
+                "owner_username": owner_username or "",
+            },
+        )
 
     status = 201 if added else 200
     return jsonify({"collaborators": collaborators, "added": added}), status
@@ -127,7 +159,7 @@ def revoke_board_collaborator(
         board_meta = boards_service.get_board_meta(session, board_id)
         board_name = board_meta[0] if board_meta is not None else ""
         owner_username = collaborators_service.get_owner_username(session, owner_id)
-        notifications_service.create_notification(
+        notif = notifications_service.create_notification(
             session,
             user_id=user_id,
             type=notifications_service.NOTIFICATION_TYPE_ACCESS_REVOKED,
@@ -136,7 +168,22 @@ def revoke_board_collaborator(
             actor_username=owner_username or "",
         )
         session.commit()
+        unread_count = notifications_service.count_unread_notifications(
+            session, user_id
+        )
         collaborators = collaborators_service.list_collaborators(session, board_id)
+
+    evict_user_from_board(user_id, board_id)
+    emit_user_event(
+        user_id,
+        "board:revoked",
+        {"board_id": board_id, "board_name": board_name},
+    )
+    emit_user_event(
+        user_id,
+        "notification:new",
+        {"notification": notif, "unread_count": unread_count},
+    )
     return jsonify({"collaborators": collaborators, "removed": [user_id]})
 
 
@@ -169,11 +216,14 @@ def revoke_board_collaborators_bulk(
         removed = collaborators_service.revoke_collaborators(
             session, board_id, user_ids
         )
+        board_name = ""
+        notif_by_user: dict[int, dict[str, object]] = {}
+        unread_by_user: dict[int, int] = {}
         if removed:
             board_meta = boards_service.get_board_meta(session, board_id)
             board_name = board_meta[0] if board_meta is not None else ""
             owner_username = collaborators_service.get_owner_username(session, owner_id)
-            notifications_service.create_notifications_for_users(
+            notif_by_user = notifications_service.create_notifications_by_user(
                 session,
                 user_ids=removed,
                 type=notifications_service.NOTIFICATION_TYPE_ACCESS_REVOKED,
@@ -182,5 +232,29 @@ def revoke_board_collaborators_bulk(
                 actor_username=owner_username or "",
             )
         session.commit()
+        if removed:
+            unread_by_user = (
+                notifications_service.count_unread_notifications_for_users(
+                    session, removed
+                )
+            )
         collaborators = collaborators_service.list_collaborators(session, board_id)
+
+    for target_user_id in removed:
+        evict_user_from_board(target_user_id, board_id)
+        emit_user_event(
+            target_user_id,
+            "board:revoked",
+            {"board_id": board_id, "board_name": board_name},
+        )
+        notif = notif_by_user.get(target_user_id)
+        if notif is not None:
+            emit_user_event(
+                target_user_id,
+                "notification:new",
+                {
+                    "notification": notif,
+                    "unread_count": unread_by_user.get(target_user_id, 0),
+                },
+            )
     return jsonify({"collaborators": collaborators, "removed": removed})

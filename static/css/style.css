@@ -2402,6 +2402,85 @@ body {
     flex-shrink: 0;
 }
 
+/* ---- In-app real-time toasts ---- */
+
+.toast-container {
+    position: fixed;
+    top: 58px;
+    right: 16px;
+    z-index: 2600;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 340px;
+    pointer-events: none;
+}
+
+.toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: rgba(42, 30, 20, 0.95);
+    color: #fffef0;
+    border: 1px solid rgba(255, 254, 240, 0.16);
+    border-left: 4px solid #3b82f6;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.4;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    pointer-events: auto;
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity 0.2s ease, transform 0.2s ease, background 0.15s ease;
+}
+
+.toast.toast-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.toast.toast-warning {
+    border-left-color: #e11d48;
+}
+
+.toast.toast-clickable {
+    cursor: pointer;
+}
+
+.toast.toast-clickable:hover {
+    background: rgba(58, 41, 28, 0.98);
+}
+
+.toast-message {
+    flex: 1;
+    word-break: break-word;
+}
+
+.toast-close {
+    background: none;
+    border: none;
+    color: rgba(255, 254, 240, 0.7);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+    flex-shrink: 0;
+    transition: color 0.12s ease;
+}
+
+.toast-close:hover {
+    color: #fffef0;
+}
+
+@media (max-width: 600px) {
+    .toast-container {
+        left: 12px;
+        right: 12px;
+        max-width: none;
+    }
+}
+
 /* ---- PayPal donate button ---- */
 
 #paypal-donate {
@@ -2448,7 +2527,8 @@ body {
     .note,
     #connections-svg .yarn-group,
     #connections-svg .yarn-line,
-    .remote-cursor {
+    .remote-cursor,
+    .toast {
         transition: none;
     }
 

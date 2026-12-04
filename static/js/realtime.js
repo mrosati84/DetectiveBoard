@@ -21,6 +21,11 @@
         'presence:update',
         'cursor:move',
         'cursor:remove',
+        'notification:new',
+        'board:shared',
+        'board:revoked',
+        'board:deleted',
+        'collaborator:left',
     ];
 
     let socket = null;

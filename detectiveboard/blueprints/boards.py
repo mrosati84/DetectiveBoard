@@ -2,11 +2,16 @@
 
 from typing import cast
 
-from flask import Blueprint, Response, jsonify
+from flask import Blueprint, Response, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.database import db_session
-from detectiveboard.realtime import emit_board_event
+from detectiveboard.realtime import (
+    close_board_room,
+    emit_board_event,
+    emit_user_event,
+    evict_user_from_board,
+)
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import collaborators as collaborators_service
 from detectiveboard.services import notifications as notifications_service
@@ -76,8 +81,21 @@ def delete_board(board_id: int) -> Response | tuple[Response, int]:
                     {"error": "Only the board owner can delete this board"}
                 ), 403
             return jsonify({"success": True})
+        board_meta = boards_service.get_board_meta(session, board_id)
+        board_name = board_meta[0] if board_meta is not None else ""
+        collaborator_user_ids = [
+            cast("int", collab["user_id"])
+            for collab in collaborators_service.list_collaborators(session, board_id)
+        ]
         boards_service.delete_board(session, board_id, user_id)
         session.commit()
+
+    close_board_room(
+        board_id,
+        board_name,
+        collaborator_user_ids,
+        skip_sid=request.headers.get("X-Socket-ID"),
+    )
     return jsonify({"success": True})
 
 
@@ -85,6 +103,10 @@ def delete_board(board_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def leave_board(board_id: int) -> Response | tuple[Response, int]:
     user_id = current_user_id()
+    owner_id: int | None = None
+    actor_username = ""
+    notif: dict[str, object] | None = None
+    owner_unread_count = 0
     with db_session() as session:
         if boards_service.board_is_owned(session, board_id, user_id):
             return jsonify({"error": "Board owner cannot leave their own board"}), 400
@@ -94,14 +116,38 @@ def leave_board(board_id: int) -> Response | tuple[Response, int]:
         board_meta = boards_service.get_board_meta(session, board_id)
         if board_meta is not None and board_meta[1] is not None:
             board_name, owner_id = board_meta
-            actor_username = collaborators_service.get_owner_username(session, user_id)
-            notifications_service.create_notification(
+            actor_username = (
+                collaborators_service.get_owner_username(session, user_id) or ""
+            )
+            notif = notifications_service.create_notification(
                 session,
                 user_id=owner_id,
                 type=notifications_service.NOTIFICATION_TYPE_COLLABORATOR_LEFT,
                 board_id=board_id,
                 board_name=board_name,
-                actor_username=actor_username or "",
+                actor_username=actor_username,
             )
         session.commit()
+        if owner_id is not None:
+            owner_unread_count = notifications_service.count_unread_notifications(
+                session, owner_id
+            )
+
+    evict_user_from_board(user_id, board_id)
+    if owner_id is not None:
+        emit_user_event(
+            owner_id,
+            "collaborator:left",
+            {
+                "board_id": board_id,
+                "user_id": user_id,
+                "username": actor_username,
+            },
+        )
+        if notif is not None:
+            emit_user_event(
+                owner_id,
+                "notification:new",
+                {"notification": notif, "unread_count": owner_unread_count},
+            )
     return jsonify({"success": True})

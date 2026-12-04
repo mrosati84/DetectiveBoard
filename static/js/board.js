@@ -2476,6 +2476,124 @@ async function onNotificationClick(notification) {
 
 // ---- Real-time board sync ----
 
+const TOAST_DEFAULT_DURATION_MS = 5000;
+const recentEvictionToasts = new Map(); // boardId -> timestamp
+
+function getToastContainer() {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'toast-container';
+        container.setAttribute('aria-live', 'polite');
+        container.setAttribute('aria-atomic', 'false');
+        document.body.appendChild(container);
+    }
+    return container;
+}
+
+function showToast(message, options) {
+    if (!message) return;
+    const opts = options || {};
+    const durationMs = typeof opts.durationMs === 'number' ? opts.durationMs : TOAST_DEFAULT_DURATION_MS;
+    const container = getToastContainer();
+
+    const toast = document.createElement('div');
+    toast.className = 'toast' + (opts.type === 'warning' ? ' toast-warning' : '');
+    toast.setAttribute('role', 'status');
+
+    const msgEl = document.createElement('span');
+    msgEl.className = 'toast-message';
+    msgEl.textContent = message;
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'toast-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss notification');
+    closeBtn.textContent = '\u00d7';
+
+    toast.appendChild(msgEl);
+    toast.appendChild(closeBtn);
+    container.appendChild(toast);
+
+    let dismissed = false;
+    let dismissTimer = null;
+
+    const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        if (dismissTimer) {
+            clearTimeout(dismissTimer);
+            dismissTimer = null;
+        }
+        toast.classList.remove('toast-visible');
+        setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 220);
+    };
+
+    closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismiss();
+    });
+
+    if (typeof opts.onClick === 'function') {
+        toast.classList.add('toast-clickable');
+        toast.addEventListener('click', () => {
+            dismiss();
+            opts.onClick();
+        });
+    }
+
+    requestAnimationFrame(() => {
+        toast.classList.add('toast-visible');
+    });
+
+    if (durationMs > 0) {
+        dismissTimer = setTimeout(dismiss, durationMs);
+    }
+}
+
+function wasRecentlyEvicted(boardId) {
+    const key = Number(boardId);
+    const ts = recentEvictionToasts.get(key);
+    if (!ts) return false;
+    if (Date.now() - ts < 3000) return true;
+    recentEvictionToasts.delete(key);
+    return false;
+}
+
+function handleBoardAccessLost(boardId, boardName, reason) {
+    if (boardId == null) return;
+    const targetId = Number(boardId);
+    const displayName = boardName || currentBoardName || 'this board';
+
+    if (currentBoardId === targetId) {
+        if (window.DetectiveRealtime) {
+            window.DetectiveRealtime.leaveBoard(targetId);
+        }
+        closeEditPanel();
+        if (collaboratorsModalBoardId === targetId) {
+            closeCollaboratorsModal();
+        }
+        closeShareModal();
+        currentBoardId = null;
+        clearBoard();
+        document.getElementById('no-board-msg').style.display = '';
+        document.getElementById('toolbar').style.display = 'none';
+
+        if (!wasRecentlyEvicted(targetId)) {
+            recentEvictionToasts.set(targetId, Date.now());
+            const notice = reason === 'deleted'
+                ? `Board "${displayName}" was deleted.`
+                : `Your access to "${displayName}" was revoked.`;
+            showToast(notice, { type: 'warning', durationMs: 6000 });
+        }
+    }
+
+    loadBoards();
+}
+
 let realtimeNoticeTimer = null;
 
 function showRealtimeNotice(message) {
@@ -2704,6 +2822,59 @@ function initRealtimeSync() {
         'cursor:remove': (payload) => {
             if (!payload || payload.board_id !== currentBoardId || payload.user_id == null) return;
             removeRemoteCursor(payload.user_id);
+        },
+        'notification:new': (payload) => {
+            if (!payload || !payload.notification) return;
+            const notif = payload.notification;
+            if (typeof payload.unread_count === 'number') {
+                notificationsUnreadCount = payload.unread_count;
+            } else if (!notif.is_read) {
+                notificationsUnreadCount += 1;
+            }
+            const existingIdx = notificationsList.findIndex(item => item.id === notif.id);
+            if (existingIdx !== -1) {
+                notificationsList[existingIdx] = notif;
+            } else {
+                notificationsList.unshift(notif);
+            }
+            updateNotificationsBadge();
+            renderNotificationsList();
+
+            const skipDuplicateRevokeToast = (
+                notif.type === 'access_revoked' &&
+                notif.board_id != null &&
+                wasRecentlyEvicted(notif.board_id)
+            );
+            if (!skipDuplicateRevokeToast) {
+                const toastOpts = {};
+                if (notif.type === 'access_revoked') {
+                    toastOpts.type = 'warning';
+                }
+                if (notif.type === 'board_shared' && notif.board_id) {
+                    toastOpts.onClick = () => onNotificationClick(notif);
+                }
+                showToast(formatNotificationMessage(notif), toastOpts);
+            }
+        },
+        'board:shared': () => {
+            loadBoards();
+        },
+        'board:revoked': (payload) => {
+            if (!payload || payload.board_id == null) return;
+            handleBoardAccessLost(payload.board_id, payload.board_name, 'revoked');
+        },
+        'board:deleted': (payload) => {
+            if (!payload || payload.board_id == null) return;
+            handleBoardAccessLost(payload.board_id, payload.board_name, 'deleted');
+        },
+        'collaborator:left': (payload) => {
+            loadBoards();
+            if (payload && payload.board_id != null && collaboratorsModalBoardId === payload.board_id) {
+                const overlay = document.getElementById('collaborators-modal-overlay');
+                if (overlay && overlay.classList.contains('open')) {
+                    loadCollaborators();
+                }
+            }
         },
         'disconnect': () => {
             clearRemoteCursors();
