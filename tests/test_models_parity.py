@@ -34,10 +34,32 @@ from sqlalchemy.schema import DefaultClause
 from sqlalchemy.sql.type_api import TypeEngine
 
 from detectiveboard.database import db_session, get_engine, row_to_dict
-from detectiveboard.models import Base, Board, Card, Connection, Note, User
+from detectiveboard.models import (
+    Base,
+    Board,
+    BoardCollaborator,
+    Card,
+    Connection,
+    Note,
+    User,
+)
 
-MAPPED_TABLES = ("boards", "cards", "connections", "notes", "users")
-MAPPED_MODELS: tuple[type[Base], ...] = (User, Board, Card, Connection, Note)
+MAPPED_TABLES = (
+    "board_collaborators",
+    "boards",
+    "cards",
+    "connections",
+    "notes",
+    "users",
+)
+MAPPED_MODELS: tuple[type[Base], ...] = (
+    User,
+    Board,
+    BoardCollaborator,
+    Card,
+    Connection,
+    Note,
+)
 
 CARD_COLUMNS = (
     "id",

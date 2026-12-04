@@ -1,0 +1,42 @@
+<!-- Collaborators modal (invite by exact username & revoke) -->
+<div id="collaborators-modal-overlay">
+    <div id="collaborators-modal" role="dialog" aria-labelledby="collaborators-modal-title">
+        <div id="collaborators-modal-header">
+            <h2 id="collaborators-modal-title">&#128101; Collaborate</h2>
+            <button id="collaborators-modal-close" type="button" onclick="closeCollaboratorsModal()" title="Close">&times;</button>
+        </div>
+        <p id="collaborators-modal-desc">
+            Share this board with specific DetectiveBoard users by exact username.
+        </p>
+        <form id="collaborators-add-form">
+            <div class="form-group">
+                <label for="collaborators-username-input">Add collaborators</label>
+                <div id="collaborators-chip-box">
+                    <div id="collaborators-chips"></div>
+                    <input type="text" id="collaborators-username-input"
+                        placeholder="Username, press Enter or comma..."
+                        autocomplete="off" spellcheck="false">
+                </div>
+                <div class="collaborators-input-hint">Press Enter or comma to add multiple usernames.</div>
+            </div>
+            <div id="collaborators-form-error" class="form-error" aria-live="polite"></div>
+            <div id="collaborators-form-success" class="form-success" aria-live="polite" style="display:none;"></div>
+            <div class="collaborators-add-actions">
+                <button type="submit" id="collaborators-add-btn" class="btn-primary">Add</button>
+            </div>
+        </form>
+
+        <div id="collaborators-list-section">
+            <div id="collaborators-list-header">
+                <h3>Current collaborators</h3>
+                <button type="button" id="collaborators-remove-selected-btn" class="btn-danger btn-small"
+                    onclick="removeSelectedCollaborators()" style="display:none;">Remove selected</button>
+            </div>
+            <div id="collaborators-list"></div>
+        </div>
+
+        <div class="modal-actions">
+            <button type="button" class="btn-secondary" onclick="closeCollaboratorsModal()">Close</button>
+        </div>
+    </div>
+</div>

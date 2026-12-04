@@ -14,6 +14,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -110,4 +111,28 @@ class Note(Base):
     )
     pos_y: Mapped[float] = mapped_column(
         Float, nullable=False, server_default=text("100")
+    )
+
+
+class BoardCollaborator(Base):
+    __tablename__: str = "board_collaborators"
+    __table_args__: tuple[object, ...] = (
+        UniqueConstraint(
+            "board_id", "user_id", name="uq_board_collaborators_board_user"
+        ),
+        Index("ix_board_collaborators_board_id", "board_id"),
+        Index("ix_board_collaborators_user_id", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    board_id: Mapped[int] = mapped_column(
+        ForeignKey("boards.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
     )

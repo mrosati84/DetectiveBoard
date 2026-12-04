@@ -247,6 +247,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('note-form').addEventListener('submit', onCreateNote);
     document.getElementById('edit-card-form').addEventListener('submit', onSaveEditCard);
     document.getElementById('feedback-form').addEventListener('submit', onSubmitFeedback);
+    document.getElementById('collaborators-add-form').addEventListener('submit', onSubmitCollaborators);
+    initCollaboratorsChipInput();
 
     document.querySelectorAll('#modal-color-picker .color-dot').forEach(dot => {
         dot.addEventListener('click', () => {
@@ -284,6 +286,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('feedback-modal-overlay').addEventListener('click', (e) => {
         if (e.target === document.getElementById('feedback-modal-overlay')) closeFeedbackModal();
+    });
+    document.getElementById('collaborators-modal-overlay').addEventListener('click', (e) => {
+        if (e.target === document.getElementById('collaborators-modal-overlay')) closeCollaboratorsModal();
     });
 
     document.getElementById('board').addEventListener('click', () => {
@@ -460,6 +465,7 @@ document.addEventListener('DOMContentLoaded', () => {
             closeRegisterModal();
             closeHelpModal();
             closeShareModal();
+            closeCollaboratorsModal();
             closeFeedbackModal();
         }
     });
@@ -632,7 +638,9 @@ async function loadBoard(boardId) {
 
     document.getElementById('no-board-msg').style.display = 'none';
     document.getElementById('toolbar').style.display = '';
+    currentBoardIsOwner = data.board.is_owner !== false;
     updateShareButton();
+    updateCollaborateButton();
 
     loadBoards();
 }
@@ -648,9 +656,11 @@ function clearBoard() {
     notes = [];
     connections = [];
     currentBoardShareToken = null;
+    currentBoardIsOwner = false;
     currentBoardName = '';
     updateToolbar();
     document.getElementById('share-btn').style.display = 'none';
+    document.getElementById('collaborate-btn').style.display = 'none';
     updateShareBanner();
 }
 
@@ -1764,6 +1774,340 @@ async function onSubmitFeedback(e) {
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Submit';
+    }
+}
+
+// ---- Collaborators Modal ----
+
+let currentBoardIsOwner = false;
+let pendingCollaboratorUsernames = [];
+let currentCollaborators = [];
+
+function updateCollaborateButton() {
+    const btn = document.getElementById('collaborate-btn');
+    if (!btn) return;
+    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-block' : 'none';
+}
+
+function initCollaboratorsChipInput() {
+    const chipBox = document.getElementById('collaborators-chip-box');
+    const input = document.getElementById('collaborators-username-input');
+    if (!chipBox || !input) return;
+
+    chipBox.addEventListener('click', () => input.focus());
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === ',' || (e.key === 'Enter' && input.value.trim() !== '')) {
+            e.preventDefault();
+            commitCollaboratorInput(input.value);
+            input.value = '';
+        } else if (e.key === 'Backspace' && input.value === '' && pendingCollaboratorUsernames.length > 0) {
+            pendingCollaboratorUsernames.pop();
+            renderCollaboratorChips();
+        }
+    });
+
+    input.addEventListener('paste', (e) => {
+        const text = (e.clipboardData || window.clipboardData).getData('text');
+        if (text && (text.includes(',') || /\s/.test(text.trim()))) {
+            e.preventDefault();
+            commitCollaboratorInput(text);
+            input.value = '';
+        }
+    });
+}
+
+function commitCollaboratorInput(rawText) {
+    const parts = (rawText || '').split(/[\s,]+/);
+    let changed = false;
+    for (const part of parts) {
+        const clean = part.trim().toLowerCase();
+        if (clean && !pendingCollaboratorUsernames.includes(clean)) {
+            pendingCollaboratorUsernames.push(clean);
+            changed = true;
+        }
+    }
+    if (changed) {
+        renderCollaboratorChips();
+    }
+}
+
+function renderCollaboratorChips() {
+    const container = document.getElementById('collaborators-chips');
+    if (!container) return;
+    container.innerHTML = '';
+    pendingCollaboratorUsernames.forEach((username) => {
+        const chip = document.createElement('span');
+        chip.className = 'collaborator-chip';
+        chip.appendChild(document.createTextNode(username));
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'collaborator-chip-remove';
+        removeBtn.title = `Remove ${username}`;
+        removeBtn.setAttribute('aria-label', `Remove ${username}`);
+        removeBtn.textContent = '\u00d7';
+        removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            pendingCollaboratorUsernames = pendingCollaboratorUsernames.filter(u => u !== username);
+            renderCollaboratorChips();
+        });
+
+        chip.appendChild(removeBtn);
+        container.appendChild(chip);
+    });
+}
+
+async function openCollaboratorsModal() {
+    if (!currentBoardId || !currentBoardIsOwner) return;
+    pendingCollaboratorUsernames = [];
+    renderCollaboratorChips();
+    document.getElementById('collaborators-username-input').value = '';
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+    document.getElementById('collaborators-list').innerHTML = '<p class="collaborators-empty">Loading...</p>';
+    updateRemoveSelectedButton();
+    document.getElementById('collaborators-modal-overlay').classList.add('open');
+    document.getElementById('collaborators-username-input').focus();
+    await loadCollaborators();
+}
+
+function closeCollaboratorsModal() {
+    const overlay = document.getElementById('collaborators-modal-overlay');
+    if (overlay) overlay.classList.remove('open');
+}
+
+function setCollaboratorsSuccess(message) {
+    const el = document.getElementById('collaborators-form-success');
+    if (!el) return;
+    if (message) {
+        el.textContent = message;
+        el.style.display = 'block';
+    } else {
+        el.textContent = '';
+        el.style.display = 'none';
+    }
+}
+
+async function loadCollaborators() {
+    if (!currentBoardId) return;
+    try {
+        const res = await fetch(`/api/boards/${currentBoardId}/collaborators`, {
+            headers: authHeaders(),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to load collaborators.')
+            );
+            currentCollaborators = [];
+            renderCollaboratorsList();
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        renderCollaboratorsList();
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while loading collaborators.');
+    }
+}
+
+function renderCollaboratorsList() {
+    const listEl = document.getElementById('collaborators-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!currentCollaborators.length) {
+        const empty = document.createElement('p');
+        empty.className = 'collaborators-empty';
+        empty.textContent = 'No collaborators yet.';
+        listEl.appendChild(empty);
+        updateRemoveSelectedButton();
+        return;
+    }
+
+    currentCollaborators.forEach((collab) => {
+        const row = document.createElement('div');
+        row.className = 'collaborator-row';
+        row.dataset.userId = collab.user_id;
+
+        const label = document.createElement('label');
+        label.className = 'collaborator-row-label';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'collaborator-select-cb';
+        checkbox.value = String(collab.user_id);
+        checkbox.addEventListener('change', updateRemoveSelectedButton);
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'collaborator-username';
+        nameSpan.textContent = collab.username;
+
+        label.appendChild(checkbox);
+        label.appendChild(nameSpan);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'collaborator-remove-btn';
+        removeBtn.textContent = 'Remove';
+        removeBtn.addEventListener('click', () => removeSingleCollaborator(collab.user_id, removeBtn));
+
+        row.appendChild(label);
+        row.appendChild(removeBtn);
+        listEl.appendChild(row);
+    });
+
+    updateRemoveSelectedButton();
+}
+
+function updateRemoveSelectedButton() {
+    const btn = document.getElementById('collaborators-remove-selected-btn');
+    if (!btn) return;
+    const checked = document.querySelectorAll('#collaborators-list .collaborator-select-cb:checked');
+    if (checked.length > 0) {
+        btn.style.display = 'inline-block';
+        btn.textContent = `Remove selected (${checked.length})`;
+    } else {
+        btn.style.display = 'none';
+    }
+}
+
+async function onSubmitCollaborators(e) {
+    e.preventDefault();
+    if (!currentBoardId) return;
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+
+    const input = document.getElementById('collaborators-username-input');
+    if (input.value.trim() !== '') {
+        commitCollaboratorInput(input.value);
+        input.value = '';
+    }
+
+    if (pendingCollaboratorUsernames.length === 0) {
+        setFormError('collaborators-form-error', 'Enter at least one username.');
+        return;
+    }
+
+    const addBtn = document.getElementById('collaborators-add-btn');
+    addBtn.disabled = true;
+    addBtn.textContent = 'Adding...';
+
+    try {
+        const res = await fetch(`/api/boards/${currentBoardId}/collaborators`, {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ usernames: pendingCollaboratorUsernames }),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to add collaborators.')
+            );
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        const added = data.added || [];
+        pendingCollaboratorUsernames = [];
+        renderCollaboratorChips();
+        renderCollaboratorsList();
+        if (added.length > 0) {
+            setCollaboratorsSuccess(`Added ${added.join(', ')}.`);
+        } else {
+            setCollaboratorsSuccess('Already collaborating on this board.');
+        }
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while adding collaborators.');
+    } finally {
+        addBtn.disabled = false;
+        addBtn.textContent = 'Add';
+    }
+}
+
+async function removeSingleCollaborator(userId, btnEl) {
+    if (!currentBoardId) return;
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+    if (btnEl) btnEl.disabled = true;
+
+    try {
+        const res = await fetch(`/api/boards/${currentBoardId}/collaborators/${userId}`, {
+            method: 'DELETE',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to remove collaborator.')
+            );
+            if (btnEl) btnEl.disabled = false;
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        renderCollaboratorsList();
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while removing collaborator.');
+        if (btnEl) btnEl.disabled = false;
+    }
+}
+
+async function removeSelectedCollaborators() {
+    if (!currentBoardId) return;
+    const checked = Array.from(
+        document.querySelectorAll('#collaborators-list .collaborator-select-cb:checked')
+    );
+    const userIds = checked.map(cb => Number(cb.value)).filter(n => Number.isInteger(n));
+    if (userIds.length === 0) return;
+
+    setFormError('collaborators-form-error', '');
+    setCollaboratorsSuccess('');
+
+    const btn = document.getElementById('collaborators-remove-selected-btn');
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await fetch(`/api/boards/${currentBoardId}/collaborators`, {
+            method: 'DELETE',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ user_ids: userIds }),
+        });
+        if (res.status === 401) {
+            closeCollaboratorsModal();
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            setFormError(
+                'collaborators-form-error',
+                await getErrorMessage(res, 'Unable to remove selected collaborators.')
+            );
+            return;
+        }
+        const data = await res.json();
+        currentCollaborators = data.collaborators || [];
+        renderCollaboratorsList();
+    } catch (_) {
+        setFormError('collaborators-form-error', 'Network error while removing collaborators.');
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 

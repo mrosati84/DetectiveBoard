@@ -1283,6 +1283,15 @@ body {
     background: #236e33;
 }
 
+#collaborate-btn {
+    background: #2b4c7e;
+    color: #ddeaff;
+}
+
+#collaborate-btn:hover {
+    background: #365d99;
+}
+
 #export-btn {
     background: #3d4a5c;
     color: #e2e8f0;
@@ -1827,6 +1836,239 @@ body {
 
 #feedback-submit-btn:disabled {
     opacity: 0.6;
+    cursor: progress;
+}
+
+/* ---- Collaborators modal ---- */
+
+#collaborators-modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 300;
+    align-items: center;
+    justify-content: center;
+}
+
+#collaborators-modal-overlay.open {
+    display: flex;
+}
+
+#collaborators-modal {
+    background: #fffef5;
+    border-radius: 8px;
+    padding: 26px 28px 24px;
+    width: 460px;
+    max-width: 94vw;
+    max-height: 85vh;
+    overflow-y: auto;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+#collaborators-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+#collaborators-modal-header h2 {
+    font-size: 17px;
+    color: #2a1500;
+    margin: 0;
+}
+
+#collaborators-modal-close {
+    background: none;
+    border: none;
+    font-size: 22px;
+    cursor: pointer;
+    color: #888;
+    line-height: 1;
+    padding: 0 4px;
+    border-radius: 3px;
+    transition: color 0.12s;
+}
+
+#collaborators-modal-close:hover {
+    color: #333;
+}
+
+#collaborators-modal-desc {
+    font-size: 13px;
+    color: #5c4028;
+    margin: 0 0 14px;
+    line-height: 1.4;
+}
+
+#collaborators-chip-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 1px solid #c9b59a;
+    border-radius: 5px;
+    background: #fff;
+    cursor: text;
+}
+
+#collaborators-chip-box:focus-within {
+    border-color: #2b4c7e;
+    box-shadow: 0 0 0 2px rgba(43, 76, 126, 0.16);
+}
+
+#collaborators-chips {
+    display: contents;
+}
+
+.collaborator-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 14px;
+    background: #e6eef9;
+    color: #1f3b66;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.collaborator-chip-remove {
+    background: none;
+    border: none;
+    color: #4a6691;
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    padding: 0 2px;
+}
+
+.collaborator-chip-remove:hover {
+    color: #1b2f52;
+}
+
+#collaborators-username-input {
+    flex: 1;
+    min-width: 140px;
+    border: none;
+    outline: none;
+    padding: 4px 2px;
+    font-size: 13px;
+    background: transparent;
+    color: #2a1500;
+}
+
+.collaborators-input-hint {
+    font-size: 11px;
+    color: #7c644c;
+    margin-top: 4px;
+}
+
+.collaborators-add-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 16px;
+}
+
+#collaborators-add-btn:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+#collaborators-list-section {
+    border-top: 1px solid #e6d8c3;
+    padding-top: 14px;
+    margin-bottom: 14px;
+}
+
+#collaborators-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+#collaborators-list-header h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #5c4028;
+    margin: 0;
+}
+
+.btn-small {
+    padding: 4px 10px;
+    font-size: 12px;
+}
+
+#collaborators-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.collaborators-empty {
+    font-size: 13px;
+    color: #8c745c;
+    font-style: italic;
+    margin: 4px 0;
+}
+
+.collaborator-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 5px;
+    background: #f8f2e6;
+    border: 1px solid #e6d8c3;
+}
+
+.collaborator-row-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+    font-size: 13px;
+    color: #2a1500;
+}
+
+.collaborator-username {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.collaborator-remove-btn {
+    background: transparent;
+    border: 1px solid #c94a3c;
+    color: #b52e20;
+    border-radius: 4px;
+    padding: 3px 9px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+}
+
+.collaborator-remove-btn:hover {
+    background: #b52e20;
+    color: #fff;
+}
+
+.collaborator-remove-btn:disabled {
+    opacity: 0.5;
     cursor: progress;
 }
 

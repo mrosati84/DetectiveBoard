@@ -11,6 +11,9 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from detectiveboard.blueprints.auth import bp as auth_blueprint
 from detectiveboard.blueprints.boards import bp as boards_blueprint
 from detectiveboard.blueprints.cards import bp as cards_blueprint
+from detectiveboard.blueprints.collaborators import (
+    bp as collaborators_blueprint,
+)
 from detectiveboard.blueprints.connections import (
     bp as connections_blueprint,
 )
@@ -45,6 +48,7 @@ def create_app() -> Flask:
     app.register_blueprint(notes_blueprint)
     app.register_blueprint(connections_blueprint)
     app.register_blueprint(share_blueprint)
+    app.register_blueprint(collaborators_blueprint)
     app.register_blueprint(feedback_blueprint)
 
     register_error_handlers(app)
