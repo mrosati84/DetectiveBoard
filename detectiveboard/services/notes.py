@@ -8,11 +8,12 @@ from sqlalchemy.orm import Session
 from detectiveboard.database import row_to_dict
 from detectiveboard.db import note_accessible_by_user, note_belongs_to_user
 from detectiveboard.models import Note
+from detectiveboard.services.stacking import compact_if_needed, next_z_index
 
 # Returned/selected column order matches the previous raw-SQL NOTE_FIELDS.
-NOTE_RETURNING = (Note.id, Note.content, Note.pos_x, Note.pos_y)
+NOTE_RETURNING = (Note.id, Note.content, Note.pos_x, Note.pos_y, Note.z_index)
 
-_UPDATABLE_NOTE_FIELDS = frozenset({"content", "pos_x", "pos_y"})
+_UPDATABLE_NOTE_FIELDS = frozenset({"content", "pos_x", "pos_y", "z_index"})
 
 
 def note_is_owned(session: Session, note_id: int, user_id: int) -> bool:
@@ -37,9 +38,16 @@ def create_note(
     pos_x: float,
     pos_y: float,
 ) -> dict[str, object]:
+    z_index = next_z_index(session, board_id)
     row = session.execute(
         insert(Note)
-        .values(board_id=board_id, content=content, pos_x=pos_x, pos_y=pos_y)
+        .values(
+            board_id=board_id,
+            content=content,
+            pos_x=pos_x,
+            pos_y=pos_y,
+            z_index=z_index,
+        )
         .returning(*NOTE_RETURNING)
     ).one()
     return row_to_dict(row)
@@ -61,6 +69,12 @@ def update_note(
         .values(**clean)
         .returning(*NOTE_RETURNING)
     ).one()
+    if "z_index" in clean:
+        board_id = get_note_board_id(session, note_id)
+        if board_id is not None and compact_if_needed(session, board_id):
+            row = session.execute(
+                select(*NOTE_RETURNING).where(Note.id == note_id)
+            ).one()
     return row_to_dict(row)
 
 

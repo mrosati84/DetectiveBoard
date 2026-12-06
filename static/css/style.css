@@ -307,7 +307,7 @@ body {
     box-shadow: 2px 3px 10px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.15),
                 inset 0 -3px 6px rgba(0, 0, 0, 0.07);
     cursor: grab;
-    z-index: 9;
+    z-index: 10;
     user-select: none;
     padding: 10px 12px 14px;
     font-family: 'Caveat', cursive;

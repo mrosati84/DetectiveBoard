@@ -771,8 +771,21 @@ async function loadBoard(boardId) {
     currentBoardShareToken = currentBoardIsOwner ? (data.board.share_token || null) : null;
 
     connections = data.connections;
-    data.cards.forEach(card => addCard(card));
-    (data.notes || []).forEach(note => addNote(note));
+    const stackedItems = [
+        ...(data.cards || []).map(card => ({ kind: 'card', item: card })),
+        ...(data.notes || []).map(note => ({ kind: 'note', item: note })),
+    ];
+    stackedItems.sort((a, b) => compareStackEntries(
+        getItemZIndex(a.item), a.kind, a.item.id,
+        getItemZIndex(b.item), b.kind, b.item.id,
+    ));
+    stackedItems.forEach(entry => {
+        if (entry.kind === 'card') {
+            addCard(entry.item);
+        } else {
+            addNote(entry.item);
+        }
+    });
     renderConnections();
 
     document.getElementById('no-board-msg').style.display = 'none';
@@ -809,12 +822,91 @@ function clearBoard() {
     updateShareBanner();
 }
 
+// ---- Stacking order (unified z_index via DOM order inside #canvas) ----
+
+function getItemZIndex(item) {
+    const z = Number(item && item.z_index);
+    return Number.isFinite(z) ? z : 0;
+}
+
+function compareStackEntries(zA, kindA, idA, zB, kindB, idB) {
+    if (zA !== zB) return zA - zB;
+    const rankA = kindA === 'note' ? 0 : 1;
+    const rankB = kindB === 'note' ? 0 : 1;
+    if (rankA !== rankB) return rankA - rankB;
+    return (Number(idA) || 0) - (Number(idB) || 0);
+}
+
+function insertCanvasItemInOrder(el, item, kind) {
+    const canvas = document.getElementById('canvas');
+    if (!canvas || !el) return;
+    const itemZ = getItemZIndex(item);
+    el.dataset.zIndex = String(itemZ);
+    el.dataset.stackKind = kind;
+
+    const svg = document.getElementById('connections-svg');
+    const cursorsLayer = document.getElementById('cursors-layer');
+    let anchor = (svg && svg.parentNode === canvas)
+        ? svg
+        : ((cursorsLayer && cursorsLayer.parentNode === canvas) ? cursorsLayer : null);
+
+    for (let child = canvas.firstElementChild; child; child = child.nextElementSibling) {
+        if (child === el) continue;
+        if (!child.classList.contains('card') && !child.classList.contains('note')) continue;
+        const childZ = Number(child.dataset.zIndex) || 0;
+        const childKind = child.dataset.stackKind || (child.classList.contains('note') ? 'note' : 'card');
+        const childId = Number(child.dataset.id) || 0;
+        if (compareStackEntries(childZ, childKind, childId, itemZ, kind, item.id) > 0) {
+            anchor = child;
+            break;
+        }
+    }
+
+    if (anchor) {
+        if (el.nextElementSibling !== anchor) {
+            canvas.insertBefore(el, anchor);
+        }
+    } else if (canvas.lastElementChild !== el) {
+        canvas.appendChild(el);
+    }
+}
+
+function getBoardStackSummary() {
+    let maxZ = 0;
+    let topCount = 0;
+    const inspect = (entry) => {
+        const z = getItemZIndex(entry);
+        if (z > maxZ) {
+            maxZ = z;
+            topCount = 1;
+        } else if (z === maxZ) {
+            topCount += 1;
+        }
+    };
+    cards.forEach(inspect);
+    notes.forEach(inspect);
+    return { maxZ, topCount };
+}
+
+function bringItemToFront(item, kind) {
+    if (!item || !item.el) return false;
+    const currentZ = getItemZIndex(item);
+    const { maxZ, topCount } = getBoardStackSummary();
+    if (currentZ === maxZ && topCount === 1) {
+        insertCanvasItemInOrder(item.el, item, kind);
+        return false;
+    }
+    item.z_index = maxZ + 1;
+    insertCanvasItemInOrder(item.el, item, kind);
+    return true;
+}
+
 // ---- Card creation ----
 
 function addCard(cardData) {
-    const card = { ...cardData };
+    const card = { ...cardData, z_index: getItemZIndex(cardData) };
     card.el = createCardElement(card);
-    document.getElementById('canvas').appendChild(card.el);
+    insertCanvasItemInOrder(card.el, card, 'card');
     cards.push(card);
     refreshExportButton();
     return card;
@@ -937,6 +1029,7 @@ function makeDraggable(el, card) {
         const startPosX = card.pos_x;
         const startPosY = card.pos_y;
         let isDragging = false;
+        let zIndexChanged = false;
 
         function onMouseMove(e) {
             const dx = e.clientX - startX;
@@ -945,6 +1038,7 @@ function makeDraggable(el, card) {
                 isDragging = true;
                 isDraggingItem = true;
                 clearYarnSpotlight();
+                zIndexChanged = bringItemToFront(card, 'card');
                 el.classList.add('dragging');
             }
             if (isDragging) {
@@ -954,7 +1048,7 @@ function makeDraggable(el, card) {
                 el.style.top = card.pos_y + 'px';
                 renderConnections();
                 if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y);
+                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y, card.z_index);
                 }
             }
         }
@@ -968,7 +1062,7 @@ function makeDraggable(el, card) {
             if (!isDragging) {
                 toggleSelection(card.id, upEvent.shiftKey);
             } else {
-                saveCardPosition(card);
+                saveCardPosition(card, zIndexChanged);
             }
         }
 
@@ -987,6 +1081,7 @@ function makeDraggable(el, card) {
         const startPosX = card.pos_x;
         const startPosY = card.pos_y;
         let isDragging = false;
+        let zIndexChanged = false;
 
         function onTouchMove(e) {
             if (!e.touches.length) return;
@@ -998,6 +1093,7 @@ function makeDraggable(el, card) {
                 isDragging = true;
                 isDraggingItem = true;
                 clearYarnSpotlight();
+                zIndexChanged = bringItemToFront(card, 'card');
                 el.classList.add('dragging');
             }
             if (isDragging) {
@@ -1007,7 +1103,7 @@ function makeDraggable(el, card) {
                 el.style.top = card.pos_y + 'px';
                 renderConnections();
                 if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y);
+                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y, card.z_index);
                 }
             }
         }
@@ -1025,14 +1121,14 @@ function makeDraggable(el, card) {
             if (!isDragging) {
                 toggleSelection(card.id, false);
             } else {
-                saveCardPosition(card);
+                saveCardPosition(card, zIndexChanged);
             }
         }
 
         function onTouchCancel() {
             cleanupTouchDrag();
             if (isDragging) {
-                saveCardPosition(card);
+                saveCardPosition(card, zIndexChanged);
             }
         }
 
@@ -1361,9 +1457,9 @@ async function deleteEditingCard() {
 // ---- Notes ----
 
 function addNote(noteData) {
-    const note = { ...noteData };
+    const note = { ...noteData, z_index: getItemZIndex(noteData) };
     note.el = createNoteElement(note);
-    document.getElementById('canvas').appendChild(note.el);
+    insertCanvasItemInOrder(note.el, note, 'note');
     notes.push(note);
     refreshExportButton();
     return note;
@@ -1451,13 +1547,27 @@ async function saveNoteContent(note) {
     if (res.status === 401) handleUnauthorized();
 }
 
-async function saveNotePosition(note) {
+async function saveNotePosition(note, includeZIndex = false) {
+    const body = { pos_x: note.pos_x, pos_y: note.pos_y };
+    if (includeZIndex) {
+        body.z_index = getItemZIndex(note);
+    }
     const res = await fetch(`/api/notes/${note.id}`, {
         method: 'PUT',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ pos_x: note.pos_x, pos_y: note.pos_y }),
+        body: JSON.stringify(body),
     });
-    if (res.status === 401) handleUnauthorized();
+    if (res.status === 401) {
+        handleUnauthorized();
+        return;
+    }
+    if (res.ok) {
+        const updated = await res.json();
+        if (typeof updated.z_index === 'number') {
+            note.z_index = updated.z_index;
+            if (note.el) note.el.dataset.zIndex = String(updated.z_index);
+        }
+    }
 }
 
 function makeNoteDraggable(el, note) {
@@ -1472,6 +1582,7 @@ function makeNoteDraggable(el, note) {
         const startPosX = note.pos_x;
         const startPosY = note.pos_y;
         let isDragging = false;
+        let zIndexChanged = false;
 
         function onMouseMove(e) {
             const dx = e.clientX - startX;
@@ -1480,6 +1591,7 @@ function makeNoteDraggable(el, note) {
                 isDragging = true;
                 isDraggingItem = true;
                 clearYarnSpotlight();
+                zIndexChanged = bringItemToFront(note, 'note');
                 el.classList.add('dragging');
             }
             if (isDragging) {
@@ -1488,7 +1600,7 @@ function makeNoteDraggable(el, note) {
                 el.style.left = note.pos_x + 'px';
                 el.style.top = note.pos_y + 'px';
                 if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y);
+                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y, note.z_index);
                 }
             }
         }
@@ -1501,7 +1613,7 @@ function makeNoteDraggable(el, note) {
             if (!isDragging) {
                 toggleNoteSelection(note.id, upEvent.shiftKey);
             } else {
-                saveNotePosition(note);
+                saveNotePosition(note, zIndexChanged);
             }
         }
 
@@ -1521,6 +1633,7 @@ function makeNoteDraggable(el, note) {
         const startPosX = note.pos_x;
         const startPosY = note.pos_y;
         let isDragging = false;
+        let zIndexChanged = false;
 
         function onTouchMove(e) {
             if (!e.touches.length) return;
@@ -1532,6 +1645,7 @@ function makeNoteDraggable(el, note) {
                 isDragging = true;
                 isDraggingItem = true;
                 clearYarnSpotlight();
+                zIndexChanged = bringItemToFront(note, 'note');
                 el.classList.add('dragging');
             }
             if (isDragging) {
@@ -1540,7 +1654,7 @@ function makeNoteDraggable(el, note) {
                 el.style.left = note.pos_x + 'px';
                 el.style.top = note.pos_y + 'px';
                 if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y);
+                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y, note.z_index);
                 }
             }
         }
@@ -1558,14 +1672,14 @@ function makeNoteDraggable(el, note) {
             if (!isDragging) {
                 toggleNoteSelection(note.id, false);
             } else {
-                saveNotePosition(note);
+                saveNotePosition(note, zIndexChanged);
             }
         }
 
         function onTouchCancel() {
             cleanupTouchDrag();
             if (isDragging) {
-                saveNotePosition(note);
+                saveNotePosition(note, zIndexChanged);
             }
         }
 
@@ -1623,13 +1737,27 @@ async function onCreateNote(e) {
 
 // ---- Save card position ----
 
-async function saveCardPosition(card) {
+async function saveCardPosition(card, includeZIndex = false) {
+    const body = { pos_x: card.pos_x, pos_y: card.pos_y };
+    if (includeZIndex) {
+        body.z_index = getItemZIndex(card);
+    }
     const res = await fetch(`/api/cards/${card.id}`, {
         method: 'PUT',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ pos_x: card.pos_x, pos_y: card.pos_y }),
+        body: JSON.stringify(body),
     });
-    if (res.status === 401) handleUnauthorized();
+    if (res.status === 401) {
+        handleUnauthorized();
+        return;
+    }
+    if (res.ok) {
+        const updated = await res.json();
+        if (typeof updated.z_index === 'number') {
+            card.z_index = updated.z_index;
+            if (card.el) card.el.dataset.zIndex = String(updated.z_index);
+        }
+    }
 }
 
 // ---- Modal ----
@@ -2696,9 +2824,15 @@ function initRealtimeSync() {
             card.pin_position = updated.pin_position;
             card.inactive = updated.inactive;
             card.color = updated.color || null;
+            if (typeof updated.z_index === 'number') {
+                card.z_index = updated.z_index;
+            }
             if (!card.el.classList.contains('dragging')) {
                 card.el.style.left = card.pos_x + 'px';
                 card.el.style.top = card.pos_y + 'px';
+                if (typeof updated.z_index === 'number') {
+                    insertCanvasItemInOrder(card.el, card, 'card');
+                }
             }
             updateCardElement(card);
             renderConnections();
@@ -2736,9 +2870,15 @@ function initRealtimeSync() {
             note.content = updated.content;
             note.pos_x = updated.pos_x;
             note.pos_y = updated.pos_y;
+            if (typeof updated.z_index === 'number') {
+                note.z_index = updated.z_index;
+            }
             if (!note.el.classList.contains('dragging')) {
                 note.el.style.left = note.pos_x + 'px';
                 note.el.style.top = note.pos_y + 'px';
+                if (typeof updated.z_index === 'number') {
+                    insertCanvasItemInOrder(note.el, note, 'note');
+                }
             }
             const textEl = note.el.querySelector('.note-text');
             if (textEl) {
@@ -2801,6 +2941,10 @@ function initRealtimeSync() {
             card.pos_y = payload.pos_y;
             card.el.style.left = card.pos_x + 'px';
             card.el.style.top = card.pos_y + 'px';
+            if (typeof payload.z_index === 'number') {
+                card.z_index = payload.z_index;
+                insertCanvasItemInOrder(card.el, card, 'card');
+            }
             renderConnections();
         },
         'note:drag': (payload) => {
@@ -2811,6 +2955,10 @@ function initRealtimeSync() {
             note.pos_y = payload.pos_y;
             note.el.style.left = note.pos_x + 'px';
             note.el.style.top = note.pos_y + 'px';
+            if (typeof payload.z_index === 'number') {
+                note.z_index = payload.z_index;
+                insertCanvasItemInOrder(note.el, note, 'note');
+            }
         },
         'presence:update': (payload) => {
             if (!payload || payload.board_id !== currentBoardId) return;

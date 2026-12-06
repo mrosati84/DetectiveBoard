@@ -80,6 +80,9 @@ class Card(Base):
         Boolean, nullable=False, server_default=text("false")
     )
     color: Mapped[str | None] = mapped_column(Text, nullable=True)
+    z_index: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
 
 
 class Connection(Base):
@@ -112,6 +115,9 @@ class Note(Base):
     )
     pos_y: Mapped[float] = mapped_column(
         Float, nullable=False, server_default=text("100")
+    )
+    z_index: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
     )
 
 

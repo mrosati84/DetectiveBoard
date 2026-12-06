@@ -42,6 +42,11 @@ def update_note(note_id: int) -> Response | tuple[Response, int]:
         for field in ("content", "pos_x", "pos_y"):
             if field in data:
                 updates[field] = data[field]
+        if "z_index" in data:
+            raw_z = data["z_index"]
+            if isinstance(raw_z, bool) or not isinstance(raw_z, int):
+                return jsonify({"error": "z_index must be an integer"}), 400
+            updates["z_index"] = raw_z
         if not updates:
             return jsonify({"error": "Niente da aggiornare"}), 400
         board_id = notes_service.get_note_board_id(session, note_id)

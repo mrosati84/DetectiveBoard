@@ -384,15 +384,20 @@ def register_realtime_handlers() -> None:
         ):
             return
 
+        z_index = _as_int(data.get("z_index"))
+        payload: dict[str, object] = {
+            "board_id": board_id,
+            "card_id": card_id,
+            "pos_x": pos_x,
+            "pos_y": pos_y,
+            "user_id": client.user_id,
+        }
+        if z_index is not None:
+            payload["z_index"] = z_index
+
         socketio.emit(
             "card:drag",
-            {
-                "board_id": board_id,
-                "card_id": card_id,
-                "pos_x": pos_x,
-                "pos_y": pos_y,
-                "user_id": client.user_id,
-            },
+            payload,
             to=board_room(board_id),
             skip_sid=sid,
         )
@@ -419,15 +424,20 @@ def register_realtime_handlers() -> None:
         ):
             return
 
+        z_index = _as_int(data.get("z_index"))
+        payload: dict[str, object] = {
+            "board_id": board_id,
+            "note_id": note_id,
+            "pos_x": pos_x,
+            "pos_y": pos_y,
+            "user_id": client.user_id,
+        }
+        if z_index is not None:
+            payload["z_index"] = z_index
+
         socketio.emit(
             "note:drag",
-            {
-                "board_id": board_id,
-                "note_id": note_id,
-                "pos_x": pos_x,
-                "pos_y": pos_y,
-                "user_id": client.user_id,
-            },
+            payload,
             to=board_room(board_id),
             skip_sid=sid,
         )
