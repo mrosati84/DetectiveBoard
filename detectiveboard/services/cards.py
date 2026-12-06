@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from detectiveboard.database import row_to_dict
 from detectiveboard.db import card_accessible_by_user, card_belongs_to_user
 from detectiveboard.models import Card
+from detectiveboard.services.stacking import compact_if_needed, next_z_index
 
 # Returned/selected column order matches the previous raw-SQL CARD_FIELDS.
 CARD_RETURNING = (
@@ -20,6 +21,7 @@ CARD_RETURNING = (
     Card.pin_position,
     Card.inactive,
     Card.color,
+    Card.z_index,
 )
 
 _UPDATABLE_CARD_FIELDS = frozenset(
@@ -32,6 +34,7 @@ _UPDATABLE_CARD_FIELDS = frozenset(
         "inactive",
         "color",
         "image_path",
+        "z_index",
     }
 )
 
@@ -63,6 +66,7 @@ def create_card(
     color: str | None,
     image_path: str | None,
 ) -> dict[str, object]:
+    z_index = next_z_index(session, board_id)
     row = session.execute(
         insert(Card)
         .values(
@@ -75,6 +79,7 @@ def create_card(
             pin_position=pin_position,
             inactive=inactive,
             color=color,
+            z_index=z_index,
         )
         .returning(*CARD_RETURNING)
     ).one()
@@ -97,6 +102,12 @@ def update_card(
         .values(**clean)
         .returning(*CARD_RETURNING)
     ).one()
+    if "z_index" in clean:
+        board_id = get_card_board_id(session, card_id)
+        if board_id is not None and compact_if_needed(session, board_id):
+            row = session.execute(
+                select(*CARD_RETURNING).where(Card.id == card_id)
+            ).one()
     return row_to_dict(row)
 
 

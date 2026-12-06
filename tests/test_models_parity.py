@@ -75,6 +75,7 @@ CARD_COLUMNS = (
     "pin_position",
     "inactive",
     "color",
+    "z_index",
 )
 
 

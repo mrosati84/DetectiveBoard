@@ -169,7 +169,7 @@
         return socket && socket.connected && socket.id ? socket.id : null;
     }
 
-    function emitCardDrag(boardId, cardId, posX, posY) {
+    function emitCardDrag(boardId, cardId, posX, posY, zIndex) {
         if (!socket || !socket.connected || boardId == null) return;
         const payload = {
             board_id: boardId,
@@ -177,6 +177,9 @@
             pos_x: posX,
             pos_y: posY,
         };
+        if (typeof zIndex === 'number' && Number.isFinite(zIndex)) {
+            payload.z_index = zIndex;
+        }
         const now = Date.now();
         const elapsed = now - lastCardDragEmit;
         if (elapsed >= DRAG_THROTTLE_MS) {
@@ -202,7 +205,7 @@
         }
     }
 
-    function emitNoteDrag(boardId, noteId, posX, posY) {
+    function emitNoteDrag(boardId, noteId, posX, posY, zIndex) {
         if (!socket || !socket.connected || boardId == null) return;
         const payload = {
             board_id: boardId,
@@ -210,6 +213,9 @@
             pos_x: posX,
             pos_y: posY,
         };
+        if (typeof zIndex === 'number' && Number.isFinite(zIndex)) {
+            payload.z_index = zIndex;
+        }
         const now = Date.now();
         const elapsed = now - lastNoteDragEmit;
         if (elapsed >= DRAG_THROTTLE_MS) {

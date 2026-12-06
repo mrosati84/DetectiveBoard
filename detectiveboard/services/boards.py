@@ -85,7 +85,9 @@ def create_board(session: Session, user_id: int, name: str) -> dict[str, object]
 
 def board_contents(session: Session, board_id: int) -> dict[str, object]:
     card_rows = session.execute(
-        select(*CARD_RETURNING).where(Card.board_id == board_id)
+        select(*CARD_RETURNING)
+        .where(Card.board_id == board_id)
+        .order_by(Card.z_index.asc(), Card.id.asc())
     ).all()
     cards = [row_to_dict(row) for row in card_rows]
 
@@ -101,7 +103,9 @@ def board_contents(session: Session, board_id: int) -> dict[str, object]:
     connections = [row_to_dict(row) for row in connection_rows]
 
     note_rows = session.execute(
-        select(*NOTE_RETURNING).where(Note.board_id == board_id)
+        select(*NOTE_RETURNING)
+        .where(Note.board_id == board_id)
+        .order_by(Note.z_index.asc(), Note.id.asc())
     ).all()
     notes = [row_to_dict(row) for row in note_rows]
 

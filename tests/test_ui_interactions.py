@@ -389,7 +389,7 @@ def test_yarn_spotlight_dimming_elevation_and_chrome(
         assert styles["nonConnZ"] == 10
         assert "filter 0.16s" in styles["nonConnTransition"]
         assert "brightness(0.48)" in styles["noteFilter"]
-        assert styles["noteZ"] == 9
+        assert styles["noteZ"] == 10
 
         # Hovered yarn stays crisp & highlighted; other yarns dim
         assert styles["hoveredGroupOpacity"] == pytest.approx(1.0)
@@ -501,14 +501,17 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
 
         if view_mode == "editor":
             # 4. Card drag suppresses spotlight
-            card_box = page.locator(".card").first.bounding_box()
+            dragged_card_id = page.locator(".card").first.get_attribute("data-id")
+            assert dragged_card_id is not None
+            dragged_card = page.locator(f".card[data-id='{dragged_card_id}']")
+            card_box = dragged_card.bounding_box()
             assert card_box is not None
             cx = card_box["x"] + card_box["width"] / 2
             cy = card_box["y"] + card_box["height"] / 2
             page.mouse.move(cx, cy)
             page.mouse.down(button="left")
             page.mouse.move(cx + 12, cy + 12)
-            assert page.locator(".card").first.evaluate("el => el.classList.contains('dragging')") is True
+            assert dragged_card.evaluate("el => el.classList.contains('dragging')") is True
             # Move cursor onto second yarn while dragging card
             yarn2_pt = _get_yarn_probe_point(page, index=1, perp_offset=0.0)
             page.mouse.move(yarn2_pt["x"], yarn2_pt["y"])
@@ -531,8 +534,8 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
             page.mouse.up(button="left")
 
             # 6. Click & dblclick passthrough on .yarn-hit
-            # Select an untouched card (nth(1)), then click .yarn-hit to deselect it
-            target_card = page.locator(".card").nth(1)
+            # Select an untouched card (card 2), then click .yarn-hit to deselect it
+            target_card = page.locator(f".card[data-id='{seed['cards'][1]['id']}']")
             target_card.click()
             assert target_card.evaluate("el => el.classList.contains('selected')") is True
             yarn2_pt = _get_yarn_probe_point(page, index=1, perp_offset=0.0)
@@ -579,7 +582,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         rm_page.context.close()
 
 
-@pytest.mark.parametrize("item_selector,expected_base_z", [(".card", 10), (".note", 9)])
+@pytest.mark.parametrize("item_selector,expected_base_z", [(".card", 10), (".note", 10)])
 def test_drag_lift_and_tilt_mouse_and_touch(
     browser: Browser,
     live_server: str,
@@ -590,7 +593,9 @@ def test_drag_lift_and_tilt_mouse_and_touch(
     seed = _seed_board_data(client)
     page = _open_editor_page(browser, live_server, seed)
     try:
-        item = page.locator(item_selector).first
+        item_id = page.locator(item_selector).first.get_attribute("data-id")
+        assert item_id is not None
+        item = page.locator(f"{item_selector}[data-id='{item_id}']")
         resting = item.evaluate(
             """el => {
                 const s = getComputedStyle(el);
@@ -769,7 +774,8 @@ def test_drag_lift_and_tilt_mouse_and_touch(
     # 6. prefers-reduced-motion: reduce disables transition and tilt/scale transform on .dragging
     rm_page = _open_editor_page(browser, live_server, seed, reduced_motion="reduce")
     try:
-        rm_item = rm_page.locator(item_selector).first
+        rm_target_id = seed["cards"][0]["id"] if item_selector == ".card" else seed["note"]["id"]
+        rm_item = rm_page.locator(f"{item_selector}[data-id='{rm_target_id}']")
         rm_box = rm_item.bounding_box()
         assert rm_box is not None
         rx = rm_box["x"] + rm_box["width"] / 2
@@ -832,3 +838,242 @@ def test_export_strips_spotlight_and_drag_ui_state(
         assert cleanup["yarnLine"] == 2
     finally:
         page.context.close()
+
+
+def _canvas_stack_order(page: Page) -> list[str]:
+    """Return ordered list of 'card:<id>' / 'note:<id>' children of #canvas before #connections-svg."""
+    return page.evaluate(
+        """() => {
+            const canvas = document.getElementById('canvas');
+            const svg = document.getElementById('connections-svg');
+            const order = [];
+            for (const child of canvas.children) {
+                if (child === svg) break;
+                if (child.classList.contains('card')) {
+                    order.push('card:' + child.dataset.id);
+                } else if (child.classList.contains('note')) {
+                    order.push('note:' + child.dataset.id);
+                }
+            }
+            return order;
+        }"""
+    )
+
+
+def test_unified_drag_to_front_stacking_and_persistence(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "detective_stack", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    token = reg.get_json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board_id = client.post(
+        "/api/boards", json={"name": "Stacking Case"}, headers=headers
+    ).get_json()["id"]
+
+    c1 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Card A", "pos_x": "160", "pos_y": "160"},
+        headers=headers,
+    ).get_json()
+    n1 = client.post(
+        f"/api/boards/{board_id}/notes",
+        json={"content": "Note B", "pos_x": 380, "pos_y": 340},
+        headers=headers,
+    ).get_json()
+    c2 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Card C", "pos_x": "600", "pos_y": "160"},
+        headers=headers,
+    ).get_json()
+    client.post(
+        "/api/connections",
+        json={"card_id_1": c1["id"], "card_id_2": c2["id"]},
+        headers=headers,
+    )
+
+    seed = {"token": token, "board_id": board_id}
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        # Initial order matches creation z_index: c1(1), n1(2), c2(3)
+        assert _canvas_stack_order(page) == [
+            f"card:{c1['id']}",
+            f"note:{n1['id']}",
+            f"card:{c2['id']}",
+        ]
+
+        # Both .card and .note share resting CSS z-index 10 and never set inline style.zIndex
+        css_check = page.evaluate(
+            """() => {
+                const items = [...document.querySelectorAll('#canvas .card, #canvas .note')];
+                return {
+                    computedZ: items.map(el => parseInt(getComputedStyle(el).zIndex, 10)),
+                    inlineZ: items.map(el => el.style.zIndex),
+                    svgZ: parseInt(getComputedStyle(document.getElementById('connections-svg')).zIndex, 10),
+                };
+            }"""
+        )
+        assert css_check["computedZ"] == [10, 10, 10]
+        assert css_check["inlineZ"] == ["", "", ""]
+        assert css_check["svgZ"] == 50
+
+        # Simple click on Card A selects it without altering stacking order
+        card_a = page.locator(f".card[data-id='{c1['id']}']")
+        box_a = card_a.bounding_box()
+        assert box_a is not None
+        page.mouse.click(box_a["x"] + box_a["width"] / 2, box_a["y"] + box_a["height"] / 2)
+        assert card_a.evaluate("el => el.classList.contains('selected')") is True
+        assert _canvas_stack_order(page) == [
+            f"card:{c1['id']}",
+            f"note:{n1['id']}",
+            f"card:{c2['id']}",
+        ]
+
+        # Drag Note B -> moves to front above Card C
+        note_b = page.locator(f".note[data-id='{n1['id']}']")
+        box_b = note_b.bounding_box()
+        assert box_b is not None
+        bx = box_b["x"] + box_b["width"] / 2
+        by = box_b["y"] + box_b["height"] / 2
+        with page.expect_response(lambda r: f"/api/notes/{n1['id']}" in r.url and r.request.method == "PUT"):
+            page.mouse.move(bx, by)
+            page.mouse.down(button="left")
+            page.mouse.move(bx + 25, by + 10)
+            assert _canvas_stack_order(page) == [
+                f"card:{c1['id']}",
+                f"card:{c2['id']}",
+                f"note:{n1['id']}",
+            ]
+            page.mouse.up(button="left")
+
+        z_after_first_drag = int(note_b.get_attribute("data-z-index") or "0")
+        assert z_after_first_drag == 4
+
+        # Wait past dblclick window so the second drag does not open note edit mode
+        time.sleep(0.4)
+
+        # Dragging Note B again while already sole top item does NOT increment z_index
+        box_b2 = note_b.bounding_box()
+        assert box_b2 is not None
+        bx2 = box_b2["x"] + box_b2["width"] / 2
+        by2 = box_b2["y"] + box_b2["height"] / 2
+        with page.expect_response(lambda r: f"/api/notes/{n1['id']}" in r.url and r.request.method == "PUT"):
+            page.mouse.move(bx2, by2)
+            page.mouse.down(button="left")
+            page.mouse.move(bx2 + 15, by2 + 10)
+            page.mouse.up(button="left")
+        assert int(note_b.get_attribute("data-z-index") or "0") == z_after_first_drag
+
+        # Drag Card A -> moves to front above Note B
+        box_a2 = card_a.bounding_box()
+        assert box_a2 is not None
+        ax = box_a2["x"] + box_a2["width"] / 2
+        ay = box_a2["y"] + box_a2["height"] / 2
+        with page.expect_response(lambda r: f"/api/cards/{c1['id']}" in r.url and r.request.method == "PUT"):
+            page.mouse.move(ax, ay)
+            page.mouse.down(button="left")
+            page.mouse.move(ax + 30, ay + 15)
+            page.mouse.up(button="left")
+
+        expected_final_order = [
+            f"card:{c2['id']}",
+            f"note:{n1['id']}",
+            f"card:{c1['id']}",
+        ]
+        assert _canvas_stack_order(page) == expected_final_order
+    finally:
+        page.context.close()
+
+    # Reload board in a fresh context -> exact stacking order is persisted
+    reloaded = _open_editor_page(browser, live_server, seed)
+    try:
+        assert _canvas_stack_order(reloaded) == expected_final_order
+    finally:
+        reloaded.context.close()
+
+
+def test_shared_view_and_export_preserve_z_index_stacking_order(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "detective_shared_stack", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    token = reg.get_json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    board_id = client.post(
+        "/api/boards", json={"name": "Shared Stack Case"}, headers=headers
+    ).get_json()["id"]
+
+    c1 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Card 1", "pos_x": "160", "pos_y": "160"},
+        headers=headers,
+    ).get_json()
+    n1 = client.post(
+        f"/api/boards/{board_id}/notes",
+        json={"content": "Note 1", "pos_x": 200, "pos_y": 180},
+        headers=headers,
+    ).get_json()
+    c2 = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Card 2", "pos_x": "240", "pos_y": "200"},
+        headers=headers,
+    ).get_json()
+    client.post(
+        "/api/connections",
+        json={"card_id_1": c1["id"], "card_id_2": c2["id"]},
+        headers=headers,
+    )
+
+    # Reorder via API: c2(z=1), n1(z=2), c1(z=5)
+    assert client.put(f"/api/cards/{c2['id']}", json={"z_index": 1}, headers=headers).status_code == 200
+    assert client.put(f"/api/notes/{n1['id']}", json={"z_index": 2}, headers=headers).status_code == 200
+    assert client.put(f"/api/cards/{c1['id']}", json={"z_index": 5}, headers=headers).status_code == 200
+
+    share_token = client.post(f"/api/boards/{board_id}/share", headers=headers).get_json()["share_token"]
+    expected_order = [
+        f"card:{c2['id']}",
+        f"note:{n1['id']}",
+        f"card:{c1['id']}",
+    ]
+
+    # 1. Read-only shared board renders interleaved order
+    shared_page = _open_shared_page(browser, live_server, {"share_token": share_token})
+    try:
+        assert _canvas_stack_order(shared_page) == expected_order
+        shared_z = shared_page.evaluate(
+            "() => [...document.querySelectorAll('#canvas .card, #canvas .note')].map(el => parseInt(getComputedStyle(el).zIndex, 10))"
+        )
+        assert shared_z == [10, 10, 10]
+    finally:
+        shared_page.context.close()
+
+    # 2. Export stage preserves exact interleaved stacking order in cloned canvas DOM
+    editor_page = _open_editor_page(browser, live_server, {"token": token, "board_id": board_id})
+    try:
+        export_order = editor_page.evaluate(
+            """() => {
+                const stage = buildExportStage(computeExportBounds(), false, 1);
+                const clonedCanvas = stage.firstElementChild;
+                const order = [];
+                for (const child of clonedCanvas.children) {
+                    if (child.tagName.toLowerCase() === 'svg') break;
+                    if (child.classList.contains('card')) {
+                        order.push('card:' + child.dataset.id);
+                    } else if (child.classList.contains('note')) {
+                        order.push('note:' + child.dataset.id);
+                    }
+                }
+                return order;
+            }"""
+        )
+        assert export_order == expected_order
+    finally:
+        editor_page.context.close()

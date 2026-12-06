@@ -146,8 +146,7 @@ async function initBoard() {
     }
     const data = await res.json();
     cards = data.cards;
-    renderCards(data.cards);
-    renderNotes(data.notes || []);
+    renderBoardItems(data.cards || [], data.notes || []);
     renderConnections(data.connections, data.cards);
 }
 
@@ -167,43 +166,69 @@ const CARD_COLORS_SHARED = [
     { value: '#2a1e14', bg: '#2a1e14', dark: true  },
 ];
 
-function renderCards(cardsData) {
-    const canvas = document.getElementById('canvas');
-    cardsData.forEach(card => {
-        const el = document.createElement('div');
-        el.className = 'card card-readonly';
-        if (card.inactive) el.classList.add('card-inactive');
-        el.style.left = card.pos_x + 'px';
-        el.style.top = card.pos_y + 'px';
-        const pinPos = card.pin_position || 'center';
-        const colorEntry = CARD_COLORS_SHARED.find(c => c.value === (card.color || '')) || CARD_COLORS_SHARED[0];
-        el.style.background = colorEntry.bg;
-        if (colorEntry.dark) el.classList.add('card-dark');
-        el.innerHTML = `
-            <div class="card-pin pin-${pinPos}"></div>
-            <div class="card-content">
-                <div class="card-title">${escHtml(card.title)}</div>
-                ${card.description ? `<div class="card-description">${escHtml(card.description)}</div>` : ''}
-                ${card.image_path ? `<img src="${card.image_path}" class="card-image" alt="">` : ''}
-            </div>
-        `;
-        card.el = el;
-        canvas.appendChild(el);
-    });
+function createSharedCardElement(card) {
+    const el = document.createElement('div');
+    el.className = 'card card-readonly';
+    if (card.inactive) el.classList.add('card-inactive');
+    el.style.left = card.pos_x + 'px';
+    el.style.top = card.pos_y + 'px';
+    el.dataset.id = card.id;
+    el.dataset.zIndex = String(Number(card.z_index) || 0);
+    const pinPos = card.pin_position || 'center';
+    const colorEntry = CARD_COLORS_SHARED.find(c => c.value === (card.color || '')) || CARD_COLORS_SHARED[0];
+    el.style.background = colorEntry.bg;
+    if (colorEntry.dark) el.classList.add('card-dark');
+    el.innerHTML = `
+        <div class="card-pin pin-${pinPos}"></div>
+        <div class="card-content">
+            <div class="card-title">${escHtml(card.title)}</div>
+            ${card.description ? `<div class="card-description">${escHtml(card.description)}</div>` : ''}
+            ${card.image_path ? `<img src="${card.image_path}" class="card-image" alt="">` : ''}
+        </div>
+    `;
+    card.el = el;
+    return el;
 }
 
-function renderNotes(notesData) {
+function createSharedNoteElement(note) {
+    const el = document.createElement('div');
+    el.className = 'note note-readonly';
+    el.style.left = note.pos_x + 'px';
+    el.style.top = note.pos_y + 'px';
+    el.dataset.id = note.id;
+    el.dataset.zIndex = String(Number(note.z_index) || 0);
+    const textEl = document.createElement('div');
+    textEl.className = 'note-text';
+    textEl.textContent = note.content;
+    el.appendChild(textEl);
+    return el;
+}
+
+function renderBoardItems(cardsData, notesData) {
     const canvas = document.getElementById('canvas');
-    notesData.forEach(note => {
-        const el = document.createElement('div');
-        el.className = 'note note-readonly';
-        el.style.left = note.pos_x + 'px';
-        el.style.top = note.pos_y + 'px';
-        const textEl = document.createElement('div');
-        textEl.className = 'note-text';
-        textEl.textContent = note.content;
-        el.appendChild(textEl);
-        canvas.appendChild(el);
+    const svg = document.getElementById('connections-svg');
+    const items = [
+        ...cardsData.map(card => ({ kind: 'card', item: card })),
+        ...notesData.map(note => ({ kind: 'note', item: note })),
+    ];
+    items.sort((a, b) => {
+        const zA = Number(a.item.z_index) || 0;
+        const zB = Number(b.item.z_index) || 0;
+        if (zA !== zB) return zA - zB;
+        const rankA = a.kind === 'note' ? 0 : 1;
+        const rankB = b.kind === 'note' ? 0 : 1;
+        if (rankA !== rankB) return rankA - rankB;
+        return (Number(a.item.id) || 0) - (Number(b.item.id) || 0);
+    });
+    items.forEach(entry => {
+        const el = entry.kind === 'card'
+            ? createSharedCardElement(entry.item)
+            : createSharedNoteElement(entry.item);
+        if (svg && svg.parentNode === canvas) {
+            canvas.insertBefore(el, svg);
+        } else {
+            canvas.appendChild(el);
+        }
     });
 }
 
