@@ -6,6 +6,65 @@
 <!-- Auth header -->
 <header id="auth-header">
     <a id="auth-logo" href="/">&#128269; DetectiveBoard</a>
+    <div id="header-board-actions" class="header-board-actions" style="display:none;">
+        <button type="button" id="board-actions-overflow-btn"
+            class="header-action-btn header-action-icon-btn board-actions-overflow-btn"
+            onclick="toggleBoardActionsOverflow(event)" title="Board actions" aria-label="Board actions"
+            aria-haspopup="true" aria-expanded="false">
+            <svg class="hud-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.5" fill="currentColor"></circle>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
+                <circle cx="19" cy="12" r="1.5" fill="currentColor"></circle>
+            </svg>
+        </button>
+        <div id="board-actions-menu" class="board-actions-menu" role="group" aria-label="Board actions">
+            <button type="button" id="share-btn" class="header-action-btn"
+                onclick="onShareToggle(); closeBoardActionsOverflow();" title="Share board" aria-pressed="false"
+                style="display:none;">
+                <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+                <span class="share-active-dot" aria-hidden="true"></span>
+                <span class="btn-label">Share</span>
+            </button>
+            <button type="button" id="collaborate-btn" class="header-action-btn"
+                onclick="openCollaboratorsModal(); closeBoardActionsOverflow();" title="Manage collaborators"
+                style="display:none;">
+                <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                <span class="btn-label">Collaborate</span>
+            </button>
+            <button type="button" id="export-btn" class="header-action-btn header-action-icon-btn"
+                onclick="openExportModal(); closeBoardActionsOverflow();" title="Export board" aria-label="Export board"
+                style="display:none;" disabled>
+                <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span class="btn-label btn-label-overflow">Export</span>
+            </button>
+            <button type="button" id="help-btn" class="header-action-btn header-action-icon-btn"
+                onclick="openHelpModal(); closeBoardActionsOverflow();" title="Help" aria-label="Help">
+                <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+                <span class="btn-label btn-label-overflow">Help</span>
+            </button>
+        </div>
+    </div>
     <div id="auth-controls">
         <div id="auth-logged-out">
             <button class="auth-btn" onclick="openRegisterModal()">Sign up</button>
@@ -67,10 +126,28 @@
 </div>
 
 <!-- Reset pan button (top-right, visible only when panned) -->
-<button id="reset-pan-btn" onclick="resetPan()" title="Reset pan" style="display:none;">&#8982; Reset Pan</button>
+<button type="button" id="reset-pan-btn" class="hud-floating-btn" onclick="resetPan()" title="Reset pan" style="display:none;">
+    <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="7"></circle>
+        <line x1="12" y1="2" x2="12" y2="6"></line>
+        <line x1="12" y1="18" x2="12" y2="22"></line>
+        <line x1="2" y1="12" x2="6" y2="12"></line>
+        <line x1="18" y1="12" x2="22" y2="12"></line>
+    </svg>
+    <span class="btn-label">Reset Pan</span>
+</button>
 
 <!-- Menu toggle (hidden until logged in) -->
-<button id="menu-toggle" onclick="toggleMenu()" title="Toggle boards menu" style="display:none;">&#9776; Boards</button>
+<button type="button" id="menu-toggle" class="hud-floating-btn" onclick="toggleMenu()" title="Toggle boards menu" style="display:none;">
+    <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <line x1="3" y1="12" x2="21" y2="12"></line>
+        <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+    <span class="btn-label">Boards</span>
+</button>
 
 <!-- Left slide-in menu -->
 <div id="menu">
@@ -82,20 +159,77 @@
     <div id="boards-list"></div>
 </div>
 
-<!-- Bottom toolbar -->
+<!-- Contextual selection pill (floats above #toolbar when items are selected) -->
+<div id="selection-bar" role="toolbar" aria-label="Selection actions" aria-hidden="true">
+    <span id="selection-count">0 selected</span>
+    <span class="selection-divider" aria-hidden="true"></span>
+    <button type="button" id="edit-selected-btn" class="selection-btn" onclick="editSelectedCard()" style="display:none;">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <span class="btn-label">Edit</span>
+    </button>
+    <button type="button" id="connect-btn" class="selection-btn selection-btn-crimson" onclick="connectCards()" style="display:none;">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </svg>
+        <span class="btn-label">Connect</span>
+    </button>
+    <button type="button" id="disconnect-btn" class="selection-btn" onclick="disconnectCards()" style="display:none;">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            <line x1="8" y1="2" x2="8" y2="5"></line>
+            <line x1="2" y1="8" x2="5" y2="8"></line>
+            <line x1="16" y1="19" x2="16" y2="22"></line>
+            <line x1="19" y1="16" x2="22" y2="16"></line>
+        </svg>
+        <span class="btn-label">Disconnect</span>
+    </button>
+    <button type="button" id="delete-selected-btn" class="selection-btn selection-btn-crimson" onclick="deleteSelected()" style="display:none;">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+        </svg>
+        <span class="btn-label">Delete</span>
+    </button>
+    <button type="button" id="deselect-btn" class="selection-deselect-btn" onclick="deselectAll()" title="Clear selection" aria-label="Clear selection">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+    </button>
+</div>
+
+<!-- Bottom creation dock -->
 <div id="toolbar" style="display:none;">
-    <button id="add-card-btn" class="toolbar-btn" onclick="openModal()">+ Card</button>
-    <button id="add-note-btn" class="toolbar-btn" onclick="openNoteModal()">&#128203; Note</button>
-    <button id="edit-selected-btn" class="toolbar-btn" onclick="editSelectedCard()" style="display:none;">&#9998;
-        Edit</button>
-    <button id="delete-selected-btn" class="toolbar-btn" onclick="deleteSelected()" style="display:none;">&#128465;
-        Delete</button>
-    <button id="connect-btn" class="toolbar-btn" onclick="connectCards()">&#128279; Connect</button>
-    <button id="disconnect-btn" class="toolbar-btn" onclick="disconnectCards()">&#9986; Disconnect</button>
-    <button id="share-btn" class="toolbar-btn" onclick="onShareToggle()" style="display:none;">&#128279; Share</button>
-    <button id="collaborate-btn" class="toolbar-btn" onclick="openCollaboratorsModal()" style="display:none;">&#128101; Collaborate</button>
-    <button id="export-btn" class="toolbar-btn" onclick="openExportModal()" title="Export board" disabled>&#128190; Export</button>
-    <button id="help-btn" class="toolbar-btn" onclick="openHelpModal()" title="Help">? Help</button>
+    <button type="button" id="add-card-btn" class="toolbar-btn" onclick="openModal()" title="Add card">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <line x1="12" y1="9" x2="12" y2="15"></line>
+            <line x1="9" y1="12" x2="15" y2="12"></line>
+        </svg>
+        <span class="btn-label">Card</span>
+    </button>
+    <button type="button" id="add-note-btn" class="toolbar-btn" onclick="openNoteModal()" title="Add note">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"></path>
+            <polyline points="15 3 15 9 21 9"></polyline>
+        </svg>
+        <span class="btn-label">Note</span>
+    </button>
 </div>
 
 <!-- Card edit panel (right side) -->

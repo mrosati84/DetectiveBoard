@@ -326,7 +326,7 @@ function updateTransform() {
     document.getElementById('canvas').style.transform =
         `translate(${panX}px, ${panY}px) scale(${zoom})`;
     document.getElementById('reset-pan-btn').style.display =
-        (panX !== 0 || panY !== 0) ? 'inline-block' : 'none';
+        (panX !== 0 || panY !== 0) ? 'inline-flex' : 'none';
 }
 
 function resetPan() {

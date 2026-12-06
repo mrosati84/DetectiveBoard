@@ -28,7 +28,17 @@
 </div>
 
 <!-- Reset pan button -->
-<button id="reset-pan-btn" onclick="resetPan()" title="Reset pan" style="display:none;">&#8982; Reset Pan</button>
+<button type="button" id="reset-pan-btn" class="hud-floating-btn" onclick="resetPan()" title="Reset pan" style="display:none;">
+    <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="7"></circle>
+        <line x1="12" y1="2" x2="12" y2="6"></line>
+        <line x1="12" y1="18" x2="12" y2="22"></line>
+        <line x1="2" y1="12" x2="6" y2="12"></line>
+        <line x1="18" y1="12" x2="22" y2="12"></line>
+    </svg>
+    <span class="btn-label">Reset Pan</span>
+</button>
 
 <!-- Login modal -->
 <div id="login-modal-overlay">
