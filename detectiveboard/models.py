@@ -166,10 +166,22 @@ class Notification(Base):
     )
     board_name: Mapped[str] = mapped_column(Text, nullable=False)
     actor_username: Mapped[str] = mapped_column(Text, nullable=False)
+    update_slug: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_read: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+
+class BroadcastedUpdate(Base):
+    __tablename__: str = "broadcasted_updates"
+
+    slug: Mapped[str] = mapped_column(Text, primary_key=True)
+    broadcasted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False),
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP"),

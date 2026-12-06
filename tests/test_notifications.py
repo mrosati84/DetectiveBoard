@@ -74,6 +74,7 @@ def test_notifications_table_structure_and_migration_round_trip() -> None:
         "board_id",
         "board_name",
         "actor_username",
+        "update_slug",
         "is_read",
         "created_at",
     }

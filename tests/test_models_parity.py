@@ -38,6 +38,7 @@ from detectiveboard.models import (
     Base,
     Board,
     BoardCollaborator,
+    BroadcastedUpdate,
     Card,
     Connection,
     Note,
@@ -48,6 +49,7 @@ from detectiveboard.models import (
 MAPPED_TABLES = (
     "board_collaborators",
     "boards",
+    "broadcasted_updates",
     "cards",
     "connections",
     "notes",
@@ -58,6 +60,7 @@ MAPPED_MODELS: tuple[type[Base], ...] = (
     User,
     Board,
     BoardCollaborator,
+    BroadcastedUpdate,
     Card,
     Connection,
     Note,

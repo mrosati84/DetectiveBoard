@@ -1,0 +1,53 @@
+{% extends 'content/_layout.html' %}
+
+{% block title %}{{ post.title }} | DetectiveBoard Updates{% endblock %}
+
+{% block meta_description %}{{ post.summary }}{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "{{ site_url }}{{ post.path }}#article",
+      "headline": {{ post.title | tojson }},
+      "description": {{ post.summary | tojson }},
+      "image": "{{ site_url }}/static/img/og-image.jpg",
+      "datePublished": "{{ post.date.isoformat() }}",
+      "dateModified": "{{ post.date.isoformat() }}",
+      "inLanguage": "en",
+      "author": { "@type": "Organization", "name": "DetectiveBoard", "url": "{{ site_url }}/" },
+      "publisher": { "@id": "{{ site_url }}/#organization" },
+      "mainEntityOfPage": "{{ site_url }}{{ post.path }}",
+      "isPartOf": { "@id": "{{ site_url }}/#website" }
+    },
+    {% include 'partials/_breadcrumb_ld.html' %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block eyebrow %}{{ post.tag or 'Update' }}{% endblock %}
+{% block heading %}{{ post.title }}{% endblock %}
+{% block lead %}{{ post.summary }}{% endblock %}
+
+{% block intro_extra %}
+<p class="article-meta">
+    {%- if post.tag %}<span class="update-tag-pill">{{ post.tag }}</span> &middot; {% endif -%}
+    <time datetime="{{ post.date.isoformat() }}">{{ post.date.strftime('%B') }} {{ post.date.day }}, {{ post.date.year }}</time>
+    &middot; By the DetectiveBoard team
+</p>
+{% endblock %}
+
+{% block body %}
+<article class="paper-section">
+    <div class="home-container home-container-narrow prose">
+        {{ post.body_html }}
+        <p class="update-back-link">
+            <a href="{{ url_for('content.updates_index') }}">&larr; All updates</a>
+        </p>
+    </div>
+</article>
+{% endblock %}

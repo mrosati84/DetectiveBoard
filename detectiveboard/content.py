@@ -5,11 +5,14 @@ pages served by the content blueprint. The sitemap is generated from
 ``indexable_pages()`` so a page added here is routed and listed in one place.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 from markupsafe import Markup
+
+from detectiveboard.updates import UpdatePost, load_updates
 
 PageKind = Literal["home", "landing", "index", "guide"]
 
@@ -77,9 +80,27 @@ CONTENT_PAGES: tuple[ContentPage, ...] = (
 )
 
 
-def indexable_pages() -> tuple[ContentPage, ...]:
+UPDATES_INDEX_PAGE = ContentPage(
+    path="/updates/",
+    endpoint="content.updates_index",
+    template="content/updates_index.html",
+    kind="index",
+    name="Updates",
+    summary="Product updates, new features, and improvements to DetectiveBoard.",
+)
+
+
+def indexable_pages(
+    updates_dir: Path | str | None = None,
+) -> tuple[ContentPage | UpdatePost, ...]:
     """Every page that should be indexed and listed in the sitemap."""
-    return (HOME_PAGE, *CONTENT_PAGES)
+    published_updates = load_updates(updates_dir, include_drafts=False)
+    updates_index = (
+        replace(UPDATES_INDEX_PAGE, updated=published_updates[0].date)
+        if published_updates
+        else UPDATES_INDEX_PAGE
+    )
+    return (HOME_PAGE, *CONTENT_PAGES, updates_index, *published_updates)
 
 
 def guides() -> tuple[ContentPage, ...]:
@@ -87,7 +108,8 @@ def guides() -> tuple[ContentPage, ...]:
 
 
 def page_for(endpoint: str) -> ContentPage:
-    return next(page for page in indexable_pages() if page.endpoint == endpoint)
+    all_static = (HOME_PAGE, *CONTENT_PAGES, UPDATES_INDEX_PAGE)
+    return next(page for page in all_static if page.endpoint == endpoint)
 
 
 @dataclass(frozen=True)

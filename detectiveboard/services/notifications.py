@@ -12,6 +12,7 @@ from detectiveboard.models import Notification
 NOTIFICATION_TYPE_BOARD_SHARED = "board_shared"
 NOTIFICATION_TYPE_ACCESS_REVOKED = "access_revoked"
 NOTIFICATION_TYPE_COLLABORATOR_LEFT = "collaborator_left"
+NOTIFICATION_TYPE_UPDATE = "update"
 DEFAULT_NOTIFICATION_LIMIT = 30
 
 _NOTIFICATION_RETURNING = (
@@ -21,6 +22,7 @@ _NOTIFICATION_RETURNING = (
     Notification.board_id,
     Notification.board_name,
     Notification.actor_username,
+    Notification.update_slug,
     Notification.is_read,
     Notification.created_at,
 )
@@ -32,12 +34,17 @@ def _serialize_notification(row_dict: dict[str, object]) -> dict[str, object]:
         created_at_str = created_at.isoformat()
     else:
         created_at_str = str(created_at) if created_at is not None else ""
+    notif_type = cast("str", row_dict["type"])
+    board_name = cast("str", row_dict["board_name"])
+    update_slug = cast("str | None", row_dict.get("update_slug"))
     return {
         "id": cast("int", row_dict["id"]),
-        "type": cast("str", row_dict["type"]),
+        "type": notif_type,
         "board_id": cast("int | None", row_dict["board_id"]),
-        "board_name": cast("str", row_dict["board_name"]),
+        "board_name": board_name,
         "actor_username": cast("str", row_dict["actor_username"]),
+        "update_slug": update_slug,
+        "title": board_name if notif_type == NOTIFICATION_TYPE_UPDATE else None,
         "is_read": bool(row_dict["is_read"]),
         "created_at": created_at_str,
     }
@@ -51,6 +58,7 @@ def create_notification(
     board_id: int | None,
     board_name: str,
     actor_username: str,
+    update_slug: str | None = None,
 ) -> dict[str, object]:
     """Insert a single notification in the current transaction and return it."""
     row = session.execute(
@@ -61,6 +69,7 @@ def create_notification(
             board_id=board_id,
             board_name=board_name,
             actor_username=actor_username,
+            update_slug=update_slug,
         )
         .returning(*_NOTIFICATION_RETURNING)
     ).one()
@@ -75,6 +84,7 @@ def create_notifications_by_user(
     board_id: int | None,
     board_name: str,
     actor_username: str,
+    update_slug: str | None = None,
 ) -> dict[int, dict[str, object]]:
     """Insert one notification per recipient and return ``{user_id: notification}``."""
     if not user_ids:
@@ -86,6 +96,7 @@ def create_notifications_by_user(
             "board_id": board_id,
             "board_name": board_name,
             "actor_username": actor_username,
+            "update_slug": update_slug,
         }
         for uid in user_ids
     ]
@@ -108,6 +119,7 @@ def create_notifications_for_users(
     board_id: int | None,
     board_name: str,
     actor_username: str,
+    update_slug: str | None = None,
 ) -> list[dict[str, object]]:
     """Insert one notification per recipient in the current transaction."""
     by_user = create_notifications_by_user(
@@ -117,6 +129,7 @@ def create_notifications_for_users(
         board_id=board_id,
         board_name=board_name,
         actor_username=actor_username,
+        update_slug=update_slug,
     )
     return [by_user[uid] for uid in user_ids if uid in by_user]
 

@@ -16,6 +16,9 @@ dependencies = [
     "flask-socketio>=5.7.2",
     "gevent>=26.9.0",
     "gevent-websocket>=0.10.1",
+    "markdown>=3.11.4",
+    "pyyaml>=6.0.4",
+    "nh3>=0.3.8",
 ]
 
 [dependency-groups]

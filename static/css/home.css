@@ -781,3 +781,22 @@ body.home-page {
 .home-header .auth-btn.auth-btn-primary:hover {
     background: var(--red-hover);
 }
+
+.header-nav-link {
+    color: var(--cream);
+    text-decoration: none;
+    font-size: 13.5px;
+    letter-spacing: 0.03em;
+    padding: 6px 10px;
+    border-radius: 4px;
+    opacity: 0.9;
+    transition: opacity 0.15s, background 0.15s;
+}
+
+.header-nav-link:hover,
+.header-nav-link:focus-visible {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.08);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}

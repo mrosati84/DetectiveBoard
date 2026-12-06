@@ -34,6 +34,7 @@ COPY --from=builder /app/detectiveboard    ./detectiveboard
 COPY --from=builder /app/alembic.ini   ./alembic.ini
 COPY --from=builder /app/entrypoint.sh ./entrypoint.sh
 COPY --from=builder /app/templates     ./templates
+COPY --from=builder /app/content       ./content
 COPY --from=builder /app/static        ./static
 COPY --from=builder /app/assets        ./assets
 COPY --from=builder /app/migrations    ./migrations

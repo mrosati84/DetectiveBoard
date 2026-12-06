@@ -1,0 +1,63 @@
+{% extends 'content/_layout.html' %}
+
+{% block title %}Updates – What's New on DetectiveBoard | DetectiveBoard{% endblock %}
+
+{% block meta_description %}Product updates, new features, and improvements shipped to DetectiveBoard — the free online detective board.{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "@id": "{{ site_url }}{{ page.path }}#webpage",
+      "url": "{{ site_url }}{{ page.path }}",
+      "name": {{ self.title() | tojson }},
+      "description": {{ self.meta_description() | tojson }},
+      "inLanguage": "en",
+      "isPartOf": { "@id": "{{ site_url }}/#website" },
+      "breadcrumb": { "@id": "{{ site_url }}{{ page.path }}#breadcrumb" }
+    },
+    {% include 'partials/_breadcrumb_ld.html' %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block eyebrow %}Changelog{% endblock %}
+{% block heading %}DetectiveBoard updates{% endblock %}
+{% block lead %}
+New features, improvements, and fixes shipped to DetectiveBoard &mdash; straight from the cork board.
+{% endblock %}
+
+{% block body %}
+<section class="paper-section">
+    <div class="home-container home-container-narrow">
+        {%- if updates %}
+        <ul class="update-list">
+            {%- for post in updates %}
+            <li>
+                <a class="update-card" href="{{ post.path }}">
+                    <div class="update-card-meta">
+                        <time datetime="{{ post.date.isoformat() }}">{{ post.date.strftime('%B') }} {{ post.date.day }}, {{ post.date.year }}</time>
+                        {%- if post.tag %}
+                        <span class="update-tag">{{ post.tag }}</span>
+                        {%- endif %}
+                    </div>
+                    <h2>{{ post.title }}</h2>
+                    <p>{{ post.summary }}</p>
+                    <p class="update-more">Read update &rarr;</p>
+                </a>
+            </li>
+            {%- endfor %}
+        </ul>
+        {%- else %}
+        <div class="updates-empty">
+            <h2>No updates yet</h2>
+            <p>We&rsquo;ll post new features, improvements, and release notes here as they ship.</p>
+        </div>
+        {%- endif %}
+    </div>
+</section>
+{% endblock %}

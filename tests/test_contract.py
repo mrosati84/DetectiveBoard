@@ -738,6 +738,8 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     (("GET", "HEAD", "OPTIONS"), "/site.webmanifest"),
     (("GET", "HEAD", "OPTIONS"), "/sitemap.xml"),
     (("GET", "HEAD", "OPTIONS"), "/static/<path:filename>"),
+    (("GET", "HEAD", "OPTIONS"), "/updates/"),
+    (("GET", "HEAD", "OPTIONS"), "/updates/<slug>"),
 }
 
 
