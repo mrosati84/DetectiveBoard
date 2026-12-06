@@ -84,6 +84,7 @@ function onLoggedIn() {
     document.getElementById('menu-toggle').style.display = '';
     document.getElementById('no-board-text').textContent = 'Open the menu to load or create a board';
     document.getElementById('auth-logo').setAttribute('href', '/board');
+    updateHeaderBoardActions();
     if (window.DetectiveRealtime) {
         window.DetectiveRealtime.connect(getToken());
     }
@@ -100,11 +101,13 @@ function onLoggedOut() {
     document.getElementById('auth-logged-in').style.display = 'none';
     document.getElementById('menu-toggle').style.display = 'none';
     closeMenu();
+    closeBoardActionsOverflow();
     clearNotifications();
     clearPresenceBar();
     clearRemoteCursors();
     currentBoardId = null;
     clearBoard();
+    updateHeaderBoardActions();
     document.getElementById('no-board-msg').style.display = '';
     document.getElementById('toolbar').style.display = 'none';
     document.getElementById('no-board-text').textContent = 'Log in to use DetectiveBoard';
@@ -498,14 +501,22 @@ document.addEventListener('DOMContentLoaded', () => {
             closeCollaboratorsModal();
             closeFeedbackModal();
             closeNotificationsDropdown();
+            closeBoardActionsOverflow();
         }
     });
 
     document.addEventListener('click', (e) => {
-        if (!notificationsDropdownOpen) return;
-        const wrapper = document.getElementById('notifications-wrapper');
-        if (wrapper && !wrapper.contains(e.target)) {
-            closeNotificationsDropdown();
+        if (notificationsDropdownOpen) {
+            const wrapper = document.getElementById('notifications-wrapper');
+            if (wrapper && !wrapper.contains(e.target)) {
+                closeNotificationsDropdown();
+            }
+        }
+        if (boardActionsOverflowOpen) {
+            const actionsWrap = document.getElementById('header-board-actions');
+            if (actionsWrap && !actionsWrap.contains(e.target)) {
+                closeBoardActionsOverflow();
+            }
         }
     });
 });
@@ -520,7 +531,7 @@ function updateTransform() {
         cursorsLayer.style.setProperty('--canvas-zoom', String(zoom));
     }
     document.getElementById('reset-pan-btn').style.display =
-        (panX !== 0 || panY !== 0) ? 'inline-block' : 'none';
+        (panX !== 0 || panY !== 0) ? 'inline-flex' : 'none';
 }
 
 function resetPan() {
@@ -790,6 +801,7 @@ async function loadBoard(boardId) {
 
     document.getElementById('no-board-msg').style.display = 'none';
     document.getElementById('toolbar').style.display = '';
+    updateHeaderBoardActions();
     updateShareButton();
     updateCollaborateButton();
 
@@ -817,8 +829,10 @@ function clearBoard() {
     currentBoardIsOwner = false;
     currentBoardName = '';
     updateToolbar();
+    closeBoardActionsOverflow();
     document.getElementById('share-btn').style.display = 'none';
     document.getElementById('collaborate-btn').style.display = 'none';
+    updateHeaderBoardActions();
     updateShareBanner();
 }
 
@@ -1220,31 +1234,51 @@ function deselectAll() {
     updateToolbar();
 }
 
-// ---- Toolbar ----
+// ---- Toolbar & Contextual Selection Bar ----
 
 function updateToolbar() {
+    const selectionBar = document.getElementById('selection-bar');
+    const selectionCount = document.getElementById('selection-count');
     const connectBtn = document.getElementById('connect-btn');
     const disconnectBtn = document.getElementById('disconnect-btn');
     const deleteBtn = document.getElementById('delete-selected-btn');
     const editBtn = document.getElementById('edit-selected-btn');
 
-    const hasSelection = selectedCardIds.size > 0 || selectedNoteIds.size > 0;
-    deleteBtn.style.display = hasSelection ? 'inline-block' : 'none';
+    const totalSelected = selectedCardIds.size + selectedNoteIds.size;
+    const hasSelection = Boolean(currentBoardId) && totalSelected > 0;
 
-    editBtn.style.display = (selectedCardIds.size === 1 && selectedNoteIds.size === 0) ? 'inline-block' : 'none';
+    if (selectionBar) {
+        selectionBar.classList.toggle('visible', hasSelection);
+        selectionBar.setAttribute('aria-hidden', hasSelection ? 'false' : 'true');
+    }
+    if (selectionCount) {
+        selectionCount.textContent = `${totalSelected} selected`;
+    }
 
-    if (selectedCardIds.size === 2 && selectedNoteIds.size === 0) {
-        const [id1, id2] = [...selectedCardIds];
-        if (areConnected(id1, id2)) {
-            connectBtn.style.display = 'none';
-            disconnectBtn.style.display = 'inline-block';
+    if (deleteBtn) {
+        deleteBtn.style.display = hasSelection ? 'inline-flex' : 'none';
+    }
+
+    if (editBtn) {
+        editBtn.style.display = (hasSelection && selectedCardIds.size === 1 && selectedNoteIds.size === 0)
+            ? 'inline-flex'
+            : 'none';
+    }
+
+    if (connectBtn && disconnectBtn) {
+        if (hasSelection && selectedCardIds.size === 2 && selectedNoteIds.size === 0) {
+            const [id1, id2] = [...selectedCardIds];
+            if (areConnected(id1, id2)) {
+                connectBtn.style.display = 'none';
+                disconnectBtn.style.display = 'inline-flex';
+            } else {
+                connectBtn.style.display = 'inline-flex';
+                disconnectBtn.style.display = 'none';
+            }
         } else {
-            connectBtn.style.display = 'inline-block';
+            connectBtn.style.display = 'none';
             disconnectBtn.style.display = 'none';
         }
-    } else {
-        connectBtn.style.display = 'none';
-        disconnectBtn.style.display = 'none';
     }
 
     refreshExportButton();
@@ -1873,17 +1907,62 @@ function updateCardElement(card) {
     `;
 }
 
+// ---- Header Board Actions & Responsive Overflow ----
+
+let boardActionsOverflowOpen = false;
+
+function updateHeaderBoardActions() {
+    const container = document.getElementById('header-board-actions');
+    if (!container) return;
+    container.style.display = currentUser ? 'flex' : 'none';
+    const exportBtn = document.getElementById('export-btn');
+    if (exportBtn) {
+        exportBtn.style.display = (currentUser && currentBoardId) ? 'inline-flex' : 'none';
+    }
+    if (!currentUser) {
+        closeBoardActionsOverflow();
+    }
+}
+
+function toggleBoardActionsOverflow(event) {
+    if (event) event.stopPropagation();
+    const menu = document.getElementById('board-actions-menu');
+    const btn = document.getElementById('board-actions-overflow-btn');
+    if (!menu || !btn) return;
+    boardActionsOverflowOpen = !boardActionsOverflowOpen;
+    menu.classList.toggle('open', boardActionsOverflowOpen);
+    btn.setAttribute('aria-expanded', boardActionsOverflowOpen ? 'true' : 'false');
+    if (boardActionsOverflowOpen) {
+        closeNotificationsDropdown();
+    }
+}
+
+function closeBoardActionsOverflow() {
+    boardActionsOverflowOpen = false;
+    const menu = document.getElementById('board-actions-menu');
+    const btn = document.getElementById('board-actions-overflow-btn');
+    if (menu) menu.classList.remove('open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
 // ---- Share ----
 
 function updateShareButton() {
     const btn = document.getElementById('share-btn');
-    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-block' : 'none';
-    if (currentBoardIsOwner && currentBoardShareToken) {
-        btn.textContent = '⛔ Stop sharing';
+    if (!btn) return;
+    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-flex' : 'none';
+    const label = btn.querySelector('.btn-label');
+    const isShared = Boolean(currentBoardIsOwner && currentBoardShareToken);
+    if (isShared) {
+        if (label) label.textContent = 'Stop sharing';
         btn.classList.add('share-btn-active');
+        btn.setAttribute('aria-pressed', 'true');
+        btn.title = 'Stop sharing this board';
     } else {
-        btn.textContent = '🔗 Share';
+        if (label) label.textContent = 'Share';
         btn.classList.remove('share-btn-active');
+        btn.setAttribute('aria-pressed', 'false');
+        btn.title = 'Share board';
     }
     updateShareBanner();
 }
@@ -2072,7 +2151,7 @@ let currentCollaborators = [];
 function updateCollaborateButton() {
     const btn = document.getElementById('collaborate-btn');
     if (!btn) return;
-    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-block' : 'none';
+    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-flex' : 'none';
 }
 
 function initCollaboratorsChipInput() {
@@ -2540,6 +2619,7 @@ function toggleNotificationsDropdown(event) {
     dropdown.classList.toggle('open', notificationsDropdownOpen);
     btn.setAttribute('aria-expanded', notificationsDropdownOpen ? 'true' : 'false');
     if (notificationsDropdownOpen) {
+        closeBoardActionsOverflow();
         renderNotificationsList();
         loadNotifications();
     }

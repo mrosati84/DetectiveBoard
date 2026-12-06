@@ -1077,3 +1077,259 @@ def test_shared_view_and_export_preserve_z_index_stacking_order(
         assert export_order == expected_order
     finally:
         editor_page.context.close()
+
+
+def test_header_board_actions_and_responsive_overflow(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        # 1. Board actions live inside #auth-header, not #toolbar, with SVG icons and no emojis
+        info = page.evaluate(
+            """() => {
+                const ids = ['share-btn', 'collaborate-btn', 'export-btn', 'help-btn'];
+                const header = document.getElementById('auth-header');
+                const toolbar = document.getElementById('toolbar');
+                return {
+                    allInHeader: ids.every(id => header.contains(document.getElementById(id))),
+                    noneInToolbar: ids.every(id => !toolbar.contains(document.getElementById(id))),
+                    allHaveSvg: ids.every(id => Boolean(document.getElementById(id).querySelector('svg'))),
+                    shareActive: document.getElementById('share-btn').classList.contains('share-btn-active'),
+                    shareLabel: document.querySelector('#share-btn .btn-label').textContent.trim(),
+                    shareBannerVisible: getComputedStyle(document.getElementById('share-url-banner')).display !== 'none',
+                    overflowHiddenOnDesktop: getComputedStyle(document.getElementById('board-actions-overflow-btn')).display === 'none',
+                };
+            }"""
+        )
+        assert info["allInHeader"] is True
+        assert info["noneInToolbar"] is True
+        assert info["allHaveSvg"] is True
+        assert info["shareActive"] is True
+        assert info["shareLabel"] == "Stop sharing"
+        assert info["shareBannerVisible"] is True
+        assert info["overflowHiddenOnDesktop"] is True
+
+        # 2. Narrow viewport collapses header board actions into overflow menu
+        page.set_viewport_size({"width": 820, "height": 800})
+        overflow_state = page.evaluate(
+            """() => ({
+                btnVisible: getComputedStyle(document.getElementById('board-actions-overflow-btn')).display !== 'none',
+                menuHidden: getComputedStyle(document.getElementById('board-actions-menu')).display === 'none',
+                noHorizontalOverflow: document.getElementById('auth-header').scrollWidth <= document.getElementById('auth-header').clientWidth + 1,
+            })"""
+        )
+        assert overflow_state["btnVisible"] is True
+        assert overflow_state["menuHidden"] is True
+        assert overflow_state["noHorizontalOverflow"] is True
+
+        # Click overflow toggle -> opens dropdown
+        page.click("#board-actions-overflow-btn")
+        assert page.evaluate("document.getElementById('board-actions-menu').classList.contains('open')") is True
+        assert page.get_attribute("#board-actions-overflow-btn", "aria-expanded") == "true"
+
+        # Escape closes dropdown
+        page.keyboard.press("Escape")
+        assert page.evaluate("document.getElementById('board-actions-menu').classList.contains('open')") is False
+        assert page.get_attribute("#board-actions-overflow-btn", "aria-expanded") == "false"
+
+        # Re-open and click outside -> closes dropdown
+        page.click("#board-actions-overflow-btn")
+        assert page.evaluate("document.getElementById('board-actions-menu').classList.contains('open')") is True
+        page.mouse.click(400, 400)
+        assert page.evaluate("document.getElementById('board-actions-menu').classList.contains('open')") is False
+    finally:
+        page.context.close()
+
+
+def test_compact_creation_dock_and_contextual_selection_pill(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    c1, c2, c3, _c4 = seed["cards"]
+    note = seed["note"]
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        # Close left menu so it doesn't cover cards
+        page.click("#menu-toggle")
+
+        # 1. #toolbar only holds Card & Note with SVG icons and fixed compact dimensions
+        dock_info = page.evaluate(
+            """() => {
+                const tb = document.getElementById('toolbar');
+                const buttons = [...tb.querySelectorAll('button')];
+                const style = getComputedStyle(tb);
+                return {
+                    buttonIds: buttons.map(b => b.id),
+                    allHaveSvg: buttons.every(b => Boolean(b.querySelector('svg'))),
+                    labels: buttons.map(b => b.textContent.trim()),
+                    opacity: parseFloat(style.opacity),
+                    filter: style.filter,
+                    zIndex: parseInt(style.zIndex, 10),
+                    selectionBarVisible: document.getElementById('selection-bar').classList.contains('visible'),
+                };
+            }"""
+        )
+        assert dock_info["buttonIds"] == ["add-card-btn", "add-note-btn"]
+        assert dock_info["allHaveSvg"] is True
+        assert dock_info["labels"] == ["Card", "Note"]
+        assert dock_info["opacity"] == pytest.approx(1.0)
+        assert dock_info["filter"] == "none"
+        assert dock_info["zIndex"] >= 200
+        assert dock_info["selectionBarVisible"] is False
+
+        box_0 = page.locator("#toolbar").bounding_box()
+        assert box_0 is not None
+        assert 175 <= box_0["width"] <= 215
+
+        def _sel_state() -> dict[str, Any]:
+            return page.evaluate(
+                """() => {
+                    const bar = document.getElementById('selection-bar');
+                    const isVis = (id) => getComputedStyle(document.getElementById(id)).display !== 'none';
+                    return {
+                        visible: bar.classList.contains('visible'),
+                        count: document.getElementById('selection-count').textContent.trim(),
+                        edit: isVis('edit-selected-btn'),
+                        connect: isVis('connect-btn'),
+                        disconnect: isVis('disconnect-btn'),
+                        del: isVis('delete-selected-btn'),
+                        zIndex: parseInt(getComputedStyle(bar).zIndex, 10),
+                        barBottom: bar.getBoundingClientRect().bottom,
+                        toolbarTop: document.getElementById('toolbar').getBoundingClientRect().top,
+                    };
+                }"""
+            )
+
+        # 2. Select 1 card -> Edit + Delete, zero layout shift on #toolbar
+        page.click(f".card[data-id='{c1['id']}']")
+        st_1card = _sel_state()
+        assert st_1card["visible"] is True
+        assert st_1card["count"] == "1 selected"
+        assert st_1card["edit"] is True
+        assert st_1card["del"] is True
+        assert st_1card["connect"] is False
+        assert st_1card["disconnect"] is False
+        assert st_1card["zIndex"] >= 200
+        assert st_1card["barBottom"] <= st_1card["toolbarTop"]
+        assert page.locator("#toolbar").bounding_box() == box_0
+
+        # 3. Shift-select connected card c2 -> Disconnect + Delete
+        page.click(f".card[data-id='{c2['id']}']", modifiers=["Shift"])
+        st_2conn = _sel_state()
+        assert st_2conn["visible"] is True
+        assert st_2conn["count"] == "2 selected"
+        assert st_2conn["edit"] is False
+        assert st_2conn["connect"] is False
+        assert st_2conn["disconnect"] is True
+        assert st_2conn["del"] is True
+        assert page.locator("#toolbar").bounding_box() == box_0
+
+        # 4. Clear selection via '×' button
+        page.click("#deselect-btn")
+        assert _sel_state()["visible"] is False
+        assert page.locator("#toolbar").bounding_box() == box_0
+
+        # 5. Select 2 unconnected cards (c1 + c3) -> Connect + Delete
+        page.click(f".card[data-id='{c1['id']}']")
+        # Click away from the vertical yarn line running down c3's center
+        page.click(
+            f".card[data-id='{c3['id']}']",
+            modifiers=["Shift"],
+            position={"x": 24, "y": 40},
+        )
+        st_2unconn = _sel_state()
+        assert st_2unconn["visible"] is True
+        assert st_2unconn["count"] == "2 selected"
+        assert st_2unconn["connect"] is True
+        assert st_2unconn["disconnect"] is False
+        assert st_2unconn["del"] is True
+        assert page.locator("#toolbar").bounding_box() == box_0
+
+        # 6. Select 1 note -> Delete only
+        page.click(f".note[data-id='{note['id']}']")
+        st_note = _sel_state()
+        assert st_note["visible"] is True
+        assert st_note["count"] == "1 selected"
+        assert st_note["edit"] is False
+        assert st_note["connect"] is False
+        assert st_note["disconnect"] is False
+        assert st_note["del"] is True
+        assert page.locator("#toolbar").bounding_box() == box_0
+    finally:
+        page.context.close()
+
+
+def test_harmonized_hud_controls_editor_and_shared(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+
+    # 1. Editor view: #menu-toggle and #reset-pan-btn use SVG icons, Dark Espresso Glass, and .has-share-banner offset
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        # Pan canvas to reveal #reset-pan-btn
+        page.evaluate("panX = 80; panY = 40; updateTransform();")
+        hud = page.evaluate(
+            """() => {
+                const mt = document.getElementById('menu-toggle');
+                const rp = document.getElementById('reset-pan-btn');
+                const mtStyle = getComputedStyle(mt);
+                const rpStyle = getComputedStyle(rp);
+                return {
+                    mtHasSvg: Boolean(mt.querySelector('svg')),
+                    rpHasSvg: Boolean(rp.querySelector('svg')),
+                    mtText: mt.textContent.trim(),
+                    rpText: rp.textContent.trim(),
+                    mtBlur: mtStyle.backdropFilter || mtStyle.webkitBackdropFilter || '',
+                    rpBlur: rpStyle.backdropFilter || rpStyle.webkitBackdropFilter || '',
+                    mtTop: mtStyle.top,
+                    rpTop: rpStyle.top,
+                    rpDisplay: rpStyle.display,
+                };
+            }"""
+        )
+        assert hud["mtHasSvg"] is True
+        assert hud["rpHasSvg"] is True
+        assert hud["mtText"] == "Boards"
+        assert hud["rpText"] == "Reset Pan"
+        assert "blur" in hud["mtBlur"]
+        assert "blur" in hud["rpBlur"]
+        # Seeded board is shared so .has-share-banner shifts both to top: 94px
+        assert hud["mtTop"] == "94px"
+        assert hud["rpTop"] == "94px"
+        assert hud["rpDisplay"] in ("flex", "inline-flex")
+
+        # Clicking Reset Pan hides it again
+        page.click("#reset-pan-btn")
+        assert page.evaluate("getComputedStyle(document.getElementById('reset-pan-btn')).display") == "none"
+    finally:
+        page.context.close()
+
+    # 2. Shared view: #reset-pan-btn also uses SVG icon and Dark Espresso Glass
+    shared_page = _open_shared_page(browser, live_server, seed)
+    try:
+        shared_page.evaluate("panX = 60; panY = 30; updateTransform();")
+        shared_hud = shared_page.evaluate(
+            """() => {
+                const rp = document.getElementById('reset-pan-btn');
+                const s = getComputedStyle(rp);
+                return {
+                    hasSvg: Boolean(rp.querySelector('svg')),
+                    text: rp.textContent.trim(),
+                    blur: s.backdropFilter || s.webkitBackdropFilter || '',
+                    display: s.display,
+                    top: s.top,
+                };
+            }"""
+        )
+        assert shared_hud["hasSvg"] is True
+        assert shared_hud["text"] == "Reset Pan"
+        assert "blur" in shared_hud["blur"]
+        assert shared_hud["display"] in ("flex", "inline-flex")
+        assert shared_hud["top"] == "60px"
+
+        shared_page.click("#reset-pan-btn")
+        assert shared_page.evaluate("getComputedStyle(document.getElementById('reset-pan-btn')).display") == "none"
+    finally:
+        shared_page.context.close()
