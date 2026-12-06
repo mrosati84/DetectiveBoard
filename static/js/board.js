@@ -2426,6 +2426,10 @@ function formatRelativeTime(isoString) {
 }
 
 function formatNotificationMessage(n) {
+    if (n.type === 'update') {
+        const title = n.title || n.board_name || 'Latest news';
+        return `New update: ${title}`;
+    }
     const actor = n.actor_username ? `@${n.actor_username}` : 'Someone';
     const boardName = n.board_name || 'a board';
     switch (n.type) {
@@ -2586,6 +2590,18 @@ async function markAllNotificationsRead() {
 }
 
 async function onNotificationClick(notification) {
+    if (notification.type === 'update') {
+        const slug = typeof notification.update_slug === 'string'
+            ? notification.update_slug.trim()
+            : '';
+        const url = slug ? `/updates/${encodeURIComponent(slug)}` : '/updates/';
+        window.open(url, '_blank', 'noopener,noreferrer');
+        closeNotificationsDropdown();
+        if (!notification.is_read) {
+            await markNotificationRead(notification.id);
+        }
+        return;
+    }
     if (!notification.is_read) {
         await markNotificationRead(notification.id);
     }

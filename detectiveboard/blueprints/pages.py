@@ -79,7 +79,8 @@ def robots_txt() -> Response:
 
 @bp.route("/sitemap.xml")
 def sitemap_xml() -> Response:
-    body = render_template("seo/sitemap.xml", pages=indexable_pages())
+    updates_dir = current_app.config.get("UPDATES_DIR")
+    body = render_template("seo/sitemap.xml", pages=indexable_pages(updates_dir))
     return Response(body, mimetype="application/xml")
 
 

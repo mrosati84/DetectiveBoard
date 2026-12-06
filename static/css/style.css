@@ -477,6 +477,8 @@ body {
 }
 
 .auth-btn {
+    display: inline-flex;
+    align-items: center;
     padding: 6px 14px;
     border-radius: 4px;
     border: 1px solid rgba(255, 220, 150, 0.3);
@@ -484,6 +486,7 @@ body {
     color: #f5e6c8;
     font-size: 13px;
     font-family: inherit;
+    text-decoration: none;
     cursor: pointer;
     transition: background 0.15s;
     letter-spacing: 0.02em;
@@ -610,6 +613,30 @@ body {
     text-align: center;
     font-size: 13px;
     color: rgba(245, 230, 200, 0.6);
+}
+
+.notifications-dropdown-footer {
+    padding: 9px 12px;
+    border-top: 1px solid rgba(255, 200, 100, 0.16);
+    background: rgba(255, 255, 255, 0.03);
+    text-align: right;
+}
+
+.notifications-all-updates-link {
+    color: #e6a95c;
+    font-size: 12px;
+    text-decoration: none;
+    padding: 2px 4px;
+    border-radius: 3px;
+    transition: color 0.15s, background 0.15s;
+}
+
+.notifications-all-updates-link:hover,
+.notifications-all-updates-link:focus-visible {
+    color: #ffd394;
+    background: rgba(255, 255, 255, 0.07);
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .notification-item {

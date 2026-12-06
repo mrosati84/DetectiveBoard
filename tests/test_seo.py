@@ -12,6 +12,7 @@ from flask.testing import FlaskClient
 
 from app import app
 from detectiveboard.content import CONTENT_PAGES, HOME_FAQ
+from detectiveboard.updates import load_updates
 
 SITE_URL: str = cast("str", app.config["SITE_URL"])
 
@@ -102,8 +103,13 @@ def test_sitemap_xml(client: FlaskClient) -> None:
 def test_sitemap_lists_exactly_the_indexable_pages(client: FlaskClient) -> None:
     root = ET.fromstring(client.get("/sitemap.xml").get_data())
     locs = [loc.text for loc in root.findall("sm:url/sm:loc", SITEMAP_NS)]
+    expected_paths = [
+        *INDEXABLE_PATHS,
+        "/updates/",
+        *(post.path for post in load_updates()),
+    ]
     assert sorted(cast("list[str]", locs)) == sorted(
-        f"{SITE_URL}{path}" for path in INDEXABLE_PATHS
+        f"{SITE_URL}{path}" for path in expected_paths
     )
 
 
@@ -158,6 +164,7 @@ def test_public_pages_share_footer_links_and_auth_modals(
     assert 'id="home-footer"' in html
     assert 'href="/detective-board-template">Templates</a>' in html
     assert 'href="/guides/">Guides</a>' in html
+    assert 'href="/updates/">Updates</a>' in html
     assert 'id="login-modal-overlay"' in html
     assert 'id="register-modal-overlay"' in html
 

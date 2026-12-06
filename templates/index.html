@@ -33,8 +33,15 @@
                             onclick="markAllNotificationsRead()">Mark all as read</button>
                     </div>
                     <div id="notifications-list" class="notifications-list"></div>
+                    <div class="notifications-dropdown-footer">
+                        <a id="notifications-all-updates-link" class="notifications-all-updates-link"
+                            href="{{ url_for('content.updates_index') }}" target="_blank"
+                            rel="noopener noreferrer">All updates &rarr;</a>
+                    </div>
                 </div>
             </div>
+            <a class="auth-btn header-updates-link" id="updates-link" href="{{ url_for('content.updates_index') }}"
+                target="_blank" rel="noopener noreferrer">Updates</a>
             <button class="auth-btn" id="feedback-btn" onclick="openFeedbackModal()">Feedback</button>
             <button class="auth-btn" onclick="logout()">Log out</button>
         </div>
