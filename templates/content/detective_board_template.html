@@ -19,7 +19,7 @@
 {%- endmacro %}
 
 {% macro cta(event) -%}
-<button class="hero-btn hero-btn-primary" onclick="openRegisterModal()"
+<button class="hero-btn hero-btn-primary" data-action="open-register-modal"
     data-goatcounter-click="{{ event }}" data-goatcounter-title="CTA: template {{ event }}">Start this board &mdash; it&rsquo;s free</button>
 {%- endmacro %}
 

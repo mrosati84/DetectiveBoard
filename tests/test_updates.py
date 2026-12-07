@@ -275,7 +275,7 @@ def test_update_detail_renders_article_breadcrumbs_json_ld_and_cta(
     assert "<h2>What changed</h2>" in html
     assert "<strong>snappy</strong>" in html
     assert f'<link rel="canonical" href="{SITE_URL}/updates/red-string">' in html
-    assert 'onclick="openRegisterModal()"' in html
+    assert 'data-action="open-register-modal"' in html
 
     article = _graph_node(html, "Article")
     assert article["headline"] == "Smarter Red String"
@@ -384,20 +384,20 @@ def test_real_time_collaboration_update_end_to_end(client: FlaskClient) -> None:
     sitemap_xml = client.get("/sitemap.xml").get_data(as_text=True)
     assert f"<loc>{SITE_URL}/updates/real-time-collaboration</loc>" in sitemap_xml
 
+    from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
+
     reg = client.post(
         "/api/auth/register",
         json={"username": "collab_reader_e2e", "password": "password123"},
     )
     assert reg.status_code == 201
-    token = cast("str", reg.get_json()["token"])
+    token = extract_auth_cookie(reg)
 
     broadcasted = run_sync()
     assert "real-time-collaboration" in broadcasted
     assert run_sync() == []
 
-    notifs_resp = client.get(
-        "/api/notifications", headers={"Authorization": f"Bearer {token}"}
-    )
+    notifs_resp = client.get("/api/notifications", headers=auth_cookie_header(token))
     assert notifs_resp.status_code == 200
     items = cast("list[dict[str, object]]", notifs_resp.get_json()["notifications"])
     assert any(

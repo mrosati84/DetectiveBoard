@@ -1,8 +1,11 @@
 """Note API endpoints."""
 
-from flask import Blueprint, Response, jsonify
+from typing import cast
+
+from flask import Blueprint, Response, current_app, jsonify
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
+from detectiveboard.config import NOTE_CONTENT_MAX_LEN
 from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
@@ -20,15 +23,30 @@ bp = Blueprint("notes", __name__)
 @bp.route("/api/boards/<int:board_id>/notes", methods=["POST"])
 @require_auth
 def create_note(board_id: int) -> Response | tuple[Response, int]:
+    max_notes = cast("int", current_app.config["MAX_NOTES_PER_BOARD"])
     with db_session() as session:
         if not boards_service.board_is_accessible(session, board_id, current_user_id()):
             return jsonify({"error": "Board not found"}), 404
 
         data = json_body()
-        content = optional_str(data, "content", default="", strip=True) or ""
+        content = (
+            optional_str(
+                data,
+                "content",
+                default="",
+                strip=True,
+                max_length=NOTE_CONTENT_MAX_LEN,
+                too_long_message=(
+                    f"Note content must be at most {NOTE_CONTENT_MAX_LEN} characters"
+                ),
+            )
+            or ""
+        )
         pos_x = optional_finite_float(data, "pos_x", default=200.0, allow_str=True)
         pos_y = optional_finite_float(data, "pos_y", default=150.0, allow_str=True)
-        note = notes_service.create_note(session, board_id, content, pos_x, pos_y)
+        note = notes_service.create_note(
+            session, board_id, content, pos_x, pos_y, max_notes=max_notes
+        )
         session.commit()
     emit_board_event(board_id, "note:created", {"board_id": board_id, "note": note})
     return jsonify(note), 201
@@ -44,7 +62,15 @@ def update_note(note_id: int) -> Response | tuple[Response, int]:
         data = json_body()
         updates: dict[str, object] = {}
         if "content" in data:
-            updates["content"] = optional_str(data, "content", allow_none=False)
+            updates["content"] = optional_str(
+                data,
+                "content",
+                allow_none=False,
+                max_length=NOTE_CONTENT_MAX_LEN,
+                too_long_message=(
+                    f"Note content must be at most {NOTE_CONTENT_MAX_LEN} characters"
+                ),
+            )
         if "pos_x" in data:
             updates["pos_x"] = parse_finite_float(data["pos_x"], "pos_x")
         if "pos_y" in data:

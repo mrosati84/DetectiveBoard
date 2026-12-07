@@ -1,17 +1,19 @@
 // Shared viewport controller: pan, zoom, mobile pinch-zoom, fit-to-content,
 // lost-view detection, and dynamic header/banner layout metrics.
-// Loaded before board.js (editor) and shared.js (read-only view).
 
-let panX = 0;
-let panY = 0;
-let zoom = 1;
-const MIN_ZOOM = 0.15;
-const MAX_ZOOM = 4;
+export const MIN_ZOOM = 0.15;
+export const MAX_ZOOM = 4;
 
-// Active touch drag cancellation hook registered by board.js when dragging a card/note.
+export const viewport = {
+    panX: 0,
+    panY: 0,
+    zoom: 1,
+};
+
+// Active touch drag cancellation hook registered by drag.js when dragging a card/note.
 let activeTouchDragCanceller = null;
 
-function setActiveTouchDragCanceller(fn) {
+export function setActiveTouchDragCanceller(fn) {
     activeTouchDragCanceller = typeof fn === 'function' ? fn : null;
 }
 
@@ -25,7 +27,7 @@ function cancelActiveTouchDrag() {
 
 // ---- Dynamic header / share-banner metrics ----
 
-function syncHeaderMetrics() {
+export function syncHeaderMetrics() {
     const root = document.documentElement;
     const header = document.getElementById('auth-header');
     const banner = document.getElementById('share-url-banner');
@@ -51,7 +53,7 @@ function initHeaderMetricsObserver() {
 
 // ---- Content bounds & Fit-to-content ----
 
-function computeContentBounds() {
+export function computeContentBounds() {
     const canvas = document.getElementById('canvas');
     if (!canvas) return null;
 
@@ -109,7 +111,7 @@ function computeContentBounds() {
     return { minX, minY, maxX, maxY };
 }
 
-function getSafeViewportInsets() {
+export function getSafeViewportInsets() {
     const isNarrow = window.innerWidth <= 600;
     const padX = isNarrow ? 16 : 36;
     const padTop = isNarrow ? 52 : 56; // leave room for floating Boards / Fit buttons
@@ -139,7 +141,7 @@ function getSafeViewportInsets() {
     };
 }
 
-function computeFitTransform() {
+export function computeFitTransform() {
     const board = document.getElementById('board');
     const rect = board ? board.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
     const bounds = computeContentBounds();
@@ -170,7 +172,7 @@ function computeFitTransform() {
     };
 }
 
-function isAnyContentVisible() {
+export function isAnyContentVisible() {
     const board = document.getElementById('board');
     const canvas = document.getElementById('canvas');
     if (!board || !canvas) return true;
@@ -190,10 +192,10 @@ function isAnyContentVisible() {
         const h = el.offsetHeight || 90;
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
 
-        const sx1 = panX + x * zoom;
-        const sy1 = panY + y * zoom;
-        const sx2 = panX + (x + w) * zoom;
-        const sy2 = panY + (y + h) * zoom;
+        const sx1 = viewport.panX + x * viewport.zoom;
+        const sy1 = viewport.panY + y * viewport.zoom;
+        const sx2 = viewport.panX + (x + w) * viewport.zoom;
+        const sy2 = viewport.panY + (y + h) * viewport.zoom;
 
         if (sx2 > margin && sx1 < rect.width - margin && sy2 > topLimit + margin && sy1 < rect.height - margin) {
             return true;
@@ -202,7 +204,7 @@ function isAnyContentVisible() {
     return false;
 }
 
-function updateFitButtonState() {
+export function updateFitButtonState() {
     const btn = document.getElementById('reset-pan-btn');
     if (!btn) return;
 
@@ -210,7 +212,7 @@ function updateFitButtonState() {
     const labelEl = btn.querySelector('.btn-label');
 
     if (!fit.hasContent) {
-        const isAtDefault = Math.abs(panX) < 2 && Math.abs(panY) < 2 && Math.abs(zoom - 1) < 0.01;
+        const isAtDefault = Math.abs(viewport.panX) < 2 && Math.abs(viewport.panY) < 2 && Math.abs(viewport.zoom - 1) < 0.01;
         btn.style.display = isAtDefault ? 'none' : 'inline-flex';
         btn.classList.remove('is-lost');
         if (labelEl) labelEl.textContent = 'Fit';
@@ -220,9 +222,9 @@ function updateFitButtonState() {
 
     const lost = !isAnyContentVisible();
     const isAtFit =
-        Math.abs(panX - fit.panX) < 4 &&
-        Math.abs(panY - fit.panY) < 4 &&
-        Math.abs(zoom - fit.zoom) < 0.015;
+        Math.abs(viewport.panX - fit.panX) < 4 &&
+        Math.abs(viewport.panY - fit.panY) < 4 &&
+        Math.abs(viewport.zoom - fit.zoom) < 0.015;
 
     btn.style.display = (lost || !isAtFit) ? 'inline-flex' : 'none';
     btn.classList.toggle('is-lost', lost);
@@ -234,19 +236,19 @@ function updateFitButtonState() {
 
 let fitAnimTimer = null;
 
-function updateTransform() {
+export function updateTransform() {
     const canvas = document.getElementById('canvas');
     if (canvas) {
-        canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+        canvas.style.transform = `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})`;
     }
     const cursorsLayer = document.getElementById('cursors-layer');
     if (cursorsLayer) {
-        cursorsLayer.style.setProperty('--canvas-zoom', String(zoom));
+        cursorsLayer.style.setProperty('--canvas-zoom', String(viewport.zoom));
     }
     updateFitButtonState();
 }
 
-function fitToContent(options) {
+export function fitToContent(options) {
     const animate = Boolean(options && options.animate);
     const canvas = document.getElementById('canvas');
     const prefersReducedMotion =
@@ -262,20 +264,20 @@ function fitToContent(options) {
     }
 
     const fit = computeFitTransform();
-    panX = fit.panX;
-    panY = fit.panY;
-    zoom = fit.zoom;
+    viewport.panX = fit.panX;
+    viewport.panY = fit.panY;
+    viewport.zoom = fit.zoom;
     updateTransform();
 }
 
 // Backwards-compatible alias for programmatic callers (instant, no transition delay).
-function resetPan() {
+export function resetPan() {
     fitToContent({ animate: false });
 }
 
 // Compute a deterministic, centered, non-overlapping world position for a newly
 // created card or note inside the current safe viewport area.
-function computeNewItemPosition(itemWidth, itemHeight) {
+export function computeNewItemPosition(itemWidth, itemHeight) {
     const board = document.getElementById('board');
     const canvas = document.getElementById('canvas');
     const rect = board ? board.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
@@ -284,13 +286,13 @@ function computeNewItemPosition(itemWidth, itemHeight) {
     const availW = Math.max(80, rect.width - insets.left - insets.right);
     const availH = Math.max(80, rect.height - insets.top - insets.bottom);
 
-    const centerWorldX = (insets.left + availW / 2 - panX) / zoom;
-    const centerWorldY = (insets.top + availH / 2 - panY) / zoom;
+    const centerWorldX = (insets.left + availW / 2 - viewport.panX) / viewport.zoom;
+    const centerWorldY = (insets.top + availH / 2 - viewport.panY) / viewport.zoom;
 
-    const minWorldX = (insets.left - panX) / zoom;
-    const maxWorldX = (rect.width - insets.right - panX) / zoom - itemWidth;
-    const minWorldY = (insets.top - panY) / zoom;
-    const maxWorldY = (rect.height - insets.bottom - panY) / zoom - itemHeight;
+    const minWorldX = (insets.left - viewport.panX) / viewport.zoom;
+    const maxWorldX = (rect.width - insets.right - viewport.panX) / viewport.zoom - itemWidth;
+    const minWorldY = (insets.top - viewport.panY) / viewport.zoom;
+    const maxWorldY = (rect.height - insets.bottom - viewport.panY) / viewport.zoom - itemHeight;
 
     const clampOrCenter = (val, minV, maxV) => (minV <= maxV ? Math.min(maxV, Math.max(minV, val)) : val);
 
@@ -331,7 +333,7 @@ function computeNewItemPosition(itemWidth, itemHeight) {
 
 // ---- Pan / Wheel / Touch Pinch-Zoom Wiring ----
 
-function initViewportInteractions(options) {
+export function initViewportInteractions(options) {
     const opts = options || {};
     const allowSingleFingerOnItems = Boolean(opts.allowSingleFingerOnItems);
     const onPanStateChange = typeof opts.onPanStateChange === 'function' ? opts.onPanStateChange : () => {};
@@ -348,15 +350,15 @@ function initViewportInteractions(options) {
         e.preventDefault();
         const startX = e.clientX;
         const startY = e.clientY;
-        const startPanX = panX;
-        const startPanY = panY;
+        const startPanX = viewport.panX;
+        const startPanY = viewport.panY;
         onPanStateChange(true);
         onInteractionStart();
         board.classList.add('panning');
 
         function onMouseMove(ev) {
-            panX = startPanX + (ev.clientX - startX);
-            panY = startPanY + (ev.clientY - startY);
+            viewport.panX = startPanX + (ev.clientX - startX);
+            viewport.panY = startPanY + (ev.clientY - startY);
             updateTransform();
         }
         function onMouseUp() {
@@ -379,14 +381,14 @@ function initViewportInteractions(options) {
             const mouseY = e.clientY - rect.top;
 
             const factor = e.deltaY < 0 ? 1.1 : 0.9;
-            const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+            const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, viewport.zoom * factor));
 
-            panX = mouseX - (mouseX - panX) * (newZoom / zoom);
-            panY = mouseY - (mouseY - panY) * (newZoom / zoom);
-            zoom = newZoom;
+            viewport.panX = mouseX - (mouseX - viewport.panX) * (newZoom / viewport.zoom);
+            viewport.panY = mouseY - (mouseY - viewport.panY) * (newZoom / viewport.zoom);
+            viewport.zoom = newZoom;
         } else {
-            panX -= e.deltaX;
-            panY -= e.deltaY;
+            viewport.panX -= e.deltaX;
+            viewport.panY -= e.deltaY;
         }
         updateTransform();
     }, { passive: false });
@@ -403,9 +405,9 @@ function initViewportInteractions(options) {
             startDist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY),
             startMidX: (t1.clientX + t2.clientX) / 2,
             startMidY: (t1.clientY + t2.clientY) / 2,
-            startPanX: panX,
-            startPanY: panY,
-            startZoom: zoom,
+            startPanX: viewport.panX,
+            startPanY: viewport.panY,
+            startZoom: viewport.zoom,
         };
     }
 
@@ -428,8 +430,8 @@ function initViewportInteractions(options) {
                 type: 'pan',
                 startX: e.touches[0].clientX,
                 startY: e.touches[0].clientY,
-                startPanX: panX,
-                startPanY: panY,
+                startPanX: viewport.panX,
+                startPanY: viewport.panY,
             };
         }
     }, { passive: false, capture: true });
@@ -462,14 +464,14 @@ function initViewportInteractions(options) {
             const newBoardMidX = newMidX - rect.left;
             const newBoardMidY = newMidY - rect.top;
 
-            panX = newBoardMidX - (startBoardMidX - touchState.startPanX) * ratio;
-            panY = newBoardMidY - (startBoardMidY - touchState.startPanY) * ratio;
-            zoom = newZoom;
+            viewport.panX = newBoardMidX - (startBoardMidX - touchState.startPanX) * ratio;
+            viewport.panY = newBoardMidY - (startBoardMidY - touchState.startPanY) * ratio;
+            viewport.zoom = newZoom;
             updateTransform();
         } else if (e.touches.length === 1 && touchState.type === 'pan') {
             e.preventDefault();
-            panX = touchState.startPanX + (e.touches[0].clientX - touchState.startX);
-            panY = touchState.startPanY + (e.touches[0].clientY - touchState.startY);
+            viewport.panX = touchState.startPanX + (e.touches[0].clientX - touchState.startX);
+            viewport.panY = touchState.startPanY + (e.touches[0].clientY - touchState.startY);
             updateTransform();
         }
     }, { passive: false, capture: true });
@@ -486,8 +488,8 @@ function initViewportInteractions(options) {
                 type: 'pan',
                 startX: e.touches[0].clientX,
                 startY: e.touches[0].clientY,
-                startPanX: panX,
-                startPanY: panY,
+                startPanX: viewport.panX,
+                startPanY: viewport.panY,
             };
         } else if (e.touches.length === 2) {
             startPinchFromTouches(e.touches[0], e.touches[1]);

@@ -43,6 +43,7 @@ from detectiveboard.models import (
     Connection,
     Note,
     Notification,
+    RevokedToken,
     User,
 )
 
@@ -54,6 +55,7 @@ MAPPED_TABLES = (
     "connections",
     "notes",
     "notifications",
+    "revoked_tokens",
     "users",
 )
 MAPPED_MODELS: tuple[type[Base], ...] = (
@@ -65,6 +67,7 @@ MAPPED_MODELS: tuple[type[Base], ...] = (
     Connection,
     Note,
     Notification,
+    RevokedToken,
 )
 
 CARD_COLUMNS = (
@@ -260,12 +263,12 @@ def test_core_crud_round_trip() -> None:
     with db_session() as session:
         user_row = session.execute(
             insert(User)
-            .values(email="parity@example.com", password_hash="hash")
-            .returning(User.id, User.email)
+            .values(username="parity_user", password_hash="hash")
+            .returning(User.id, User.username)
         ).one()
         user = row_to_dict(user_row)
-        assert set(user) == {"id", "email"}
-        assert user["email"] == "parity@example.com"
+        assert set(user) == {"id", "username"}
+        assert user["username"] == "parity_user"
         user_id = cast(int, user["id"])
 
         board_row = session.execute(

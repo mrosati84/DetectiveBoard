@@ -2,13 +2,14 @@
 
 from typing import cast
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
 from detectiveboard.db import note_accessible_by_user, note_belongs_to_user
 from detectiveboard.models import Note
 from detectiveboard.services.stacking import compact_if_needed, next_z_index
+from detectiveboard.validation import QuotaExceededError
 
 # Returned/selected column order matches the previous raw-SQL NOTE_FIELDS.
 NOTE_RETURNING = (Note.id, Note.content, Note.pos_x, Note.pos_y, Note.z_index)
@@ -37,7 +38,19 @@ def create_note(
     content: str,
     pos_x: float,
     pos_y: float,
+    *,
+    max_notes: int | None = None,
 ) -> dict[str, object]:
+    if max_notes is not None:
+        current_count = int(
+            session.execute(
+                select(func.count(Note.id)).where(Note.board_id == board_id)
+            ).scalar_one()
+        )
+        if current_count >= max_notes:
+            raise QuotaExceededError(
+                f"Note limit reached (max {max_notes} notes per board)"
+            )
     z_index = next_z_index(session, board_id)
     row = session.execute(
         insert(Note)

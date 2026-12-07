@@ -15,6 +15,7 @@ from flask.testing import FlaskClient
 from werkzeug.test import TestResponse
 
 from app import app
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 SECRET_KEY: str = cast("str", app.config["SECRET_KEY"])
 
@@ -40,7 +41,7 @@ def _json(resp: TestResponse) -> dict[str, object]:
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _register(
@@ -55,7 +56,8 @@ def _register(
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = _json(resp)
-    return cast("str", body["token"]), cast("str", body["username"])
+    user = cast("dict[str, object]", body["user"])
+    return extract_auth_cookie(resp), cast("str", user["username"])
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Board") -> int:
@@ -124,9 +126,13 @@ def test_register_success_lowercases_username(client: FlaskClient) -> None:
     )
     assert resp.status_code == 201
     body = _json(resp)
-    assert set(body) == {"token", "username"}
-    assert body["username"] == username.lower()
-    assert isinstance(body["token"], str) and body["token"]
+    assert set(body) == {"user"}
+    assert "token" not in body
+    user = cast("dict[str, object]", body["user"])
+    assert set(user) == {"id", "username"}
+    assert user["username"] == username.lower()
+    assert isinstance(user["id"], int)
+    assert extract_auth_cookie(resp)
 
 
 def test_register_duplicate_username(client: FlaskClient) -> None:
@@ -165,8 +171,13 @@ def test_login_success(client: FlaskClient) -> None:
     )
     assert resp.status_code == 200
     body = _json(resp)
-    assert set(body) == {"token", "username"}
-    assert body["username"] == username
+    assert set(body) == {"user"}
+    assert "token" not in body
+    user = cast("dict[str, object]", body["user"])
+    assert set(user) == {"id", "username"}
+    assert user["username"] == username
+    assert isinstance(user["id"], int)
+    assert extract_auth_cookie(resp)
 
 
 def test_me_requires_authentication(client: FlaskClient) -> None:
@@ -689,6 +700,7 @@ def test_unknown_page_is_html_404(client: FlaskClient) -> None:
 _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     (("GET", "HEAD", "OPTIONS"), "/"),
     (("OPTIONS", "POST"), "/api/auth/login"),
+    (("OPTIONS", "POST"), "/api/auth/logout"),
     (("GET", "HEAD", "OPTIONS"), "/api/auth/me"),
     (("OPTIONS", "POST"), "/api/auth/register"),
     (("GET", "HEAD", "OPTIONS"), "/api/boards"),
@@ -899,7 +911,7 @@ def test_update_card_json_title_description_color(client: FlaskClient) -> None:
     assert body["color"] == "#d5e8d0"
 
 
-def test_create_card_invalid_color_falls_back_to_null(client: FlaskClient) -> None:
+def test_create_card_invalid_color_returns_400(client: FlaskClient) -> None:
     token, _ = _register(client)
     board_id = _create_board(client, token)
     resp = client.post(
@@ -908,11 +920,11 @@ def test_create_card_invalid_color_falls_back_to_null(client: FlaskClient) -> No
         content_type="multipart/form-data",
         headers=_auth(token),
     )
-    assert resp.status_code == 201
-    assert _json(resp)["color"] is None
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Invalid card color"}
 
 
-def test_update_card_invalid_color_falls_back_to_null(client: FlaskClient) -> None:
+def test_update_card_invalid_color_returns_400(client: FlaskClient) -> None:
     token, _ = _register(client)
     board_id = _create_board(client, token)
     card_id = _create_card(client, token, board_id)
@@ -922,8 +934,8 @@ def test_update_card_invalid_color_falls_back_to_null(client: FlaskClient) -> No
         content_type="multipart/form-data",
         headers=_auth(token),
     )
-    assert resp.status_code == 200
-    assert _json(resp)["color"] is None
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Invalid card color"}
 
 
 def test_me_expired_token(client: FlaskClient) -> None:

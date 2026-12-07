@@ -1,11 +1,144 @@
-// Board lifecycle, left menu / board CRUD, and DOMContentLoaded bootstrap.
-// Depends on static/js/board/*.js loaded before this file.
+// Board lifecycle, left menu / board CRUD, UI action wiring, and DOMContentLoaded bootstrap.
+
+import { state, authHeaders, escHtml } from './board/state.js';
+import {
+    viewport,
+    syncHeaderMetrics,
+    updateTransform,
+    fitToContent,
+    initViewportInteractions,
+} from './viewport.js';
+import { realtime } from './realtime.js';
+import { getItemZIndex, compareStackEntries } from './board/stacking.js';
+import {
+    clearYarnSpotlight,
+    connectCards,
+    disconnectCards,
+    renderConnections,
+} from './board/yarn.js';
+import {
+    addCard,
+    onCreateCard,
+    openModal,
+    closeModal,
+    closeEditPanel,
+    onSaveEditCard,
+} from './board/cards.js';
+import {
+    addNote,
+    openNoteModal,
+    closeNoteModal,
+    onCreateNote,
+} from './board/notes.js';
+import {
+    deselectAll,
+    updateToolbar,
+    editSelectedCard,
+    deleteSelected,
+    deleteEditingCard,
+} from './board/selection.js';
+import {
+    checkAuth,
+    handleLogin,
+    handleRegister,
+    logout,
+    openLoginModal,
+    closeLoginModal,
+    openRegisterModal,
+    closeRegisterModal,
+    handleUnauthorized,
+    updateHeaderBoardActions,
+    toggleBoardActionsOverflow,
+    closeBoardActionsOverflow,
+    isBoardActionsOverflowOpen,
+    updateShareButton,
+    updateShareBanner,
+    copyShareBannerUrl,
+    onShareToggle,
+    closeShareModal,
+    copyShareUrl,
+    openHelpModal,
+    closeHelpModal,
+    openFeedbackModal,
+    closeFeedbackModal,
+    onSubmitFeedback,
+    updateCollaborateButton,
+    initCollaboratorsChipInput,
+    openCollaboratorsModal,
+    closeCollaboratorsModal,
+    onSubmitCollaborators,
+    removeSelectedCollaborators,
+} from './board/modals.js';
+import {
+    isNotificationsDropdownOpen,
+    toggleNotificationsDropdown,
+    closeNotificationsDropdown,
+    markAllNotificationsRead,
+} from './board/notifications.js';
+import {
+    initRealtimeSync,
+    clearRemoteCursors,
+    clearPresenceBar,
+} from './board/realtime-sync.js';
+import { initExport, openExportModal, closeExportModal } from './export.js';
+
+// ---- Action delegation ----
+
+const BOARD_ACTIONS = {
+    'toggle-board-actions-overflow': (e) => toggleBoardActionsOverflow(e),
+    'share-toggle': () => { onShareToggle(); closeBoardActionsOverflow(); },
+    'open-collaborators-modal': () => { openCollaboratorsModal(); closeBoardActionsOverflow(); },
+    'open-export-modal': () => { openExportModal(); closeBoardActionsOverflow(); },
+    'open-help-modal': () => { openHelpModal(); closeBoardActionsOverflow(); },
+    'close-board-actions-overflow': () => closeBoardActionsOverflow(),
+    'open-feedback-modal-overflow': () => { openFeedbackModal(); closeBoardActionsOverflow(); },
+    'open-register-modal': () => openRegisterModal(),
+    'open-login-modal': () => openLoginModal(),
+    'close-login-modal': () => closeLoginModal(),
+    'close-register-modal': () => closeRegisterModal(),
+    'switch-to-register': (e) => { e.preventDefault(); closeLoginModal(); openRegisterModal(); },
+    'switch-to-login': (e) => { e.preventDefault(); closeRegisterModal(); openLoginModal(); },
+    'toggle-notifications': (e) => toggleNotificationsDropdown(e),
+    'mark-all-notifications-read': () => markAllNotificationsRead(),
+    'open-feedback-modal': () => openFeedbackModal(),
+    'logout': () => logout(),
+    'copy-share-banner-url': () => copyShareBannerUrl(),
+    'fit-to-content': () => fitToContent({ animate: true }),
+    'toggle-menu': () => toggleMenu(),
+    'edit-selected-card': () => editSelectedCard(),
+    'connect-cards': () => connectCards(),
+    'disconnect-cards': () => disconnectCards(),
+    'delete-selected': () => deleteSelected(),
+    'deselect-all': () => deselectAll(),
+    'open-card-modal': () => openModal(),
+    'open-note-modal': () => openNoteModal(),
+    'close-edit-panel': () => closeEditPanel(),
+    'delete-editing-card': () => deleteEditingCard(),
+    'close-card-modal': () => closeModal(),
+    'close-note-modal': () => closeNoteModal(),
+    'close-share-modal': () => closeShareModal(),
+    'copy-share-url': () => copyShareUrl(),
+    'close-collaborators-modal': () => closeCollaboratorsModal(),
+    'remove-selected-collaborators': () => removeSelectedCollaborators(),
+    'close-help-modal': () => closeHelpModal(),
+    'close-export-modal': () => closeExportModal(),
+    'close-feedback-modal': () => closeFeedbackModal(),
+};
 
 // ---- Init ----
 
 document.addEventListener('DOMContentLoaded', () => {
     initRealtimeSync();
+    initExport();
     checkAuth();
+
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-action]');
+        if (trigger) {
+            const handler = BOARD_ACTIONS[trigger.dataset.action];
+            if (handler) handler(e);
+        }
+    });
 
     document.getElementById('login-form').addEventListener('submit', handleLogin);
     document.getElementById('register-form').addEventListener('submit', handleRegister);
@@ -71,22 +204,22 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('board').addEventListener('dblclick', (e) => {
-        if (!currentBoardId) return;
+        if (!state.currentBoardId) return;
         const board = document.getElementById('board');
         const canvas = document.getElementById('canvas');
         const svg = document.getElementById('connections-svg');
         if (e.target !== board && e.target !== canvas && e.target !== svg && !e.target.classList.contains('yarn-hit')) return;
         const rect = board.getBoundingClientRect();
-        const worldX = (e.clientX - rect.left - panX) / zoom;
-        const worldY = (e.clientY - rect.top - panY) / zoom;
+        const worldX = (e.clientX - rect.left - viewport.panX) / viewport.zoom;
+        const worldY = (e.clientY - rect.top - viewport.panY) / viewport.zoom;
         if (e.shiftKey) {
-            pendingNoteCreatePos = {
+            state.pendingNoteCreatePos = {
                 x: worldX - 80,
                 y: worldY - 65,
             };
             openNoteModal();
         } else {
-            pendingCreatePos = {
+            state.pendingCreatePos = {
                 x: worldX - 105,
                 y: worldY - 16,
             };
@@ -95,24 +228,24 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('board').addEventListener('pointermove', (e) => {
-        if (!currentBoardId || !window.DetectiveRealtime) return;
+        if (!state.currentBoardId) return;
         const board = document.getElementById('board');
         const rect = board.getBoundingClientRect();
-        const x = (e.clientX - rect.left - panX) / zoom;
-        const y = (e.clientY - rect.top - panY) / zoom;
-        window.DetectiveRealtime.emitCursorMove(currentBoardId, x, y);
+        const x = (e.clientX - rect.left - viewport.panX) / viewport.zoom;
+        const y = (e.clientY - rect.top - viewport.panY) / viewport.zoom;
+        realtime.emitCursorMove(state.currentBoardId, x, y);
     });
 
     // Viewport pan / wheel zoom / mobile touch pan & pinch-zoom (viewport.js)
     initViewportInteractions({
         allowSingleFingerOnItems: false,
-        onPanStateChange: (panning) => { isPanning = panning; },
+        onPanStateChange: (panning) => { state.isPanning = panning; },
         onInteractionStart: clearYarnSpotlight,
     });
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Delete' || e.key === 'Del') {
-            if (selectedCardIds.size > 0 || selectedNoteIds.size > 0) {
+            if (state.selectedCardIds.size > 0 || state.selectedNoteIds.size > 0) {
                 deleteSelected();
             }
         }
@@ -133,13 +266,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.addEventListener('click', (e) => {
-        if (notificationsDropdownOpen) {
+        if (isNotificationsDropdownOpen()) {
             const wrapper = document.getElementById('notifications-wrapper');
             if (wrapper && !wrapper.contains(e.target)) {
                 closeNotificationsDropdown();
             }
         }
-        if (boardActionsOverflowOpen) {
+        if (isBoardActionsOverflowOpen()) {
             const actionsWrap = document.getElementById('header-board-actions');
             if (actionsWrap && !actionsWrap.contains(e.target)) {
                 closeBoardActionsOverflow();
@@ -148,19 +281,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// ---- Pan / Zoom (updateTransform, fitToContent, resetPan defined in viewport.js) ----
-
 // ---- Menu ----
 
-function toggleMenu() {
+export function toggleMenu() {
     document.getElementById('menu').classList.toggle('open');
 }
 
-function closeMenu() {
+export function closeMenu() {
     document.getElementById('menu').classList.remove('open');
 }
 
-async function loadBoards() {
+export async function loadBoards() {
     const res = await fetch('/api/boards', { headers: authHeaders() });
     if (res.status === 401) { handleUnauthorized(); return []; }
     if (!res.ok) return [];
@@ -194,7 +325,7 @@ function renderBoardsList(boardsData) {
     } else {
         ownedBoards.forEach(b => {
             const item = document.createElement('div');
-            item.className = 'board-item' + (b.id === currentBoardId ? ' active' : '');
+            item.className = 'board-item' + (b.id === state.currentBoardId ? ' active' : '');
             item.dataset.boardId = b.id;
             const collabCount = Number(b.collaborators_count || 0);
             const collabBadgeHtml = collabCount > 0
@@ -239,7 +370,7 @@ function renderBoardsList(boardsData) {
 
         sharedBoards.forEach(b => {
             const item = document.createElement('div');
-            item.className = 'board-item board-item-shared' + (b.id === currentBoardId ? ' active' : '');
+            item.className = 'board-item board-item-shared' + (b.id === state.currentBoardId ? ' active' : '');
             item.dataset.boardId = b.id;
             const ownerLabel = b.owner_username ? `by @${escHtml(b.owner_username)}` : '';
             item.innerHTML = `
@@ -313,7 +444,7 @@ function startRenameBoard(item, b) {
                 body: JSON.stringify({ name: newName }),
             });
             if (res.status === 401) { handleUnauthorized(); return; }
-            if (res.ok && b.id === currentBoardId) currentBoardName = newName;
+            if (res.ok && b.id === state.currentBoardId) state.currentBoardName = newName;
         }
         loadBoards();
     };
@@ -339,11 +470,9 @@ async function deleteBoard(boardId, boardName) {
     });
     if (res.status === 401) { handleUnauthorized(); return; }
     if (res.ok) {
-        if (currentBoardId === boardId) {
-            if (window.DetectiveRealtime) {
-                window.DetectiveRealtime.leaveBoard(boardId);
-            }
-            currentBoardId = null;
+        if (state.currentBoardId === boardId) {
+            realtime.leaveBoard(boardId);
+            state.currentBoardId = null;
             clearBoard();
             document.getElementById('no-board-msg').style.display = '';
             document.getElementById('toolbar').style.display = 'none';
@@ -361,14 +490,12 @@ async function leaveBoard(boardId, boardName) {
     if (res.status === 401) { handleUnauthorized(); return; }
     if (res.ok) {
         const remaining = await loadBoards();
-        if (currentBoardId === boardId) {
+        if (state.currentBoardId === boardId) {
             if (remaining && remaining.length > 0) {
                 await loadBoard(remaining[0].id);
             } else {
-                if (window.DetectiveRealtime) {
-                    window.DetectiveRealtime.leaveBoard(boardId);
-                }
-                currentBoardId = null;
+                realtime.leaveBoard(boardId);
+                state.currentBoardId = null;
                 clearBoard();
                 document.getElementById('no-board-msg').style.display = '';
                 document.getElementById('toolbar').style.display = 'none';
@@ -379,19 +506,19 @@ async function leaveBoard(boardId, boardName) {
 
 // ---- Board loading ----
 
-async function loadBoard(boardId) {
+export async function loadBoard(boardId) {
     const res = await fetch(`/api/boards/${boardId}`, { headers: authHeaders() });
     if (res.status === 401) { handleUnauthorized(); return false; }
     if (!res.ok) return false;
     const data = await res.json();
 
-    currentBoardId = boardId;
+    state.currentBoardId = boardId;
     clearBoard();
-    currentBoardName = data.board.name || '';
-    currentBoardIsOwner = data.board.is_owner !== false;
-    currentBoardShareToken = currentBoardIsOwner ? (data.board.share_token || null) : null;
+    state.currentBoardName = data.board.name || '';
+    state.currentBoardIsOwner = data.board.is_owner !== false;
+    state.currentBoardShareToken = state.currentBoardIsOwner ? (data.board.share_token || null) : null;
 
-    connections = data.connections;
+    state.connections = data.connections;
     const stackedItems = [
         ...(data.cards || []).map(card => ({ kind: 'card', item: card })),
         ...(data.notes || []).map(note => ({ kind: 'note', item: note })),
@@ -417,37 +544,35 @@ async function loadBoard(boardId) {
     syncHeaderMetrics();
     fitToContent({ animate: false });
 
-    if (window.DetectiveRealtime) {
-        window.DetectiveRealtime.joinBoard(boardId);
-    }
+    realtime.joinBoard(boardId);
 
     loadBoards();
     return true;
 }
 
-function clearBoard() {
+export function clearBoard() {
     clearYarnSpotlight();
     clearRemoteCursors();
     clearPresenceBar();
     document.querySelectorAll('.card').forEach(el => el.remove());
     document.querySelectorAll('.note').forEach(el => el.remove());
     document.getElementById('connections-svg').innerHTML = '';
-    selectedCardIds.clear();
-    selectedNoteIds.clear();
-    cards = [];
-    notes = [];
-    connections = [];
-    currentBoardShareToken = null;
-    currentBoardIsOwner = false;
-    currentBoardName = '';
+    state.selectedCardIds.clear();
+    state.selectedNoteIds.clear();
+    state.cards = [];
+    state.notes = [];
+    state.connections = [];
+    state.currentBoardShareToken = null;
+    state.currentBoardIsOwner = false;
+    state.currentBoardName = '';
     updateToolbar();
     closeBoardActionsOverflow();
     document.getElementById('share-btn').style.display = 'none';
     document.getElementById('collaborate-btn').style.display = 'none';
     updateHeaderBoardActions();
     updateShareBanner();
-    panX = 0;
-    panY = 0;
-    zoom = 1;
+    viewport.panX = 0;
+    viewport.panY = 0;
+    viewport.zoom = 1;
     updateTransform();
 }

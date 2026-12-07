@@ -5,7 +5,7 @@ from typing import cast
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
-from detectiveboard.config import MAX_BATCH_POSITION_ITEMS
+from detectiveboard.config import BOARD_NAME_MAX_LEN, MAX_BATCH_POSITION_ITEMS
 from detectiveboard.database import db_session
 from detectiveboard.realtime import (
     close_board_room,
@@ -39,9 +39,21 @@ def list_boards() -> Response:
 @require_auth
 def create_board() -> tuple[Response, int]:
     data = json_body()
-    name = require_str(data, "name", strip=True, missing_message="Name is required")
+    name = require_str(
+        data,
+        "name",
+        strip=True,
+        missing_message="Name is required",
+        max_length=BOARD_NAME_MAX_LEN,
+        too_long_message=(
+            f"Board name must be at most {BOARD_NAME_MAX_LEN} characters"
+        ),
+    )
+    max_boards = cast("int", current_app.config["MAX_BOARDS_PER_USER"])
     with db_session() as session:
-        board = boards_service.create_board(session, current_user_id(), name)
+        board = boards_service.create_board(
+            session, current_user_id(), name, max_boards=max_boards
+        )
         session.commit()
     return jsonify(board), 201
 
@@ -60,7 +72,16 @@ def get_board(board_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def rename_board(board_id: int) -> Response | tuple[Response, int]:
     data = json_body()
-    name = require_str(data, "name", strip=True, missing_message="Name is required")
+    name = require_str(
+        data,
+        "name",
+        strip=True,
+        missing_message="Name is required",
+        max_length=BOARD_NAME_MAX_LEN,
+        too_long_message=(
+            f"Board name must be at most {BOARD_NAME_MAX_LEN} characters"
+        ),
+    )
     with db_session() as session:
         board = boards_service.rename_board(session, board_id, current_user_id(), name)
         session.commit()
@@ -193,19 +214,21 @@ def leave_board(board_id: int) -> Response | tuple[Response, int]:
         if not removed:
             return jsonify({"error": "You are not a collaborator on this board"}), 404
         board_meta = boards_service.get_board_meta(session, board_id)
-        if board_meta is not None and board_meta[1] is not None:
-            board_name, owner_id = board_meta
-            actor_username = (
-                collaborators_service.get_owner_username(session, user_id) or ""
-            )
-            notif = notifications_service.create_notification(
-                session,
-                user_id=owner_id,
-                type=notifications_service.NOTIFICATION_TYPE_COLLABORATOR_LEFT,
-                board_id=board_id,
-                board_name=board_name,
-                actor_username=actor_username,
-            )
+        if board_meta is not None:
+            board_name, meta_owner_id = board_meta
+            if meta_owner_id is not None:
+                owner_id = meta_owner_id
+                actor_username = (
+                    collaborators_service.get_owner_username(session, user_id) or ""
+                )
+                notif = notifications_service.create_notification(
+                    session,
+                    user_id=meta_owner_id,
+                    type=notifications_service.NOTIFICATION_TYPE_COLLABORATOR_LEFT,
+                    board_id=board_id,
+                    board_name=board_name,
+                    actor_username=actor_username,
+                )
         session.commit()
         if owner_id is not None:
             owner_unread_count = notifications_service.count_unread_notifications(

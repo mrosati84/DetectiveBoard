@@ -28,19 +28,19 @@ def list_collaborators(session: Session, board_id: int) -> list[dict[str, object
     rows = session.execute(
         select(
             BoardCollaborator.user_id,
-            User.email.label("username"),
+            User.username,
             BoardCollaborator.created_at,
         )
         .select_from(BoardCollaborator)
         .join(User, User.id == BoardCollaborator.user_id)
         .where(BoardCollaborator.board_id == board_id)
-        .order_by(BoardCollaborator.created_at.asc(), User.email.asc())
+        .order_by(BoardCollaborator.created_at.asc(), User.username.asc())
     ).all()
     return [_serialize_collaborator(row_to_dict(row)) for row in rows]
 
 
 def get_owner_username(session: Session, owner_id: int) -> str | None:
-    row = session.execute(select(User.email).where(User.id == owner_id)).first()
+    row = session.execute(select(User.username).where(User.id == owner_id)).first()
     if row is None:
         return None
     return cast("str", row[0])
@@ -53,7 +53,7 @@ def resolve_users_by_usernames(
     if not usernames:
         return {}
     rows = session.execute(
-        select(User.id, User.email).where(User.email.in_(usernames))
+        select(User.id, User.username).where(User.username.in_(usernames))
     ).all()
     return {cast("str", row[1]): cast("int", row[0]) for row in rows}
 

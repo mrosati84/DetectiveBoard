@@ -1,10 +1,16 @@
 // In-app notifications dropdown, badge, rendering, and navigation.
 
-// ---- In-App Notifications ----
+import { state, authHeaders } from './state.js';
+import { handleUnauthorized, closeBoardActionsOverflow } from './modals.js';
+import { loadBoard } from '../board.js';
 
 let notificationsList = [];
 let notificationsUnreadCount = 0;
 let notificationsDropdownOpen = false;
+
+export function isNotificationsDropdownOpen() {
+    return notificationsDropdownOpen;
+}
 
 function formatRelativeTime(isoString) {
     if (!isoString) return '';
@@ -21,7 +27,7 @@ function formatRelativeTime(isoString) {
     return date.toLocaleDateString();
 }
 
-function formatNotificationMessage(n) {
+export function formatNotificationMessage(n) {
     if (n.type === 'update') {
         const title = n.title || n.board_name || 'Latest news';
         return `New update: ${title}`;
@@ -40,7 +46,7 @@ function formatNotificationMessage(n) {
     }
 }
 
-function updateNotificationsBadge() {
+export function updateNotificationsBadge() {
     const badge = document.getElementById('notifications-badge');
     if (!badge) return;
     const count = Math.max(0, Number(notificationsUnreadCount) || 0);
@@ -57,7 +63,7 @@ function updateNotificationsBadge() {
     }
 }
 
-function renderNotificationsList() {
+export function renderNotificationsList() {
     const listEl = document.getElementById('notifications-list');
     if (!listEl) return;
     listEl.innerHTML = '';
@@ -102,8 +108,24 @@ function renderNotificationsList() {
     });
 }
 
-async function loadNotifications() {
-    if (!getToken()) return;
+export function pushIncomingNotification(notif, unreadCount) {
+    if (typeof unreadCount === 'number') {
+        notificationsUnreadCount = unreadCount;
+    } else if (!notif.is_read) {
+        notificationsUnreadCount += 1;
+    }
+    const existingIdx = notificationsList.findIndex(item => item.id === notif.id);
+    if (existingIdx !== -1) {
+        notificationsList[existingIdx] = notif;
+    } else {
+        notificationsList.unshift(notif);
+    }
+    updateNotificationsBadge();
+    renderNotificationsList();
+}
+
+export async function loadNotifications() {
+    if (!state.currentUser) return;
     try {
         const res = await fetch('/api/notifications', { headers: authHeaders() });
         if (res.status === 401) { handleUnauthorized(); return; }
@@ -118,7 +140,7 @@ async function loadNotifications() {
     }
 }
 
-function clearNotifications() {
+export function clearNotifications() {
     notificationsList = [];
     notificationsUnreadCount = 0;
     closeNotificationsDropdown();
@@ -127,7 +149,7 @@ function clearNotifications() {
     if (listEl) listEl.innerHTML = '';
 }
 
-function toggleNotificationsDropdown(event) {
+export function toggleNotificationsDropdown(event) {
     if (event) event.stopPropagation();
     const dropdown = document.getElementById('notifications-dropdown');
     const btn = document.getElementById('notifications-btn');
@@ -142,7 +164,7 @@ function toggleNotificationsDropdown(event) {
     }
 }
 
-function closeNotificationsDropdown() {
+export function closeNotificationsDropdown() {
     notificationsDropdownOpen = false;
     const dropdown = document.getElementById('notifications-dropdown');
     const btn = document.getElementById('notifications-btn');
@@ -150,7 +172,7 @@ function closeNotificationsDropdown() {
     if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
-async function markNotificationRead(notificationId) {
+export async function markNotificationRead(notificationId) {
     const target = notificationsList.find((item) => item.id === notificationId);
     if (target && !target.is_read) {
         target.is_read = true;
@@ -169,7 +191,7 @@ async function markNotificationRead(notificationId) {
     }
 }
 
-async function markAllNotificationsRead() {
+export async function markAllNotificationsRead() {
     if (notificationsUnreadCount === 0) return;
     notificationsList.forEach((item) => { item.is_read = true; });
     notificationsUnreadCount = 0;
@@ -186,7 +208,7 @@ async function markAllNotificationsRead() {
     }
 }
 
-async function onNotificationClick(notification) {
+export async function onNotificationClick(notification) {
     if (notification.type === 'update') {
         const slug = typeof notification.update_slug === 'string'
             ? notification.update_slug.trim()

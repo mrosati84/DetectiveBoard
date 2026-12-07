@@ -6,8 +6,8 @@
     <div id="auth-controls">
         <a class="header-nav-link" href="{{ url_for('content.updates_index') }}">Updates</a>
         <div id="auth-logged-out" style="display:flex;">
-            <button class="auth-btn" onclick="openLoginModal()">Log in</button>
-            <button class="auth-btn auth-btn-primary" onclick="openRegisterModal()"
+            <button class="auth-btn" data-action="open-login-modal">Log in</button>
+            <button class="auth-btn auth-btn-primary" data-action="open-register-modal"
                 data-goatcounter-click="cta-header" data-goatcounter-title="CTA: header sign up">Sign up</button>
         </div>
     </div>

@@ -5,7 +5,7 @@
         <p class="cta-stamp">Confidential</p>
         <h2 id="cta-title">{{ cta_title | default('Ready to open the case?') }}</h2>
         <p id="cta-subtitle">{{ cta_subtitle | default('Your first detective board is one click away.') }}</p>
-        <button class="hero-btn hero-btn-primary" onclick="openRegisterModal()"
+        <button class="hero-btn hero-btn-primary" data-action="open-register-modal"
             data-goatcounter-click="{{ cta_event | default('cta-footer') }}"
             data-goatcounter-title="CTA: final">Open your first case</button>
         <p class="hero-reassure">Free &middot; No ads &middot; No cookies</p>

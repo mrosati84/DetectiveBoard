@@ -3,7 +3,7 @@
     <div id="feedback-modal" role="dialog" aria-labelledby="feedback-modal-title">
         <div id="feedback-modal-header">
             <h2 id="feedback-modal-title">&#128172; Send Feedback</h2>
-            <button id="feedback-modal-close" type="button" onclick="closeFeedbackModal()" title="Close">&times;</button>
+            <button id="feedback-modal-close" type="button" data-action="close-feedback-modal" title="Close">&times;</button>
         </div>
         <form id="feedback-form">
             <div class="form-group">
@@ -26,7 +26,7 @@
             <div id="feedback-form-error" class="form-error" aria-live="polite"></div>
             <div id="feedback-form-success" class="form-success" aria-live="polite" style="display:none;"></div>
             <div class="modal-actions">
-                <button type="button" class="btn-secondary" onclick="closeFeedbackModal()">Close</button>
+                <button type="button" class="btn-secondary" data-action="close-feedback-modal">Close</button>
                 <button type="submit" id="feedback-submit-btn" class="btn-primary">Submit</button>
             </div>
         </form>

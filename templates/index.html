@@ -9,7 +9,7 @@
     <div id="header-board-actions" class="header-board-actions" style="display:none;">
         <button type="button" id="board-actions-overflow-btn"
             class="header-action-btn header-action-icon-btn board-actions-overflow-btn"
-            onclick="toggleBoardActionsOverflow(event)" title="Board actions" aria-label="Board actions"
+            data-action="toggle-board-actions-overflow" title="Board actions" aria-label="Board actions"
             aria-haspopup="true" aria-expanded="false">
             <svg class="hud-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -20,7 +20,7 @@
         </button>
         <div id="board-actions-menu" class="board-actions-menu" role="group" aria-label="Board actions">
             <button type="button" id="share-btn" class="header-action-btn"
-                onclick="onShareToggle(); closeBoardActionsOverflow();" title="Share board" aria-pressed="false"
+                data-action="share-toggle" title="Share board" aria-pressed="false"
                 style="display:none;">
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -31,7 +31,7 @@
                 <span class="btn-label">Share</span>
             </button>
             <button type="button" id="collaborate-btn" class="header-action-btn"
-                onclick="openCollaboratorsModal(); closeBoardActionsOverflow();" title="Manage collaborators"
+                data-action="open-collaborators-modal" title="Manage collaborators"
                 style="display:none;">
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -43,7 +43,7 @@
                 <span class="btn-label">Collaborate</span>
             </button>
             <button type="button" id="export-btn" class="header-action-btn header-action-icon-btn"
-                onclick="openExportModal(); closeBoardActionsOverflow();" title="Export board" aria-label="Export board"
+                data-action="open-export-modal" title="Export board" aria-label="Export board"
                 style="display:none;" disabled>
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -54,7 +54,7 @@
                 <span class="btn-label btn-label-overflow">Export</span>
             </button>
             <button type="button" id="help-btn" class="header-action-btn header-action-icon-btn"
-                onclick="openHelpModal(); closeBoardActionsOverflow();" title="Help" aria-label="Help">
+                data-action="open-help-modal" title="Help" aria-label="Help">
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"></circle>
@@ -65,7 +65,7 @@
             </button>
             <a class="header-action-btn mobile-overflow-item" id="updates-overflow-link"
                 href="{{ url_for('content.updates_index') }}" target="_blank" rel="noopener noreferrer"
-                onclick="closeBoardActionsOverflow();">
+                data-action="close-board-actions-overflow">
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 20h9"></path>
@@ -74,7 +74,7 @@
                 <span class="btn-label">Updates</span>
             </a>
             <button type="button" class="header-action-btn mobile-overflow-item" id="feedback-overflow-btn"
-                onclick="openFeedbackModal(); closeBoardActionsOverflow();" title="Send feedback">
+                data-action="open-feedback-modal-overflow" title="Send feedback">
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
@@ -85,15 +85,15 @@
     </div>
     <div id="auth-controls">
         <div id="auth-logged-out">
-            <button class="auth-btn" onclick="openRegisterModal()">Sign up</button>
-            <button class="auth-btn auth-btn-primary" onclick="openLoginModal()">Log in</button>
+            <button type="button" class="auth-btn" data-action="open-register-modal">Sign up</button>
+            <button type="button" class="auth-btn auth-btn-primary" data-action="open-login-modal">Log in</button>
         </div>
         <div id="auth-logged-in" style="display:none;">
             <div id="presence-bar" class="presence-bar" aria-label="Online collaborators" style="display:none;"></div>
             <span id="auth-username"></span>
             <div id="notifications-wrapper">
                 <button type="button" class="auth-btn notifications-bell-btn" id="notifications-btn"
-                    onclick="toggleNotificationsDropdown(event)" title="Notifications"
+                    data-action="toggle-notifications" title="Notifications"
                     aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
                     <svg class="notifications-bell-icon" viewBox="0 0 24 24" width="16" height="16"
                         fill="none" stroke="currentColor" stroke-width="2"
@@ -107,7 +107,7 @@
                     <div class="notifications-dropdown-header">
                         <span class="notifications-dropdown-title">Notifications</span>
                         <button type="button" id="notifications-mark-all-btn" class="notifications-mark-all-btn"
-                            onclick="markAllNotificationsRead()">Mark all as read</button>
+                            data-action="mark-all-notifications-read">Mark all as read</button>
                     </div>
                     <div id="notifications-list" class="notifications-list"></div>
                     <div class="notifications-dropdown-footer">
@@ -119,8 +119,8 @@
             </div>
             <a class="auth-btn header-updates-link" id="updates-link" href="{{ url_for('content.updates_index') }}"
                 target="_blank" rel="noopener noreferrer">Updates</a>
-            <button class="auth-btn" id="feedback-btn" onclick="openFeedbackModal()">Feedback</button>
-            <button class="auth-btn" onclick="logout()">Log out</button>
+            <button type="button" class="auth-btn" id="feedback-btn" data-action="open-feedback-modal">Feedback</button>
+            <button type="button" class="auth-btn" data-action="logout">Log out</button>
         </div>
     </div>
 </header>
@@ -129,7 +129,7 @@
 <div id="share-url-banner" style="display:none;">
     <span id="share-banner-label">&#128279; Shared</span>
     <input type="text" id="share-banner-input" readonly>
-    <button id="share-banner-copy-btn" onclick="copyShareBannerUrl()">Copy</button>
+    <button type="button" id="share-banner-copy-btn" data-action="copy-share-banner-url">Copy</button>
 </div>
 
 <!-- Cork board -->
@@ -144,7 +144,7 @@
 </div>
 
 <!-- Fit view button (top-right, visible when panned/zoomed away from content) -->
-<button type="button" id="reset-pan-btn" class="hud-floating-btn" onclick="fitToContent({ animate: true })" title="Fit board to view" style="display:none;">
+<button type="button" id="reset-pan-btn" class="hud-floating-btn" data-action="fit-to-content" title="Fit board to view" style="display:none;">
     <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M15 3h6v6"></path>
@@ -156,7 +156,7 @@
 </button>
 
 <!-- Menu toggle (hidden until logged in) -->
-<button type="button" id="menu-toggle" class="hud-floating-btn" onclick="toggleMenu()" title="Toggle boards menu" style="display:none;">
+<button type="button" id="menu-toggle" class="hud-floating-btn" data-action="toggle-menu" title="Toggle boards menu" style="display:none;">
     <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -180,7 +180,7 @@
 <div id="selection-bar" role="toolbar" aria-label="Selection actions" aria-hidden="true">
     <span id="selection-count">0 selected</span>
     <span class="selection-divider" aria-hidden="true"></span>
-    <button type="button" id="edit-selected-btn" class="selection-btn" onclick="editSelectedCard()" style="display:none;">
+    <button type="button" id="edit-selected-btn" class="selection-btn" data-action="edit-selected-card" style="display:none;">
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 20h9"></path>
@@ -188,7 +188,7 @@
         </svg>
         <span class="btn-label">Edit</span>
     </button>
-    <button type="button" id="connect-btn" class="selection-btn selection-btn-crimson" onclick="connectCards()" style="display:none;">
+    <button type="button" id="connect-btn" class="selection-btn selection-btn-crimson" data-action="connect-cards" style="display:none;">
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -196,7 +196,7 @@
         </svg>
         <span class="btn-label">Connect</span>
     </button>
-    <button type="button" id="disconnect-btn" class="selection-btn" onclick="disconnectCards()" style="display:none;">
+    <button type="button" id="disconnect-btn" class="selection-btn" data-action="disconnect-cards" style="display:none;">
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -208,7 +208,7 @@
         </svg>
         <span class="btn-label">Disconnect</span>
     </button>
-    <button type="button" id="delete-selected-btn" class="selection-btn selection-btn-crimson" onclick="deleteSelected()" style="display:none;">
+    <button type="button" id="delete-selected-btn" class="selection-btn selection-btn-crimson" data-action="delete-selected" style="display:none;">
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="3 6 5 6 21 6"></polyline>
@@ -219,7 +219,7 @@
         </svg>
         <span class="btn-label">Delete</span>
     </button>
-    <button type="button" id="deselect-btn" class="selection-deselect-btn" onclick="deselectAll()" title="Clear selection" aria-label="Clear selection">
+    <button type="button" id="deselect-btn" class="selection-deselect-btn" data-action="deselect-all" title="Clear selection" aria-label="Clear selection">
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -230,7 +230,7 @@
 
 <!-- Bottom creation dock -->
 <div id="toolbar" style="display:none;">
-    <button type="button" id="add-card-btn" class="toolbar-btn" onclick="openModal()" title="Add card">
+    <button type="button" id="add-card-btn" class="toolbar-btn" data-action="open-card-modal" title="Add card">
         <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="2"></rect>
@@ -239,7 +239,7 @@
         </svg>
         <span class="btn-label">Card</span>
     </button>
-    <button type="button" id="add-note-btn" class="toolbar-btn" onclick="openNoteModal()" title="Add note">
+    <button type="button" id="add-note-btn" class="toolbar-btn" data-action="open-note-modal" title="Add note">
         <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"></path>
@@ -253,7 +253,7 @@
 <div id="edit-panel">
     <div id="edit-panel-header">
         <h2>Edit Card</h2>
-        <button id="edit-panel-close" onclick="closeEditPanel()" title="Close">&times;</button>
+        <button type="button" id="edit-panel-close" data-action="close-edit-panel" title="Close">&times;</button>
     </div>
     <form id="edit-card-form" enctype="multipart/form-data">
         <div class="form-group">
@@ -303,8 +303,8 @@
         </div>
         <div id="edit-card-form-error" class="form-error" aria-live="polite"></div>
         <div class="modal-actions">
-            <button type="button" class="btn-danger" onclick="deleteEditingCard()">Delete</button>
-            <button type="button" class="btn-secondary" onclick="closeEditPanel()">Cancel</button>
+            <button type="button" class="btn-danger" data-action="delete-editing-card">Delete</button>
+            <button type="button" class="btn-secondary" data-action="close-edit-panel">Cancel</button>
             <button type="submit" class="btn-primary">Save</button>
         </div>
     </form>
@@ -330,14 +330,5 @@
 <script src="{{ url_for('static', filename='js/vendor/html-to-image-1.11.11.js') }}"></script>
 <script src="{{ url_for('static', filename='js/vendor/jspdf-2.5.2.umd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/realtime.js') }}"></script>
-<script src="{{ url_for('static', filename='js/viewport.js') }}"></script>
-<script src="{{ url_for('static', filename='js/board/state.js') }}"></script>
-<script src="{{ url_for('static', filename='js/board/yarn.js') }}"></script>
-<script src="{{ url_for('static', filename='js/board/items.js') }}"></script>
-<script src="{{ url_for('static', filename='js/board/modals.js') }}"></script>
-<script src="{{ url_for('static', filename='js/board/notifications.js') }}"></script>
-<script src="{{ url_for('static', filename='js/board/realtime-sync.js') }}"></script>
 {{ super() }}
-<script src="{{ url_for('static', filename='js/export.js') }}"></script>
 {% endblock %}

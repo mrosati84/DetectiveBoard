@@ -1,9 +1,10 @@
 """In-app notifications persistence and queries."""
 
 from datetime import datetime
-from typing import cast
+from typing import Any, cast
 
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
@@ -200,12 +201,15 @@ def mark_notification_read(
 
 def mark_all_notifications_read(session: Session, user_id: int) -> int:
     """Mark all unread notifications for ``user_id`` as read and return count."""
-    result = session.execute(
-        update(Notification)
-        .where(
-            Notification.user_id == user_id,
-            Notification.is_read.is_(False),
-        )
-        .values(is_read=True)
+    result = cast(
+        "CursorResult[Any]",
+        session.execute(
+            update(Notification)
+            .where(
+                Notification.user_id == user_id,
+                Notification.is_read.is_(False),
+            )
+            .values(is_read=True)
+        ),
     )
     return int(result.rowcount or 0)

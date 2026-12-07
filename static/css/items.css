@@ -1,0 +1,320 @@
+/* ---- Cards ---- */
+
+.card {
+    position: absolute;
+    width: 210px;
+    background: #fffef0;
+    border-radius: 3px;
+    box-shadow: 2px 3px 10px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+    cursor: grab;
+    z-index: 10;
+    user-select: none;
+    padding-top: 14px;
+    transform: rotate(0deg) scale(1);
+    filter: brightness(1);
+    transition: box-shadow 0.15s ease, transform 130ms ease-out, filter 160ms ease;
+}
+
+.card:active {
+    cursor: grabbing;
+}
+
+.card.selected {
+    box-shadow: 0 0 0 3px #cc2200, 2px 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.card.dragging {
+    transform: rotate(1.5deg) scale(1.03);
+    z-index: 40;
+    cursor: grabbing;
+    box-shadow: 6px 12px 24px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.card.selected.dragging {
+    box-shadow: 0 0 0 3px #cc2200, 6px 12px 24px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.card.card-inactive {
+    opacity: 0.4;
+    filter: saturate(0.3) brightness(1);
+}
+
+#board.yarn-spotlight .card:not(.spotlight-connected),
+#board.yarn-spotlight .note {
+    filter: brightness(0.48);
+}
+
+#board.yarn-spotlight .card.card-inactive:not(.spotlight-connected) {
+    filter: saturate(0.3) brightness(0.48);
+}
+
+#board.yarn-spotlight .card.spotlight-connected {
+    z-index: 30;
+}
+
+.card-pin {
+    position: absolute;
+    top: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 20px;
+    height: 20px;
+    background: radial-gradient(circle at 38% 32%, #ff7777, #7a0000);
+    border-radius: 50%;
+    box-shadow: 1px 2px 5px rgba(0, 0, 0, 0.55);
+    z-index: 2;
+}
+
+.card-pin::after {
+    content: '';
+    position: absolute;
+    bottom: -5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 7px;
+    background: linear-gradient(to bottom, #999, #ccc);
+    border-radius: 0 0 3px 3px;
+}
+
+.card-pin.pin-left {
+    left: 22px;
+    transform: none;
+}
+
+.card-pin.pin-right {
+    left: auto;
+    right: 22px;
+    transform: none;
+}
+
+.pin-position-group {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    margin-top: 2px;
+}
+
+.pin-position-group label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: normal;
+    text-transform: none;
+    letter-spacing: 0;
+    color: #3a2000;
+    cursor: pointer;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: normal;
+    text-transform: none;
+    letter-spacing: 0;
+    color: #3a2000;
+    cursor: pointer;
+}
+
+.card-content {
+    padding: 6px 10px 10px;
+}
+
+.card-title {
+    font-weight: bold;
+    font-size: 13px;
+    margin-bottom: 5px;
+    word-break: break-word;
+    line-height: 1.4;
+    color: #1a1a1a;
+}
+
+.card-description {
+    font-size: 11px;
+    color: #444;
+    word-break: break-word;
+    white-space: pre-wrap;
+    line-height: 1.5;
+    margin-top: 4px;
+}
+
+.card-image {
+    width: 100%;
+    display: block;
+    border-radius: 2px;
+    margin-top: 8px;
+    max-height: 180px;
+    object-fit: cover;
+}
+
+/* ---- Notes (sticky post-it) ---- */
+
+.note {
+    position: absolute;
+    width: 160px;
+    min-height: 130px;
+    background: #fef08a;
+    border-radius: 2px;
+    box-shadow: 2px 3px 10px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.15),
+                inset 0 -3px 6px rgba(0, 0, 0, 0.07);
+    cursor: grab;
+    z-index: 10;
+    user-select: none;
+    padding: 10px 12px 14px;
+    font-family: 'Caveat', cursive;
+    font-size: 17px;
+    line-height: 1.45;
+    color: #2c2c2c;
+    word-break: break-word;
+    transform: rotate(0deg) scale(1);
+    filter: brightness(1);
+    transition: box-shadow 0.15s ease, transform 130ms ease-out, filter 160ms ease;
+}
+
+.note:active {
+    cursor: grabbing;
+}
+
+.note.selected {
+    box-shadow: 0 0 0 3px #cc2200, 2px 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.note.dragging {
+    transform: rotate(1.5deg) scale(1.03);
+    z-index: 40;
+    cursor: grabbing;
+    box-shadow: 6px 12px 24px rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2),
+                inset 0 -3px 6px rgba(0, 0, 0, 0.07);
+}
+
+.note.selected.dragging {
+    box-shadow: 0 0 0 3px #cc2200, 6px 12px 24px rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2),
+                inset 0 -3px 6px rgba(0, 0, 0, 0.07);
+}
+
+.note-text {
+    white-space: pre-wrap;
+    pointer-events: none;
+    min-height: 60px;
+}
+
+.note-edit-area {
+    width: 100%;
+    min-height: 100px;
+    background: transparent;
+    border: none;
+    outline: none;
+    font-family: 'Caveat', cursive;
+    font-size: 17px;
+    line-height: 1.45;
+    color: #2c2c2c;
+    resize: none;
+    padding: 0;
+    word-break: break-word;
+    display: block;
+}
+
+
+/* ---- Shared badge (view-only indicator) ---- */
+
+#shared-badge {
+    font-size: 12px;
+    color: #a0c8a8;
+    background: rgba(26, 92, 42, 0.3);
+    border: 1px solid rgba(160, 200, 168, 0.4);
+    border-radius: 4px;
+    padding: 3px 10px;
+    letter-spacing: 0.02em;
+}
+
+/* ---- Read-only card/note overrides ---- */
+
+.card-readonly {
+    cursor: default !important;
+}
+
+.card-readonly:active {
+    cursor: default !important;
+}
+
+.note-readonly {
+    cursor: default !important;
+}
+
+.note-readonly:active {
+    cursor: default !important;
+}
+
+/* ---- Card color dots (on card) ---- */
+
+.card-colors {
+    display: flex;
+    gap: 5px;
+    padding: 2px 10px 0;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.card-color-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 1.5px solid transparent;
+    flex-shrink: 0;
+    transition: transform 0.1s;
+    display: inline-block;
+}
+
+.card-color-dot:hover {
+    transform: scale(1.3);
+}
+
+.card-color-dot.active {
+    border-color: rgba(0, 0, 0, 0.45);
+    transform: scale(1.2);
+}
+
+/* ---- Card dark background ---- */
+
+.card-dark .card-title {
+    color: #f5e6c8;
+}
+
+.card-dark .card-description {
+    color: #c8b090;
+}
+
+/* ---- Color picker in forms ---- */
+
+.color-picker {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 4px 0;
+}
+
+.color-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2.5px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    transition: transform 0.12s, border-color 0.12s;
+    outline: none;
+}
+
+.color-dot:hover {
+    transform: scale(1.2);
+}
+
+.color-dot.color-dot-selected {
+    border-color: #8b3a0a;
+    box-shadow: 0 0 0 1px rgba(139, 58, 10, 0.35);
+    transform: scale(1.2);
+}

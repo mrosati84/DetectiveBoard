@@ -12,8 +12,10 @@ from playwright.sync_api import Browser, Page, sync_playwright
 from werkzeug.serving import make_server
 
 from app import app
+from detectiveboard.config import AUTH_COOKIE_NAME
 from detectiveboard.extensions import socketio
 from detectiveboard.services.stacking import Z_INDEX_COMPACT_THRESHOLD
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _register(client: FlaskClient, username: str) -> tuple[str, int]:
@@ -22,17 +24,13 @@ def _register(client: FlaskClient, username: str) -> tuple[str, int]:
         json={"username": username, "password": "password123"},
     )
     assert res.status_code == 201
-    token = res.get_json()["token"]
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.status_code == 200
-    return token, int(me.get_json()["id"])
+    token = extract_auth_cookie(res)
+    return token, int(res.get_json()["user"]["id"])
 
 
 def _headers(token: str, sid: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {token}"}
-    if sid:
-        headers["X-Socket-ID"] = sid
-    return headers
+    extra = {"X-Socket-ID": sid} if sid else None
+    return auth_cookie_header(token, extra)
 
 
 def _ws_sid(ws_client: object) -> str:
@@ -254,8 +252,8 @@ def test_batch_positions_emits_items_positions_to_collaborator(client: FlaskClie
         headers=_headers(owner_token),
     ).get_json()
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
     try:
         ws_owner.emit("board:join", {"board_id": board_id})
         ws_collab.emit("board:join", {"board_id": board_id})
@@ -298,8 +296,8 @@ def test_items_drag_broadcasts_batch_to_collaborator(client: FlaskClient) -> Non
         headers=_headers(owner_token),
     )
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
     try:
         ws_owner.emit("board:join", {"board_id": board_id})
         ws_collab.emit("board:join", {"board_id": board_id})
@@ -402,7 +400,17 @@ def _seed_multi_drag_board(client: FlaskClient) -> dict[str, Any]:
 
 def _open_board(browser: Browser, base_url: str, seed: dict[str, Any]) -> Page:
     context = browser.new_context(viewport={"width": 1280, "height": 800})
-    context.add_init_script(f"localStorage.setItem('db_token', {seed['token']!r});")
+    context.add_cookies(
+        [
+            {
+                "name": AUTH_COOKIE_NAME,
+                "value": seed["token"],
+                "url": base_url,
+                "httpOnly": True,
+                "sameSite": "Lax",
+            }
+        ]
+    )
     page = context.new_page()
     page.goto(f"{base_url}/board", wait_until="networkidle")
     page.click("#menu-toggle")

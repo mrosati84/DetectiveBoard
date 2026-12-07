@@ -2,9 +2,9 @@
 //
 // Client-side only: the whole board is rendered from an off-screen clone of
 // #canvas at zoom 1 with html-to-image; PDFs are assembled with jsPDF.
-// Depends on globals from board.js (cards, notes, currentBoardId,
-// currentBoardName, setFormError) and on the vendored libraries loaded by
-// index.html (window.htmlToImage, window.jspdf).
+// Accesses the vendored libraries via window.htmlToImage and window.jspdf.
+
+import { state, setFormError } from './board/state.js';
 
 const EXPORT_BG_KEY = 'db_export_include_bg';
 const EXPORT_MARGIN = 48;            // px of empty board around the content
@@ -17,7 +17,7 @@ const EXPORT_CORK_URL = '/assets/cork_background.jpg';
 
 let exportInProgress = false;
 
-document.addEventListener('DOMContentLoaded', () => {
+export function initExport() {
     const overlay = document.getElementById('export-modal-overlay');
     if (!overlay) return;
 
@@ -33,19 +33,19 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     updateExportButton();
-});
+}
 
 // ---- Toolbar button / modal ----
 
 function boardHasContent() {
-    return Boolean(currentBoardId) && (cards.length > 0 || notes.length > 0);
+    return Boolean(state.currentBoardId) && (state.cards.length > 0 || state.notes.length > 0);
 }
 
-function updateExportButton() {
+export function updateExportButton() {
     const btn = document.getElementById('export-btn');
     if (!btn) return;
     btn.disabled = !boardHasContent();
-    if (!currentBoardId) {
+    if (!state.currentBoardId) {
         btn.title = 'Load a board to export it';
     } else if (btn.disabled) {
         btn.title = 'Add a card or a note to export this board';
@@ -54,14 +54,14 @@ function updateExportButton() {
     }
 }
 
-function openExportModal() {
+export function openExportModal() {
     if (!boardHasContent()) return;
     setFormError('export-form-error', '');
     document.getElementById('export-include-background').checked = loadExportBgPreference();
     document.getElementById('export-modal-overlay').classList.add('open');
 }
 
-function closeExportModal() {
+export function closeExportModal() {
     const overlay = document.getElementById('export-modal-overlay');
     if (overlay) overlay.classList.remove('open');
 }
@@ -117,7 +117,7 @@ async function onExportSubmit(e) {
         host = mountOffscreen(stage);
         await prepareExportStage(stage);
 
-        const filename = `${slugify(currentBoardName)}-${todayStamp()}.${format}`;
+        const filename = `${slugify(state.currentBoardName)}-${todayStamp()}.${format}`;
         if (format === 'png') await exportPng(stage, plan, filename);
         else if (format === 'pdf') await exportPdf(stage, plan, filename);
         else await exportSvg(stage, plan, filename);
@@ -136,7 +136,7 @@ async function onExportSubmit(e) {
 
 // Bounding box of every card, note and yarn in canvas coordinates (zoom 1),
 // independent of the current pan/zoom.
-function computeExportBounds() {
+export function computeExportBounds() {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const extend = (x1, y1, x2, y2) => {
         minX = Math.min(minX, x1);
@@ -147,8 +147,8 @@ function computeExportBounds() {
 
     // offsetWidth/Height are layout sizes, unaffected by the canvas transform.
     // The pin sticks out ~12px above the top edge of a card.
-    cards.forEach(c => extend(c.pos_x, c.pos_y - 12, c.pos_x + c.el.offsetWidth, c.pos_y + c.el.offsetHeight));
-    notes.forEach(n => extend(n.pos_x, n.pos_y, n.pos_x + n.el.offsetWidth, n.pos_y + n.el.offsetHeight));
+    state.cards.forEach(c => extend(c.pos_x, c.pos_y - 12, c.pos_x + c.el.offsetWidth, c.pos_y + c.el.offsetHeight));
+    state.notes.forEach(n => extend(n.pos_x, n.pos_y, n.pos_x + n.el.offsetWidth, n.pos_y + n.el.offsetHeight));
 
     // getBBox() returns the exact curve bounds in SVG user units (= canvas px).
     document.querySelectorAll('#connections-svg path:not(.yarn-hit)').forEach(path => {
@@ -234,7 +234,7 @@ function mountOffscreen(stage) {
 
 // A clone of #canvas inside a fixed-size box, at zoom 1 (or `domScale`, see
 // planRender). The live board is never touched.
-function buildExportStage(bounds, includeBg, domScale = 1) {
+export function buildExportStage(bounds, includeBg, domScale = 1) {
     const stage = document.createElement('div');
     Object.assign(stage.style, {
         position: 'absolute',
@@ -305,7 +305,7 @@ function stripUiState(root) {
     // A note being edited holds a textarea: show its saved content instead.
     root.querySelectorAll('.note-edit-area').forEach(area => {
         const noteEl = area.closest('.note');
-        const note = noteEl && notes.find(n => String(n.id) === noteEl.dataset.id);
+        const note = noteEl && state.notes.find(n => String(n.id) === noteEl.dataset.id);
         const text = document.createElement('div');
         text.className = 'note-text';
         text.textContent = note ? note.content : area.value;
@@ -342,13 +342,13 @@ async function rasterize(render, stage, options) {
 }
 
 async function exportPng(stage, plan, filename) {
-    const blob = await rasterize(htmlToImage.toBlob, stage, renderOptions(plan));
+    const blob = await rasterize(window.htmlToImage.toBlob, stage, renderOptions(plan));
     if (!blob) throw new Error('PNG rendering returned no data');
     downloadBlob(blob, filename);
 }
 
 async function exportPdf(stage, plan, filename) {
-    const dataUrl = await rasterize(htmlToImage.toJpeg, stage, renderOptions(plan, {
+    const dataUrl = await rasterize(window.htmlToImage.toJpeg, stage, renderOptions(plan, {
         quality: EXPORT_JPEG_QUALITY,
         // JPEG has no alpha: without the cork the page is plain white.
         backgroundColor: '#ffffff',
@@ -367,7 +367,7 @@ async function exportPdf(stage, plan, filename) {
 }
 
 async function exportSvg(stage, plan, filename) {
-    const dataUrl = await htmlToImage.toSvg(stage, renderOptions(plan));
+    const dataUrl = await window.htmlToImage.toSvg(stage, renderOptions(plan));
     const svgText = decodeURIComponent(dataUrl.slice(dataUrl.indexOf(',') + 1));
     downloadBlob(new Blob([svgText], { type: 'image/svg+xml' }), filename);
 }

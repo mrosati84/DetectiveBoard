@@ -26,13 +26,13 @@ DetectiveBoard is a Flask web application for building interactive, investigator
 | --- | --- |
 | Application | Python 3.13, Flask, Jinja2 |
 | Real-time | Flask-SocketIO, `gevent`, `gevent-websocket` |
-| Client | Plain JavaScript, CSS, HTML, and SVG (no frontend build step) |
+| Client | Plain JavaScript (native ES modules), modular CSS, HTML, and SVG (no frontend build step) |
 | Database | PostgreSQL 16 with SQLAlchemy 2.0 (ORM models + Core, `psycopg2` driver) |
 | Schema migrations | Alembic |
-| Authentication | Werkzeug password hashing and JWT (`PyJWT`) |
+| Authentication | Werkzeug password hashing and JWT (`PyJWT`) in `HttpOnly` `SameSite=Lax` cookies with server-side revocation |
 | Configuration | `python-dotenv` |
 | Abuse protection | Flask-Limiter |
-| Python tooling | `uv` with a committed lockfile, `pytest`, `ruff` |
+| Python tooling | `uv` with a committed lockfile, `pytest`, `ruff`, `basedpyright` |
 | Production server | Gunicorn (`GeventWebSocketWorker`) |
 | Containers | Docker and Docker Compose |
 
@@ -44,16 +44,16 @@ The complete, locked dependency set is recorded in [`uv.lock`](uv.lock); direct 
 .
 ├── app.py                 # Thin entry point: create_app() and module-level app
 ├── detectiveboard/        # Application package
-│   ├── __init__.py        # create_app() factory (ProxyFix, Limiter, SocketIO, blueprints)
+│   ├── __init__.py        # create_app() factory (ProxyFix, Limiter, SocketIO, CSRF, security headers, blueprints)
 │   ├── config.py          # Environment-driven settings and constants
 │   ├── extensions.py      # Flask-Limiter and Flask-SocketIO singletons
 │   ├── database.py        # SQLAlchemy engine, db_session(), row_to_dict()
-│   ├── models.py          # SQLAlchemy declarative models
+│   ├── models.py          # SQLAlchemy declarative models (including RevokedToken)
 │   ├── db.py              # Session-based ownership and collaborator access helpers
-│   ├── auth.py            # JWT creation/decoding and require_auth decorator
+│   ├── auth.py            # JWT creation/decoding, HttpOnly cookie helpers, and require_auth decorator
 │   ├── validation.py      # Centralized JSON body parsing and field validation
 │   ├── errors.py          # 400/404/413/429 error handlers
-│   ├── realtime.py        # Socket.IO event handlers and room broadcast helpers
+│   ├── realtime.py        # Cookie-authenticated Socket.IO handlers, event throttling, and room broadcasts
 │   ├── realtime_store.py  # In-memory and Redis-backed realtime session/presence stores
 │   ├── updates.py         # Markdown product updates loader and HTML sanitizer
 │   ├── sync_updates.py    # Deploy-time CLI to broadcast published updates as notifications
@@ -71,9 +71,9 @@ The complete, locked dependency set is recorded in [`uv.lock`](uv.lock); direct 
 │   ├── seo/               # robots.txt, sitemap.xml, site.webmanifest
 │   └── partials/modals/   # Card, note, collaborators, export, feedback, help, auth, and sharing dialogs
 ├── static/
-│   ├── css/               # Landing-page and board styles
-│   ├── js/                # Client modules (board.js, viewport.js, realtime.js, export.js, home.js, shared.js)
-│   │   ├── board/         # Modular board logic (state, yarn, items, modals, notifications, realtime-sync)
+│   ├── css/               # Modular styles (style.css manifest importing base, board, items, header, menu-toolbar, modals, realtime, responsive)
+│   ├── js/                # Native ES modules (board.js, viewport.js, realtime.js, export.js, home.js, shared.js)
+│   │   ├── board/         # Modular board logic (state, yarn, cards, notes, drag, selection, stacking, modals, notifications, realtime-sync)
 │   │   └── vendor/        # Vendored browser libraries (Socket.IO, html-to-image, jsPDF)
 │   └── uploads/           # Default runtime card images directory (contents are gitignored)
 ├── content/updates/       # Markdown product updates / release notes
@@ -133,6 +133,7 @@ Optional settings:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `COOKIE_SECURE` | _(unset — uses `request.is_secure`)_ | Override the `Secure` attribute on the `detectiveboard_session` cookie (`true`/`false`) |
 | `UPLOAD_FOLDER` | `static/uploads` | Filesystem location for uploaded card images (served at `/static/uploads/<filename>`) |
 | `TRUSTED_PROXY_HOPS` | `1` | Number of trusted reverse-proxy hops for `X-Forwarded-For` (`ProxyFix`); set `0` if not behind a proxy |
 | `RATE_LIMIT_AUTH` | `5 per minute` | Per-IP limit applied to login and registration |
@@ -143,6 +144,9 @@ Optional settings:
 | `SITE_URL` | `https://detectiveboard.it.com` | Canonical public origin for SEO tags, sitemap, `robots.txt`, and default Socket.IO CORS origin |
 | `GITHUB_TOKEN` | _(unset)_ | Optional GitHub fine-grained PAT (`Issues: Read and write`) for in-app bug reports and feature requests |
 | `GITHUB_REPO` | `mrosati84/DetectiveBoard` | Target `owner/repo` for GitHub issue creation |
+| `MAX_BOARDS_PER_USER` | `50` | Maximum number of boards owned per user |
+| `MAX_CARDS_PER_BOARD` | `200` | Maximum number of cards allowed on a board |
+| `MAX_NOTES_PER_BOARD` | `200` | Maximum number of notes allowed on a board |
 
 Never commit `.env`; it is already excluded by `.gitignore`.
 
@@ -185,6 +189,7 @@ Add `--volumes` if you also want to delete the local PostgreSQL data volume.
 | Run the development server | `uv run flask --app app run --debug` |
 | Run the test suite | `uv run pytest` |
 | Run the linter | `uv run ruff check .` |
+| Run the type checker | `uv run basedpyright` |
 | Apply all migrations | `uv run alembic upgrade head` |
 | Create an autogenerated migration | `uv run alembic revision --autogenerate -m "describe change"` |
 | Inspect migration state | `uv run alembic current` |
@@ -205,12 +210,12 @@ Review every generated migration in `migrations/versions/` before committing it,
 
 ## Container deployment
 
-The `Dockerfile` builds the application with `uv` (`pyproject.toml` + `uv.lock`) and starts it on port `8080`. At container startup, `entrypoint.sh` applies pending migrations (`alembic upgrade head`), syncs published product updates (`python -m detectiveboard.sync_updates`), and launches a single Gunicorn `GeventWebSocketWorker` (`--workers 1`). A deployment must provide:
+The `Dockerfile` builds the application with a pinned `uv` image (`0.13.5`, using `pyproject.toml` + `uv.lock`) and runs as a non-root `appuser` (UID `1000` / GID `1000`) on port `8080`. At container startup, `entrypoint.sh` applies pending migrations (`alembic upgrade head`), syncs published product updates (`python -m detectiveboard.sync_updates`), and launches a single Gunicorn `GeventWebSocketWorker` (`--workers 1`). A deployment must provide:
 
 - all required `DATABASE_*` variables and `SECRET_KEY`;
 - a reachable PostgreSQL database;
 - `TRUSTED_PROXY_HOPS` matching the number of reverse proxies in front of the app (defaults to `1`, set `0` if exposed directly); and
-- persistent storage mounted at `/mnt/uploads` (or `UPLOAD_FOLDER` pointed at durable storage) if uploaded images must survive restarts.
+- persistent storage mounted at `/mnt/uploads` (or `UPLOAD_FOLDER` pointed at durable storage) if uploaded images must survive restarts. Because the container runs as `appuser` (`1000:1000`), ensure any mounted volume (e.g. a Railway volume at `/mnt/uploads`) is writable by UID/GID `1000:1000` — otherwise `entrypoint.sh` logs a startup warning and image uploads will fail until volume ownership is updated.
 
 For example, after building the image:
 
@@ -236,6 +241,9 @@ To scale horizontally across multiple workers or instances:
 ## Security notes
 
 - Use a long, unpredictable `SECRET_KEY`, especially outside local development.
+- Session JWTs are stored in an `HttpOnly`, `SameSite=Lax` cookie (`detectiveboard_session`) and revoked server-side on `POST /api/auth/logout` (`revoked_tokens`). Socket.IO authenticates exclusively from this cookie.
+- State-changing `/api/*` requests enforce CSRF protection via `Sec-Fetch-Site`, `Origin`, and `Referer` checks, and all responses include security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS over HTTPS) plus a strict `Content-Security-Policy` (`script-src` without `'unsafe-inline'`).
+- Ephemeral Socket.IO cursor and drag events are rate-limited server-side.
 - Shared board URLs grant read-only access to anyone who has the token; revoke sharing when it is no longer needed.
 - Card uploads accept `.jpg`, `.jpeg`, and `.png` files and are limited to 1 MB by the application.
 - The default in-memory rate-limit backend is suitable for local, single-process use. Configure a shared backend when deploying multiple processes or instances.

@@ -5,6 +5,7 @@ from typing import cast
 from flask import Blueprint, Response, jsonify
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
+from detectiveboard.config import USERNAME_MAX_LEN
 from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_user_event, evict_user_from_board
 from detectiveboard.services import boards as boards_service
@@ -41,6 +42,8 @@ def _parse_usernames(payload: dict[str, object]) -> tuple[list[str] | None, str 
     seen: set[str] = set()
     for item in items:
         clean = item.strip().lower()
+        if len(clean) > USERNAME_MAX_LEN:
+            return None, f"Username must be at most {USERNAME_MAX_LEN} characters"
         if clean and clean not in seen:
             seen.add(clean)
             normalized.append(clean)

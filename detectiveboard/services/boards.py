@@ -1,9 +1,9 @@
 """Board persistence and board payload assembly."""
 
-from typing import cast
+from typing import Any, cast
 
 from sqlalchemy import case, delete, exists, func, insert, or_, select, update
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
 from detectiveboard.database import row_to_dict
 from detectiveboard.db import board_belongs_to_user, user_can_access_board
@@ -11,6 +11,7 @@ from detectiveboard.models import Board, BoardCollaborator, Card, Connection, No
 from detectiveboard.services.cards import CARD_RETURNING
 from detectiveboard.services.notes import NOTE_RETURNING
 from detectiveboard.services.stacking import compact_if_needed
+from detectiveboard.validation import QuotaExceededError
 
 
 def board_is_owned(session: Session, board_id: int, user_id: int) -> bool:
@@ -57,7 +58,7 @@ def list_boards(session: Session, user_id: int) -> list[dict[str, object]]:
             Board.name,
             Board.created_at,
             (Board.user_id == user_id).label("is_owner"),
-            func.coalesce(User.email, "").label("owner_username"),
+            func.coalesce(User.username, "").label("owner_username"),
             collab_count.label("collaborators_count"),
         )
         .select_from(Board)
@@ -75,7 +76,23 @@ def list_boards(session: Session, user_id: int) -> list[dict[str, object]]:
     return results
 
 
-def create_board(session: Session, user_id: int, name: str) -> dict[str, object]:
+def create_board(
+    session: Session,
+    user_id: int,
+    name: str,
+    *,
+    max_boards: int | None = None,
+) -> dict[str, object]:
+    if max_boards is not None:
+        current_count = int(
+            session.execute(
+                select(func.count(Board.id)).where(Board.user_id == user_id)
+            ).scalar_one()
+        )
+        if current_count >= max_boards:
+            raise QuotaExceededError(
+                f"Board limit reached (max {max_boards} boards per user)"
+            )
     row = session.execute(
         insert(Board)
         .values(name=name, user_id=user_id)
@@ -123,7 +140,7 @@ def get_board(
             Board.name,
             Board.share_token,
             (Board.user_id == user_id).label("is_owner"),
-            func.coalesce(User.email, "").label("owner_username"),
+            func.coalesce(User.username, "").label("owner_username"),
             collab_count.label("collaborators_count"),
         )
         .select_from(Board)
@@ -205,7 +222,7 @@ def _dedupe_position_entries(
 def _batch_update_positions(
     session: Session,
     model: type[Card] | type[Note],
-    returning_cols: tuple[object, ...],
+    returning_cols: tuple[InstrumentedAttribute[Any], ...],
     board_id: int,
     entries: list[dict[str, object]],
 ) -> tuple[list[dict[str, object]], bool]:

@@ -8,13 +8,14 @@ REST endpoints.
 import logging
 import math
 import os
-from typing import cast
+import time
+from typing import Any, Protocol, cast
 
 import jwt as pyjwt
-from flask import has_request_context, request
+from flask import current_app, has_app_context, has_request_context, request
 from flask_socketio import join_room, leave_room
 
-from detectiveboard.auth import decode_token
+from detectiveboard.auth import AUTH_COOKIE_NAME, decode_token
 from detectiveboard.database import db_session
 from detectiveboard.db import user_can_access_board
 from detectiveboard.extensions import socketio
@@ -34,6 +35,12 @@ _default_store = InMemoryRealtimeStore()
 _store: RealtimeStateStore = _default_store
 _sessions: dict[str, ClientSession] = _default_store._sessions
 _handlers_registered = False
+
+DEFAULT_CURSOR_MIN_INTERVAL = 0.030  # seconds (~33 Hz)
+DEFAULT_DRAG_MIN_INTERVAL = 0.025  # seconds (~40 Hz)
+MAX_ITEMS_DRAG_COUNT = 100
+
+_last_event_ts: dict[tuple[str, str], float] = {}
 
 
 def get_store() -> RealtimeStateStore:
@@ -168,6 +175,47 @@ def get_user_sids(user_id: int) -> list[str]:
 def clear_sessions() -> None:
     """Clear the active realtime session registry (used in tests)."""
     _store.clear()
+    _last_event_ts.clear()
+
+
+def _min_event_interval(config_key: str, default: float) -> float:
+    raw = current_app.config.get(config_key, default) if has_app_context() else default
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return default
+    val = float(raw)
+    if not math.isfinite(val) or val < 0:
+        return default
+    return val
+
+
+def _max_drag_items() -> int:
+    raw = (
+        current_app.config.get("REALTIME_MAX_DRAG_ITEMS", MAX_ITEMS_DRAG_COUNT)
+        if has_app_context()
+        else MAX_ITEMS_DRAG_COUNT
+    )
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
+        return MAX_ITEMS_DRAG_COUNT
+    return raw
+
+
+def _is_throttled(sid: str, event: str, min_interval: float) -> bool:
+    """Return True if ``(sid, event)`` arrived faster than ``min_interval`` seconds."""
+    if min_interval <= 0:
+        return False
+    now = time.monotonic()
+    key = (sid, event)
+    last = _last_event_ts.get(key)
+    if last is not None and (now - last) < min_interval:
+        return True
+    _last_event_ts[key] = now
+    return False
+
+
+def _clear_sid_throttle(sid: str) -> None:
+    """Remove all per-event throttle timestamps for a disconnected session."""
+    for key in [k for k in _last_event_ts if k[0] == sid]:
+        del _last_event_ts[key]
 
 
 def _current_sid() -> str:
@@ -221,6 +269,15 @@ def emit_user_event(
     socketio.emit(event, payload, to=user_room(user_id))
 
 
+class _SocketIOServer(Protocol):
+    def leave_room(self, sid: str, room: str, namespace: str | None = None) -> None: ...
+    def close_room(self, room: str, namespace: str | None = None) -> None: ...
+
+
+def _get_socketio_server() -> _SocketIOServer:
+    return cast("_SocketIOServer", cast("Any", socketio).server)
+
+
 def evict_user_from_board(user_id: int, board_id: int) -> bool:
     """Forcefully remove all active tabs of ``user_id`` from ``board:<board_id>``.
 
@@ -230,8 +287,9 @@ def evict_user_from_board(user_id: int, board_id: int) -> bool:
     """
     room = board_room(board_id)
     evicted_sessions = _store.evict_user_from_board(user_id, board_id)
+    server = _get_socketio_server()
     for sess in evicted_sessions:
-        socketio.server.leave_room(sess.sid, room, namespace="/")
+        server.leave_room(sess.sid, room, namespace="/")
 
     if evicted_sessions:
         emit_presence_update(board_id)
@@ -268,9 +326,10 @@ def close_board_room(
             seen_users.add(collab_id)
             emit_user_event(collab_id, "board:deleted", payload)
 
+    server = _get_socketio_server()
     for sess in _store.evict_board(board_id):
-        socketio.server.leave_room(sess.sid, room, namespace="/")
-    socketio.server.close_room(room, namespace="/")
+        server.leave_room(sess.sid, room, namespace="/")
+    server.close_room(room, namespace="/")
 
 
 def register_realtime_handlers() -> None:
@@ -282,15 +341,8 @@ def register_realtime_handlers() -> None:
 
     @socketio.on("connect")
     def handle_connect(auth: object = None) -> bool:
-        token: str | None = None
-        if isinstance(auth, dict):
-            raw = auth.get("token")
-            if isinstance(raw, str) and raw.strip():
-                token = raw.strip()
-        if not token:
-            raw_qs = request.args.get("token", "")
-            if isinstance(raw_qs, str) and raw_qs.strip():
-                token = raw_qs.strip()
+        _ = auth
+        token = (request.cookies.get(AUTH_COOKIE_NAME) or "").strip()
         if not token:
             return False
 
@@ -298,18 +350,22 @@ def register_realtime_handlers() -> None:
             payload = decode_token(token)
             raw_uid = payload.get("user_id")
             user_id = _as_int(raw_uid)
-            if user_id is None:
+            raw_jti = payload.get("jti")
+            jti = raw_jti.strip() if isinstance(raw_jti, str) else ""
+            if user_id is None or not jti:
                 return False
         except pyjwt.InvalidTokenError:
             return False
 
         with db_session() as session:
+            if accounts.is_token_revoked(session, jti):
+                return False
             user = accounts.get_user_by_id(session, user_id)
         if not user:
             return False
 
         sid = _current_sid()
-        username = cast("str", user["email"])
+        username = cast("str", user["username"])
         _store.add_session(
             ClientSession(
                 sid=sid,
@@ -324,6 +380,7 @@ def register_realtime_handlers() -> None:
     @socketio.on("disconnect")
     def handle_disconnect() -> None:
         sid = _current_sid()
+        _clear_sid_throttle(sid)
         client = _store.remove_session(sid)
         if client is not None and client.board_id is not None:
             old_board_id = client.board_id
@@ -389,6 +446,12 @@ def register_realtime_handlers() -> None:
         client = _store.get_session(sid)
         if client is None:
             return
+        if _is_throttled(
+            sid,
+            "cursor:move",
+            _min_event_interval("REALTIME_CURSOR_MIN_INTERVAL", DEFAULT_CURSOR_MIN_INTERVAL),
+        ):
+            return
 
         board_id = _as_int(data.get("board_id"))
         x = _as_float(data.get("x"))
@@ -422,6 +485,12 @@ def register_realtime_handlers() -> None:
         sid = _current_sid()
         client = _store.get_session(sid)
         if client is None:
+            return
+        if _is_throttled(
+            sid,
+            "card:drag",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
             return
 
         board_id = _as_int(data.get("board_id"))
@@ -463,6 +532,12 @@ def register_realtime_handlers() -> None:
         client = _store.get_session(sid)
         if client is None:
             return
+        if _is_throttled(
+            sid,
+            "note:drag",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
+            return
 
         board_id = _as_int(data.get("board_id"))
         note_id = _as_int(data.get("note_id"))
@@ -503,9 +578,22 @@ def register_realtime_handlers() -> None:
         client = _store.get_session(sid)
         if client is None:
             return
+        if _is_throttled(
+            sid,
+            "items:drag",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
+            return
 
         board_id = _as_int(data.get("board_id"))
         if board_id is None or client.board_id != board_id:
+            return
+
+        raw_cards = data.get("cards")
+        raw_notes = data.get("notes")
+        cards_count = len(raw_cards) if isinstance(raw_cards, list) else 0
+        notes_count = len(raw_notes) if isinstance(raw_notes, list) else 0
+        if cards_count + notes_count > _max_drag_items():
             return
 
         def _sanitize_items(raw_list: object) -> list[dict[str, object]]:
@@ -531,8 +619,8 @@ def register_realtime_handlers() -> None:
                 cleaned.append(item_payload)
             return cleaned
 
-        cards_payload = _sanitize_items(data.get("cards"))
-        notes_payload = _sanitize_items(data.get("notes"))
+        cards_payload = _sanitize_items(raw_cards)
+        notes_payload = _sanitize_items(raw_notes)
         if not cards_payload and not notes_payload:
             return
 

@@ -1,16 +1,20 @@
 // Yarn spotlight, connection API, and SVG red-yarn rendering.
 
+import { state, authHeaders } from './state.js';
+import { updateToolbar } from './selection.js';
+import { handleUnauthorized } from './modals.js';
+
 // ---- Yarn spotlight & interaction state ----
 const YARN_HOVER_DELAY_MS = 100;
 let spotlightTimer = null;
 let hoveredYarnGroup = null;
 
-function isSpotlightSuppressed() {
+export function isSpotlightSuppressed() {
     const board = document.getElementById('board');
-    return isDraggingItem || isPanning || (board && board.classList.contains('panning'));
+    return state.isDraggingItem || state.isPanning || (board && board.classList.contains('panning'));
 }
 
-function clearYarnSpotlight() {
+export function clearYarnSpotlight() {
     clearTimeout(spotlightTimer);
     spotlightTimer = null;
     hoveredYarnGroup = null;
@@ -30,7 +34,7 @@ function activateYarnSpotlight(group, cardId1, cardId2) {
     hoveredYarnGroup = group;
     group.classList.add('yarn-hovered');
     [cardId1, cardId2].forEach(id => {
-        const card = cards.find(c => c.id === id);
+        const card = state.cards.find(c => c.id === id);
         if (card && card.el) card.el.classList.add('spotlight-connected');
     });
     const board = document.getElementById('board');
@@ -39,15 +43,15 @@ function activateYarnSpotlight(group, cardId1, cardId2) {
 
 // ---- Connections ----
 
-function areConnected(id1, id2) {
-    return connections.some(c =>
+export function areConnected(id1, id2) {
+    return state.connections.some(c =>
         (c.card_id_1 === id1 && c.card_id_2 === id2) ||
         (c.card_id_1 === id2 && c.card_id_2 === id1)
     );
 }
 
-async function connectCards() {
-    const [id1, id2] = [...selectedCardIds];
+export async function connectCards() {
+    const [id1, id2] = [...state.selectedCardIds];
     const res = await fetch('/api/connections', {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -56,14 +60,14 @@ async function connectCards() {
     if (res.status === 401) { handleUnauthorized(); return; }
     if (res.ok) {
         const conn = await res.json();
-        connections.push(conn);
+        state.connections.push(conn);
         renderConnections();
         updateToolbar();
     }
 }
 
-async function disconnectCards() {
-    const [id1, id2] = [...selectedCardIds];
+export async function disconnectCards() {
+    const [id1, id2] = [...state.selectedCardIds];
     const res = await fetch('/api/connections', {
         method: 'DELETE',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -71,7 +75,7 @@ async function disconnectCards() {
     });
     if (res.status === 401) { handleUnauthorized(); return; }
     if (res.ok) {
-        connections = connections.filter(c =>
+        state.connections = state.connections.filter(c =>
             !((c.card_id_1 === id1 && c.card_id_2 === id2) ||
               (c.card_id_1 === id2 && c.card_id_2 === id1))
         );
@@ -82,7 +86,7 @@ async function disconnectCards() {
 
 // ---- SVG yarn rendering ----
 
-function renderConnections() {
+export function renderConnections() {
     clearYarnSpotlight();
     const svg = document.getElementById('connections-svg');
     svg.innerHTML = '';
@@ -99,9 +103,9 @@ function renderConnections() {
         return card.pos_x + CARD_WIDTH / 2;
     }
 
-    connections.forEach(conn => {
-        const card1 = cards.find(c => c.id === conn.card_id_1);
-        const card2 = cards.find(c => c.id === conn.card_id_2);
+    state.connections.forEach(conn => {
+        const card1 = state.cards.find(c => c.id === conn.card_id_1);
+        const card2 = state.cards.find(c => c.id === conn.card_id_2);
         if (!card1 || !card2) return;
 
         const x1 = pinCenterX(card1);

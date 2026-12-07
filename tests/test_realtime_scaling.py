@@ -337,19 +337,20 @@ def test_socketio_handlers_work_end_to_end_with_redis_store(
             json={"username": "redis_user", "password": "password123"},
         )
         assert res.status_code == 201
-        token = res.get_json()["token"]
-        me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-        user_id = int(me.get_json()["id"])
+        from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
+
+        token = extract_auth_cookie(res)
+        user_id = int(res.get_json()["user"]["id"])
 
         board_res = client.post(
             "/api/boards",
             json={"name": "Redis Board"},
-            headers={"Authorization": f"Bearer {token}"},
+            headers=auth_cookie_header(token),
         )
         assert board_res.status_code == 201
         board_id = int(board_res.get_json()["id"])
 
-        ws = socketio.test_client(app, auth={"token": token})
+        ws = socketio.test_client(app, headers=auth_cookie_header(token))
         assert ws.is_connected()
         eio_sid = cast("str", ws.eio_sid)
         sid = socketio.server.manager.sid_from_eio_sid(eio_sid, "/")

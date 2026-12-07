@@ -11,6 +11,7 @@ from detectiveboard.realtime import (
     get_session,
     user_color,
 )
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _register(client: FlaskClient, username: str) -> tuple[str, int]:
@@ -19,17 +20,13 @@ def _register(client: FlaskClient, username: str) -> tuple[str, int]:
         json={"username": username, "password": "password123"},
     )
     assert res.status_code == 201
-    token = res.get_json()["token"]
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.status_code == 200
-    return token, int(me.get_json()["id"])
+    token = extract_auth_cookie(res)
+    return token, int(res.get_json()["user"]["id"])
 
 
 def _headers(token: str, sid: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {token}"}
-    if sid:
-        headers["X-Socket-ID"] = sid
-    return headers
+    extra = {"X-Socket-ID": sid} if sid else None
+    return auth_cookie_header(token, extra)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Case Six") -> int:
@@ -92,8 +89,8 @@ def test_share_board_pushes_notification_and_board_shared_events(
     board1 = _create_board(client, owner_token, "Syndicate File")
     board2 = _create_board(client, owner_token, "Harbor Lead")
 
-    ws_alice = socketio.test_client(app, auth={"token": alice_token})
-    ws_bob = socketio.test_client(app, auth={"token": bob_token})
+    ws_alice = socketio.test_client(app, headers=auth_cookie_header(alice_token))
+    ws_bob = socketio.test_client(app, headers=auth_cookie_header(bob_token))
     _drain_by_name(ws_alice)
     _drain_by_name(ws_bob)
 
@@ -171,9 +168,9 @@ def test_revoke_single_collaborator_evicts_all_tabs_and_blocks_subsequent_events
     )
     assert res_add.status_code == 201
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab_tab1 = socketio.test_client(app, auth={"token": collab_token})
-    ws_collab_tab2 = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab_tab1 = socketio.test_client(app, headers=auth_cookie_header(collab_token))
+    ws_collab_tab2 = socketio.test_client(app, headers=auth_cookie_header(collab_token))
 
     assert ws_owner.emit("board:join", {"board_id": board_id}, callback=True) == {
         "ok": True,
@@ -298,10 +295,10 @@ def test_revoke_bulk_collaborators_evicts_removed_only(client: FlaskClient) -> N
     )
     assert res_add.status_code == 201
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_alice = socketio.test_client(app, auth={"token": alice_token})
-    ws_bob = socketio.test_client(app, auth={"token": bob_token})
-    ws_carol = socketio.test_client(app, auth={"token": carol_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_alice = socketio.test_client(app, headers=auth_cookie_header(alice_token))
+    ws_bob = socketio.test_client(app, headers=auth_cookie_header(bob_token))
+    ws_carol = socketio.test_client(app, headers=auth_cookie_header(carol_token))
 
     for ws in (ws_owner, ws_alice, ws_bob, ws_carol):
         assert ws.emit("board:join", {"board_id": board_id}, callback=True) == {
@@ -365,9 +362,9 @@ def test_leave_board_notifies_owner_and_evicts_leaver(client: FlaskClient) -> No
     )
     assert res_add.status_code == 201
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab_tab1 = socketio.test_client(app, auth={"token": collab_token})
-    ws_collab_tab2 = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab_tab1 = socketio.test_client(app, headers=auth_cookie_header(collab_token))
+    ws_collab_tab2 = socketio.test_client(app, headers=auth_cookie_header(collab_token))
 
     for ws in (ws_owner, ws_collab_tab1, ws_collab_tab2):
         assert ws.emit("board:join", {"board_id": board_id}, callback=True) == {
@@ -445,10 +442,10 @@ def test_delete_shared_board_notifies_and_evicts_all_members(
     )
     assert res_add.status_code == 201
 
-    ws_owner_tab1 = socketio.test_client(app, auth={"token": owner_token})
-    ws_owner_tab2 = socketio.test_client(app, auth={"token": owner_token})
-    ws_onboard = socketio.test_client(app, auth={"token": onboard_token})
-    ws_offboard = socketio.test_client(app, auth={"token": offboard_token})
+    ws_owner_tab1 = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_owner_tab2 = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_onboard = socketio.test_client(app, headers=auth_cookie_header(onboard_token))
+    ws_offboard = socketio.test_client(app, headers=auth_cookie_header(offboard_token))
 
     # Owner tabs 1 & 2 and onboard collaborator join the board; offboard stays in lobby
     for ws in (ws_owner_tab1, ws_owner_tab2, ws_onboard):

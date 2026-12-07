@@ -11,6 +11,7 @@ MAX_IMAGE_BYTES = 1 * 1024 * 1024
 MAX_MULTIPART_OVERHEAD_BYTES = 64 * 1024
 UPLOAD_TOO_LARGE_MESSAGE = "File too large. Maximum image size is 1 MB."
 TOKEN_EXPIRY_DAYS = 30
+AUTH_COOKIE_NAME = "detectiveboard_session"
 ALLOWED_CARD_COLORS: set[str] = {"#f5e6c8", "#f5d0c8", "#d5e8d0", "#2a1e14"}
 DEFAULT_SITE_URL = "https://detectiveboard.it.com"
 DEFAULT_GITHUB_REPO = "mrosati84/DetectiveBoard"
@@ -18,6 +19,17 @@ DEFAULT_TRUSTED_PROXY_HOPS = 1
 FEEDBACK_TITLE_MAX_LEN = 200
 FEEDBACK_DESCRIPTION_MAX_LEN = 4000
 MAX_BATCH_POSITION_ITEMS = 200
+
+USERNAME_MAX_LEN = 50
+PASSWORD_MAX_LEN = 128
+BOARD_NAME_MAX_LEN = 100
+CARD_TITLE_MAX_LEN = 200
+CARD_DESCRIPTION_MAX_LEN = 5000
+NOTE_CONTENT_MAX_LEN = 5000
+
+DEFAULT_MAX_BOARDS_PER_USER = 50
+DEFAULT_MAX_CARDS_PER_BOARD = 200
+DEFAULT_MAX_NOTES_PER_BOARD = 200
 
 
 def parse_cors_origins(
@@ -65,6 +77,42 @@ def parse_trusted_proxy_hops(raw: str | None) -> int:
     return hops
 
 
+def parse_optional_bool(raw: str | None, *, name: str) -> bool | None:
+    """Parse an optional boolean environment variable.
+
+    Returns ``None`` when unset or empty, ``True``/``False`` for recognized
+    values, or raises ``ValueError``.
+    """
+    value = (raw or "").strip().lower()
+    if not value:
+        return None
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean value, got {raw!r}")
+
+
+def parse_positive_int(raw: str | None, *, name: str, default: int) -> int:
+    """Parse an environment variable as a positive integer (>= 1).
+
+    Defaults to ``default`` when unset or empty. Raises ``ValueError`` for
+    non-integer or non-positive values.
+    """
+    value = (raw or "").strip()
+    if not value:
+        return default
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise ValueError(
+            f"{name} must be a positive integer, got {raw!r}"
+        ) from exc
+    if parsed < 1:
+        raise ValueError(f"{name} must be a positive integer, got {parsed}")
+    return parsed
+
+
 def load_config(app: Flask) -> None:
     """Populate ``app.config`` from the environment.
 
@@ -98,3 +146,22 @@ def load_config(app: Flask) -> None:
     app.config["UPLOAD_FOLDER"] = (
         os.environ.get("UPLOAD_FOLDER") or ""
     ).strip() or os.path.join(str(app.static_folder), "uploads")
+    app.config["MAX_BOARDS_PER_USER"] = parse_positive_int(
+        os.getenv("MAX_BOARDS_PER_USER"),
+        name="MAX_BOARDS_PER_USER",
+        default=DEFAULT_MAX_BOARDS_PER_USER,
+    )
+    app.config["MAX_CARDS_PER_BOARD"] = parse_positive_int(
+        os.getenv("MAX_CARDS_PER_BOARD"),
+        name="MAX_CARDS_PER_BOARD",
+        default=DEFAULT_MAX_CARDS_PER_BOARD,
+    )
+    app.config["MAX_NOTES_PER_BOARD"] = parse_positive_int(
+        os.getenv("MAX_NOTES_PER_BOARD"),
+        name="MAX_NOTES_PER_BOARD",
+        default=DEFAULT_MAX_NOTES_PER_BOARD,
+    )
+    app.config["COOKIE_SECURE"] = parse_optional_bool(
+        os.getenv("COOKIE_SECURE"),
+        name="COOKIE_SECURE",
+    )

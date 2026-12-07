@@ -1,29 +1,36 @@
-'use strict';
+// Public landing, template, guides, and updates pages controller.
 
-const TOKEN_KEY = 'db_token';
-
-function getToken() { return localStorage.getItem(TOKEN_KEY); }
-function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
-function clearToken() { localStorage.removeItem(TOKEN_KEY); }
+const HOME_ACTIONS = {
+    'open-login-modal': () => openLoginModal(),
+    'open-register-modal': () => openRegisterModal(),
+    'close-login-modal': () => closeLoginModal(),
+    'close-register-modal': () => closeRegisterModal(),
+    'switch-to-register': (e) => { e.preventDefault(); closeLoginModal(); openRegisterModal(); },
+    'switch-to-login': (e) => { e.preventDefault(); closeRegisterModal(); openLoginModal(); },
+};
 
 document.addEventListener('DOMContentLoaded', async () => {
     // Already authenticated on the homepage → go straight to the board.
     // Guides and template pages stay readable for logged-in users.
-    const token = getToken();
-    if (token && window.location.pathname === '/') {
+    if (window.location.pathname === '/') {
         try {
-            const res = await fetch('/api/auth/me', {
-                headers: { 'Authorization': 'Bearer ' + token }
-            });
+            const res = await fetch('/api/auth/me');
             if (res.ok) {
                 window.location.href = '/board';
                 return;
             }
         } catch (_) {}
-        clearToken();
     }
 
     initDemoBoards();
+
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-action]');
+        if (trigger) {
+            const handler = HOME_ACTIONS[trigger.dataset.action];
+            if (handler) handler(e);
+        }
+    });
 
     document.getElementById('login-form').addEventListener('submit', handleLogin);
     document.getElementById('register-form').addEventListener('submit', handleRegister);
@@ -56,7 +63,6 @@ async function handleLogin(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
         window.location.href = '/board';
     } else {
         errorEl.textContent = data.error || 'Login failed';
@@ -77,7 +83,6 @@ async function handleRegister(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
         trackEvent('signup-success', 'Signup success');
         window.location.href = '/board';
     } else {
@@ -85,25 +90,25 @@ async function handleRegister(e) {
     }
 }
 
-function openLoginModal() {
+export function openLoginModal() {
     document.getElementById('login-modal-overlay').classList.add('open');
     document.getElementById('login-form').reset();
     document.getElementById('login-error').textContent = '';
     setTimeout(() => document.getElementById('login-username').focus(), 50);
 }
 
-function closeLoginModal() {
+export function closeLoginModal() {
     document.getElementById('login-modal-overlay').classList.remove('open');
 }
 
-function openRegisterModal() {
+export function openRegisterModal() {
     document.getElementById('register-modal-overlay').classList.add('open');
     document.getElementById('register-form').reset();
     document.getElementById('register-error').textContent = '';
     setTimeout(() => document.getElementById('register-username').focus(), 50);
 }
 
-function closeRegisterModal() {
+export function closeRegisterModal() {
     document.getElementById('register-modal-overlay').classList.remove('open');
 }
 
@@ -165,7 +170,7 @@ function demoPinPoint(el) {
     };
 }
 
-// Same sagging cubic Bézier used for real connections in board.js.
+// Same sagging cubic Bézier used for real connections in yarn.js.
 function yarnPath(a, b) {
     const dist = Math.hypot(b.x - a.x, b.y - a.y);
     const sag = Math.max(24, dist * 0.22);
