@@ -3,16 +3,17 @@
 // ---- Auth ----
 
 async function checkAuth() {
-    const token = getToken();
-    if (!token) { onLoggedOut(); return; }
-    const res = await fetch('/api/auth/me', { headers: authHeaders() });
-    if (res.ok) {
-        currentUser = await res.json();
-        onLoggedIn();
-    } else {
-        clearToken();
-        onLoggedOut();
+    try {
+        const res = await fetch('/api/auth/me');
+        if (res.ok) {
+            currentUser = await res.json();
+            onLoggedIn();
+            return;
+        }
+    } catch (_) {
+        // Treat network failure as logged out.
     }
+    onLoggedOut();
 }
 
 function onLoggedIn() {
@@ -24,7 +25,7 @@ function onLoggedIn() {
     document.getElementById('auth-logo').setAttribute('href', '/board');
     updateHeaderBoardActions();
     if (window.DetectiveRealtime) {
-        window.DetectiveRealtime.connect(getToken());
+        window.DetectiveRealtime.connect();
     }
     loadBoards();
     loadNotifications();
@@ -65,8 +66,7 @@ async function handleLogin(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
-        currentUser = { username: data.username };
+        currentUser = data.user;
         closeLoginModal();
         onLoggedIn();
     } else {
@@ -87,8 +87,7 @@ async function handleRegister(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
-        currentUser = { username: data.username };
+        currentUser = data.user;
         closeRegisterModal();
         onLoggedIn();
     } else {
@@ -96,14 +95,18 @@ async function handleRegister(e) {
     }
 }
 
-function logout() {
+async function logout() {
     if (window.DetectiveRealtime) {
         window.DetectiveRealtime.disconnect();
     }
     clearNotifications();
     clearPresenceBar();
     clearRemoteCursors();
-    clearToken();
+    try {
+        await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (_) {
+        // Proceed with redirect even if logout request fails.
+    }
     window.location.href = '/';
 }
 
@@ -129,9 +132,8 @@ function closeRegisterModal() {
     document.getElementById('register-modal-overlay').classList.remove('open');
 }
 
-// Handle 401 globally: clear token and show login
+// Handle 401 globally: clear session state and show login
 function handleUnauthorized() {
-    clearToken();
     currentUser = null;
     onLoggedOut();
     openLoginModal();

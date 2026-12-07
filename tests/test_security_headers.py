@@ -57,8 +57,10 @@ def test_security_headers_on_authenticated_api_and_valid_share_page(client: Flas
     assert reg.status_code == 201
     _assert_standard_security_headers(reg)
 
-    token = cast("str", reg.get_json()["token"])
-    auth_headers = {"Authorization": f"Bearer {token}"}
+    from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
+
+    token = extract_auth_cookie(reg)
+    auth_headers = auth_cookie_header(token)
 
     me_resp = client.get("/api/auth/me", headers=auth_headers)
     assert me_resp.status_code == 200

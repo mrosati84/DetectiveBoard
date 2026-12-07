@@ -14,6 +14,7 @@ from werkzeug.test import TestResponse
 from detectiveboard.database import db_session, get_engine
 from detectiveboard.models import BroadcastedUpdate
 from detectiveboard.sync_updates import run_sync
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 PASSWORD = "password123"
 
@@ -29,7 +30,7 @@ def _json(resp: TestResponse) -> dict[str, object]:
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _register(client: FlaskClient, username: str | None = None) -> tuple[str, str]:
@@ -40,7 +41,8 @@ def _register(client: FlaskClient, username: str | None = None) -> tuple[str, st
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = _json(resp)
-    return cast("str", body["token"]), cast("str", body["username"])
+    user = cast("dict[str, object]", body["user"])
+    return extract_auth_cookie(resp), cast("str", user["username"])
 
 
 def _write_post(directory: Path, filename: str, frontmatter: str) -> Path:

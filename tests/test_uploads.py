@@ -10,6 +10,7 @@ from werkzeug.test import TestResponse
 
 from app import app
 from detectiveboard.services.uploads import delete_upload_file
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 VALID_PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR-fake-png-payload"
 VALID_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00-fake-jpeg-payload"
@@ -29,11 +30,11 @@ def _register(
         json={"username": username, "password": password},
     )
     assert resp.status_code == 201
-    return cast("str", _json(resp)["token"])
+    return extract_auth_cookie(resp)
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Case Board") -> int:

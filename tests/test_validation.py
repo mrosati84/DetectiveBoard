@@ -21,6 +21,7 @@ from detectiveboard.validation import (
     parse_bool,
     require_str,
 )
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _unique_username(prefix: str = "val") -> str:
@@ -28,7 +29,7 @@ def _unique_username(prefix: str = "val") -> str:
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _assert_400_json(resp: TestResponse) -> str:
@@ -49,7 +50,8 @@ def _register(client: FlaskClient) -> tuple[str, str]:
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = cast("dict[str, object]", resp.get_json())
-    return cast("str", body["token"]), cast("str", body["username"])
+    user = cast("dict[str, object]", body["user"])
+    return extract_auth_cookie(resp), cast("str", user["username"])
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Board") -> int:

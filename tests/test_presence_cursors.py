@@ -11,6 +11,7 @@ from detectiveboard.realtime import (
     get_board_presence,
     user_color,
 )
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _register(client: FlaskClient, username: str) -> tuple[str, int]:
@@ -19,14 +20,12 @@ def _register(client: FlaskClient, username: str) -> tuple[str, int]:
         json={"username": username, "password": "password123"},
     )
     assert res.status_code == 201
-    token = res.get_json()["token"]
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.status_code == 200
-    return token, me.get_json()["id"]
+    token = extract_auth_cookie(res)
+    return token, int(res.get_json()["user"]["id"])
 
 
 def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Presence Case") -> int:
@@ -97,8 +96,8 @@ def test_presence_updates_on_join_switch_leave_and_disconnect(
     board2 = _create_board(client, owner_token, "Board Two")
     _add_collaborator(client, owner_token, board1, "pres_collab")
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
 
     # 1. Owner joins board1 -> receives presence:update with [owner]
     assert ws_owner.emit("board:join", {"board_id": board1}, callback=True) == {
@@ -245,9 +244,9 @@ def test_multitab_presence_deduplication_and_cursor_remove(client: FlaskClient) 
     board_id = _create_board(client, owner_token, "Multi-Tab Board")
     _add_collaborator(client, owner_token, board_id, "mt_collab")
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab_tab1 = socketio.test_client(app, auth={"token": collab_token})
-    ws_collab_tab2 = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab_tab1 = socketio.test_client(app, headers=auth_cookie_header(collab_token))
+    ws_collab_tab2 = socketio.test_client(app, headers=auth_cookie_header(collab_token))
 
     ws_owner.emit("board:join", {"board_id": board_id}, callback=True)
     ws_collab_tab1.emit("board:join", {"board_id": board_id}, callback=True)
@@ -305,9 +304,9 @@ def test_cursor_move_relay_and_validation(client: FlaskClient) -> None:
     board2 = _create_board(client, outsider_token, "Cursor Board 2")
     _add_collaborator(client, owner_token, board1, "cur_collab")
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
-    ws_outsider = socketio.test_client(app, auth={"token": outsider_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
+    ws_outsider = socketio.test_client(app, headers=auth_cookie_header(outsider_token))
 
     ws_owner.emit("board:join", {"board_id": board1}, callback=True)
     ws_collab.emit("board:join", {"board_id": board1}, callback=True)

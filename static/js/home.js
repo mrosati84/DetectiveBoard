@@ -1,26 +1,16 @@
 'use strict';
 
-const TOKEN_KEY = 'db_token';
-
-function getToken() { return localStorage.getItem(TOKEN_KEY); }
-function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
-function clearToken() { localStorage.removeItem(TOKEN_KEY); }
-
 document.addEventListener('DOMContentLoaded', async () => {
     // Already authenticated on the homepage → go straight to the board.
     // Guides and template pages stay readable for logged-in users.
-    const token = getToken();
-    if (token && window.location.pathname === '/') {
+    if (window.location.pathname === '/') {
         try {
-            const res = await fetch('/api/auth/me', {
-                headers: { 'Authorization': 'Bearer ' + token }
-            });
+            const res = await fetch('/api/auth/me');
             if (res.ok) {
                 window.location.href = '/board';
                 return;
             }
         } catch (_) {}
-        clearToken();
     }
 
     initDemoBoards();
@@ -56,7 +46,6 @@ async function handleLogin(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
         window.location.href = '/board';
     } else {
         errorEl.textContent = data.error || 'Login failed';
@@ -77,7 +66,6 @@ async function handleRegister(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
         trackEvent('signup-success', 'Signup success');
         window.location.href = '/board';
     } else {

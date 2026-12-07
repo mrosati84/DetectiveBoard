@@ -384,20 +384,20 @@ def test_real_time_collaboration_update_end_to_end(client: FlaskClient) -> None:
     sitemap_xml = client.get("/sitemap.xml").get_data(as_text=True)
     assert f"<loc>{SITE_URL}/updates/real-time-collaboration</loc>" in sitemap_xml
 
+    from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
+
     reg = client.post(
         "/api/auth/register",
         json={"username": "collab_reader_e2e", "password": "password123"},
     )
     assert reg.status_code == 201
-    token = cast("str", reg.get_json()["token"])
+    token = extract_auth_cookie(reg)
 
     broadcasted = run_sync()
     assert "real-time-collaboration" in broadcasted
     assert run_sync() == []
 
-    notifs_resp = client.get(
-        "/api/notifications", headers={"Authorization": f"Bearer {token}"}
-    )
+    notifs_resp = client.get("/api/notifications", headers=auth_cookie_header(token))
     assert notifs_resp.status_code == 200
     items = cast("list[dict[str, object]]", notifs_resp.get_json()["notifications"])
     assert any(

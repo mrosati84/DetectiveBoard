@@ -1,10 +1,13 @@
-"""Account persistence for register/login/me."""
+"""Account persistence for register/login/me and token revocation."""
 
-from sqlalchemy import insert, select
+from datetime import UTC, datetime
+
+from sqlalchemy import delete, insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
-from detectiveboard.models import User
+from detectiveboard.models import RevokedToken, User
 
 
 def create_user(
@@ -36,3 +39,24 @@ def get_user_by_id(session: Session, user_id: int) -> dict[str, object] | None:
     if row is None:
         return None
     return row_to_dict(row)
+
+
+def is_token_revoked(session: Session, jti: str) -> bool:
+    row = session.execute(
+        select(RevokedToken.jti).where(RevokedToken.jti == jti)
+    ).first()
+    return row is not None
+
+
+def revoke_token(
+    session: Session, jti: str, user_id: int, expires_at: datetime
+) -> None:
+    """Record a revoked token JTI (idempotent) and prune expired entries."""
+    session.execute(
+        pg_insert(RevokedToken)
+        .values(jti=jti, user_id=user_id, expires_at=expires_at)
+        .on_conflict_do_nothing(index_elements=[RevokedToken.jti])
+    )
+    session.execute(
+        delete(RevokedToken).where(RevokedToken.expires_at < datetime.now(UTC))
+    )

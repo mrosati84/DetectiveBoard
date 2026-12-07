@@ -187,14 +187,14 @@ def test_missing_share_page_is_not_indexed(client: FlaskClient) -> None:
 
 def test_shared_board_page_is_not_indexed(client: FlaskClient) -> None:
     username = f"seo_{uuid.uuid4().hex[:12]}"
-    token = cast(
-        "str",
-        client.post(
-            "/api/auth/register",
-            json={"username": username, "password": "password123"},
-        ).get_json()["token"],
+    from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
+
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": username, "password": "password123"},
     )
-    headers = {"Authorization": f"Bearer {token}"}
+    token = extract_auth_cookie(reg)
+    headers = auth_cookie_header(token)
     board_id = client.post("/api/boards", json={"name": "B"}, headers=headers).get_json()[
         "id"
     ]

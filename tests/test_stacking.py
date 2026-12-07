@@ -10,6 +10,7 @@ from werkzeug.test import TestResponse
 from app import app
 from detectiveboard.extensions import socketio
 from detectiveboard.services.stacking import Z_INDEX_COMPACT_THRESHOLD
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _json(resp: TestResponse) -> dict[str, object]:
@@ -19,10 +20,8 @@ def _json(resp: TestResponse) -> dict[str, object]:
 
 
 def _auth(token: str, sid: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {token}"}
-    if sid:
-        headers["X-Socket-ID"] = sid
-    return headers
+    extra = {"X-Socket-ID": sid} if sid else None
+    return auth_cookie_header(token, extra)
 
 
 def _register(client: FlaskClient, username: str) -> str:
@@ -31,7 +30,7 @@ def _register(client: FlaskClient, username: str) -> str:
         json={"username": username, "password": "password123"},
     )
     assert resp.status_code == 201
-    return cast("str", _json(resp)["token"])
+    return extract_auth_cookie(resp)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Case") -> int:
@@ -234,8 +233,8 @@ def test_realtime_events_include_z_index(client: FlaskClient) -> None:
     )
     assert res.status_code == 201
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
     try:
         assert ws_owner.is_connected()
         assert ws_collab.is_connected()

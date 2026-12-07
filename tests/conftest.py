@@ -82,7 +82,14 @@ from detectiveboard.realtime import clear_sessions  # noqa: E402
 @pytest.fixture
 def client() -> FlaskClient:
     app.config["TESTING"] = True
-    return app.test_client()
+    return app.test_client(use_cookies=False)
+
+
+@pytest.fixture
+def cookie_client() -> FlaskClient:
+    """Client with a live cookie jar for browser-like cookie persistence tests."""
+    app.config["TESTING"] = True
+    return app.test_client(use_cookies=True)
 
 
 @pytest.fixture
@@ -96,7 +103,7 @@ def error_client() -> Iterator[FlaskClient]:
     app.config["TESTING"] = True
     app.config["PROPAGATE_EXCEPTIONS"] = False
     try:
-        yield app.test_client()
+        yield app.test_client(use_cookies=False)
     finally:
         app.config["PROPAGATE_EXCEPTIONS"] = None
 

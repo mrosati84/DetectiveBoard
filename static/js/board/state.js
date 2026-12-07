@@ -49,17 +49,10 @@ async function getErrorMessage(res, fallbackMessage) {
 }
 
 // ---- Auth state ----
-const TOKEN_KEY = 'db_token';
 let currentUser = null; // { id, username }
-
-function getToken() { return localStorage.getItem(TOKEN_KEY); }
-function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
-function clearToken() { localStorage.removeItem(TOKEN_KEY); }
 
 function authHeaders(extra) {
     const h = Object.assign({}, extra);
-    const token = getToken();
-    if (token) h['Authorization'] = 'Bearer ' + token;
     if (window.DetectiveRealtime) {
         const sid = window.DetectiveRealtime.getSocketId();
         if (sid) h['X-Socket-ID'] = sid;

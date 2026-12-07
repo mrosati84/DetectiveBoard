@@ -11,6 +11,7 @@ MAX_IMAGE_BYTES = 1 * 1024 * 1024
 MAX_MULTIPART_OVERHEAD_BYTES = 64 * 1024
 UPLOAD_TOO_LARGE_MESSAGE = "File too large. Maximum image size is 1 MB."
 TOKEN_EXPIRY_DAYS = 30
+AUTH_COOKIE_NAME = "detectiveboard_session"
 ALLOWED_CARD_COLORS: set[str] = {"#f5e6c8", "#f5d0c8", "#d5e8d0", "#2a1e14"}
 DEFAULT_SITE_URL = "https://detectiveboard.it.com"
 DEFAULT_GITHUB_REPO = "mrosati84/DetectiveBoard"
@@ -74,6 +75,22 @@ def parse_trusted_proxy_hops(raw: str | None) -> int:
             f"TRUSTED_PROXY_HOPS must be a non-negative integer, got {hops}"
         )
     return hops
+
+
+def parse_optional_bool(raw: str | None, *, name: str) -> bool | None:
+    """Parse an optional boolean environment variable.
+
+    Returns ``None`` when unset or empty, ``True``/``False`` for recognized
+    values, or raises ``ValueError``.
+    """
+    value = (raw or "").strip().lower()
+    if not value:
+        return None
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean value, got {raw!r}")
 
 
 def parse_positive_int(raw: str | None, *, name: str, default: int) -> int:
@@ -143,4 +160,8 @@ def load_config(app: Flask) -> None:
         os.getenv("MAX_NOTES_PER_BOARD"),
         name="MAX_NOTES_PER_BOARD",
         default=DEFAULT_MAX_NOTES_PER_BOARD,
+    )
+    app.config["COOKIE_SECURE"] = parse_optional_bool(
+        os.getenv("COOKIE_SECURE"),
+        name="COOKIE_SECURE",
     )

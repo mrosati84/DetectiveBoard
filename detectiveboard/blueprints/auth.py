@@ -1,16 +1,22 @@
 """Authentication API endpoints."""
 
+from datetime import UTC, datetime
 from typing import cast
 
-from flask import Blueprint, Response, current_app, jsonify
+import jwt as pyjwt
+from flask import Blueprint, Response, current_app, jsonify, make_response, request
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from detectiveboard.auth import (
+    AUTH_COOKIE_NAME,
+    clear_auth_cookie,
     create_token,
     current_user_id,
+    decode_token,
     json_body,
     require_auth,
+    set_auth_cookie,
 )
 from detectiveboard.config import PASSWORD_MAX_LEN, USERNAME_MAX_LEN
 from detectiveboard.database import db_session
@@ -45,7 +51,7 @@ def _parse_credentials(data: dict[str, object]) -> tuple[str, str]:
 
 @bp.route("/api/auth/register", methods=["POST"])
 @limiter.limit(lambda: cast("str", current_app.config["RATE_LIMIT_AUTH"]))
-def register() -> tuple[Response, int]:
+def register() -> Response | tuple[Response, int]:
     data = json_body()
     username, password = _parse_credentials(data)
     if "@" in username:
@@ -62,8 +68,13 @@ def register() -> tuple[Response, int]:
             session.rollback()
             return jsonify({"error": "Username already taken"}), 409
 
-    token = create_token(cast("int", user["id"]))
-    return jsonify({"token": token, "username": cast("str", user["username"])}), 201
+    user_id = cast("int", user["id"])
+    token = create_token(user_id)
+    resp = make_response(
+        jsonify({"user": {"id": user_id, "username": cast("str", user["username"])}}),
+        201,
+    )
+    return set_auth_cookie(resp, token)
 
 
 @bp.route("/api/auth/login", methods=["POST"])
@@ -80,8 +91,46 @@ def login() -> Response | tuple[Response, int]:
     ):
         return jsonify({"error": "Invalid username or password"}), 401
 
-    token = create_token(cast("int", user["id"]))
-    return jsonify({"token": token, "username": cast("str", user["username"])})
+    user_id = cast("int", user["id"])
+    token = create_token(user_id)
+    resp = make_response(
+        jsonify({"user": {"id": user_id, "username": cast("str", user["username"])}}),
+        200,
+    )
+    return set_auth_cookie(resp, token)
+
+
+@bp.route("/api/auth/logout", methods=["POST"])
+def logout() -> Response:
+    token = (request.cookies.get(AUTH_COOKIE_NAME) or "").strip()
+    if token:
+        try:
+            payload = decode_token(token)
+        except pyjwt.InvalidTokenError:
+            payload = None
+
+        if payload is not None:
+            raw_jti = payload.get("jti")
+            raw_user_id = payload.get("user_id")
+            raw_exp = payload.get("exp")
+            if (
+                isinstance(raw_jti, str)
+                and raw_jti.strip()
+                and isinstance(raw_user_id, int)
+                and not isinstance(raw_user_id, bool)
+                and isinstance(raw_exp, (int, float))
+                and not isinstance(raw_exp, bool)
+            ):
+                expires_at = datetime.fromtimestamp(float(raw_exp), tz=UTC)
+                with db_session() as session:
+                    if accounts.get_user_by_id(session, raw_user_id) is not None:
+                        accounts.revoke_token(
+                            session, raw_jti.strip(), raw_user_id, expires_at
+                        )
+                        session.commit()
+
+    resp = make_response(jsonify({"ok": True}), 200)
+    return clear_auth_cookie(resp)
 
 
 @bp.route("/api/auth/me", methods=["GET"])

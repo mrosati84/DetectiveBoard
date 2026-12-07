@@ -1,6 +1,5 @@
 // ---- Shared board (read-only) ----
 
-const TOKEN_KEY = 'db_token';
 // Pan / Zoom state (panX, panY, zoom, MIN_ZOOM, MAX_ZOOM) managed in viewport.js
 
 let cards = [];
@@ -45,21 +44,16 @@ function activateYarnSpotlight(group, cardId1, cardId2, cardsList = cards) {
 
 // ---- Auth header (passive, no board editing) ----
 
-function getToken() { return localStorage.getItem(TOKEN_KEY); }
-function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
-
 async function checkAuth() {
-    const token = getToken();
-    if (!token) return;
-    const res = await fetch('/api/auth/me', {
-        headers: { 'Authorization': 'Bearer ' + token }
-    });
-    if (res.ok) {
-        const user = await res.json();
-        document.getElementById('auth-username').textContent = user.username;
-        document.getElementById('auth-logged-out').style.display = 'none';
-        document.getElementById('auth-logged-in').style.display = 'flex';
-    }
+    try {
+        const res = await fetch('/api/auth/me');
+        if (res.ok) {
+            const user = await res.json();
+            document.getElementById('auth-username').textContent = user.username;
+            document.getElementById('auth-logged-out').style.display = 'none';
+            document.getElementById('auth-logged-in').style.display = 'flex';
+        }
+    } catch (_) {}
 }
 
 function openLoginModal() {
@@ -97,9 +91,8 @@ async function handleLogin(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
         closeLoginModal();
-        document.getElementById('auth-username').textContent = data.username;
+        document.getElementById('auth-username').textContent = data.user.username;
         document.getElementById('auth-logged-out').style.display = 'none';
         document.getElementById('auth-logged-in').style.display = 'flex';
     } else {
@@ -120,9 +113,8 @@ async function handleRegister(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        setToken(data.token);
         closeRegisterModal();
-        document.getElementById('auth-username').textContent = data.username;
+        document.getElementById('auth-username').textContent = data.user.username;
         document.getElementById('auth-logged-out').style.display = 'none';
         document.getElementById('auth-logged-in').style.display = 'flex';
     } else {

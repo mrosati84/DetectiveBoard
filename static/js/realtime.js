@@ -31,7 +31,6 @@
     ];
 
     let socket = null;
-    let currentToken = null;
     let activeBoardId = null;
     const handlers = {};
 
@@ -103,18 +102,14 @@
         clearCursorTimer();
     }
 
-    function connect(token) {
-        if (!token || typeof window.io !== 'function') return;
-        if (socket && currentToken === token) {
+    function connect() {
+        if (typeof window.io !== 'function') return;
+        if (socket) {
             if (!socket.connected) socket.connect();
             return;
         }
-        if (socket) {
-            disconnect();
-        }
-        currentToken = token;
         socket = window.io({
-            auth: { token: token },
+            withCredentials: true,
             transports: ['websocket', 'polling'],
             reconnection: true,
         });
@@ -146,7 +141,6 @@
             socket.disconnect();
             socket = null;
         }
-        currentToken = null;
         activeBoardId = null;
     }
 

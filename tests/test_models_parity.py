@@ -43,6 +43,7 @@ from detectiveboard.models import (
     Connection,
     Note,
     Notification,
+    RevokedToken,
     User,
 )
 
@@ -54,6 +55,7 @@ MAPPED_TABLES = (
     "connections",
     "notes",
     "notifications",
+    "revoked_tokens",
     "users",
 )
 MAPPED_MODELS: tuple[type[Base], ...] = (
@@ -65,6 +67,7 @@ MAPPED_MODELS: tuple[type[Base], ...] = (
     Connection,
     Note,
     Notification,
+    RevokedToken,
 )
 
 CARD_COLUMNS = (

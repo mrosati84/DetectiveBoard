@@ -9,6 +9,7 @@ from flask.testing import FlaskClient
 from app import app
 from detectiveboard.extensions import socketio
 from detectiveboard.realtime import get_board_sessions, get_session, get_user_sids
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,17 +20,13 @@ def _register(client: FlaskClient, username: str) -> tuple[str, int]:
         json={"username": username, "password": "password123"},
     )
     assert res.status_code == 201
-    token = res.get_json()["token"]
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.status_code == 200
-    return token, me.get_json()["id"]
+    token = extract_auth_cookie(res)
+    return token, int(res.get_json()["user"]["id"])
 
 
 def _headers(token: str, sid: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {token}"}
-    if sid:
-        headers["X-Socket-ID"] = sid
-    return headers
+    extra = {"X-Socket-ID": sid} if sid else None
+    return auth_cookie_header(token, extra)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Case Alpha") -> int:
@@ -101,7 +98,7 @@ def test_ws_connect_rejected_without_token() -> None:
 
 
 def test_ws_connect_rejected_with_invalid_token() -> None:
-    ws = socketio.test_client(app, auth={"token": "not-a-valid-jwt"})
+    ws = socketio.test_client(app, headers=auth_cookie_header("not-a-valid-jwt"))
     assert not ws.is_connected()
 
 
@@ -110,18 +107,19 @@ def test_ws_connect_rejected_with_expired_token(client: FlaskClient) -> None:
     expired_token = pyjwt.encode(
         {
             "user_id": user_id,
+            "jti": "expired-jti",
             "exp": datetime.now(UTC) - timedelta(minutes=5),
         },
         app.config["SECRET_KEY"],
         algorithm="HS256",
     )
-    ws = socketio.test_client(app, auth={"token": expired_token})
+    ws = socketio.test_client(app, headers=auth_cookie_header(expired_token))
     assert not ws.is_connected()
 
 
 def test_ws_connect_with_valid_token_and_disconnect_cleanup(client: FlaskClient) -> None:
     token, user_id = _register(client, "alice")
-    ws = socketio.test_client(app, auth={"token": token})
+    ws = socketio.test_client(app, headers=auth_cookie_header(token))
     assert ws.is_connected()
 
     sid = _ws_sid(ws)
@@ -164,9 +162,9 @@ def test_board_join_permissions_and_switching(client: FlaskClient) -> None:
     board2 = _create_board(client, owner_token, "Board 2")
     _add_collaborator(client, owner_token, board1, "collab")
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
-    ws_outsider = socketio.test_client(app, auth={"token": outsider_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
+    ws_outsider = socketio.test_client(app, headers=auth_cookie_header(outsider_token))
 
     # Owner and collaborator can join board1
     res_owner = ws_owner.emit("board:join", {"board_id": board1}, callback=True)
@@ -216,9 +214,9 @@ def test_card_and_note_drag_broadcasts(client: FlaskClient) -> None:
     board2 = _create_board(client, other_token, "Drag Board 2")
     _add_collaborator(client, owner_token, board1, "dragcollab")
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
-    ws_other = socketio.test_client(app, auth={"token": other_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
+    ws_other = socketio.test_client(app, headers=auth_cookie_header(other_token))
 
     ws_owner.emit("board:join", {"board_id": board1}, callback=True)
     ws_collab.emit("board:join", {"board_id": board1}, callback=True)
@@ -288,8 +286,8 @@ def test_rest_mutations_broadcast_and_skip_actor_sid(client: FlaskClient) -> Non
     board_id = _create_board(client, owner_token, "Sync Board")
     _add_collaborator(client, owner_token, board_id, "restcollab")
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
     owner_sid = _ws_sid(ws_owner)
 
     assert ws_owner.emit("board:join", {"board_id": board_id}, callback=True) == {

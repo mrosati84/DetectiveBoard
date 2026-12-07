@@ -8,6 +8,7 @@ from flask.testing import FlaskClient
 from app import app
 from detectiveboard import realtime
 from detectiveboard.extensions import socketio
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _register(client: FlaskClient, username: str) -> tuple[str, int]:
@@ -16,14 +17,12 @@ def _register(client: FlaskClient, username: str) -> tuple[str, int]:
         json={"username": username, "password": "password123"},
     )
     assert res.status_code == 201
-    token = res.get_json()["token"]
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.status_code == 200
-    return token, me.get_json()["id"]
+    token = extract_auth_cookie(res)
+    return token, int(res.get_json()["user"]["id"])
 
 
 def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Rate Limit Board") -> int:
@@ -65,8 +64,8 @@ def _setup_board_pair(
     board_id = _create_board(client, owner_token, f"{prefix} Board")
     _add_collaborator(client, owner_token, board_id, f"{prefix}_collab")
 
-    ws_owner = socketio.test_client(app, auth={"token": owner_token})
-    ws_collab = socketio.test_client(app, auth={"token": collab_token})
+    ws_owner = socketio.test_client(app, headers=auth_cookie_header(owner_token))
+    ws_collab = socketio.test_client(app, headers=auth_cookie_header(collab_token))
     assert ws_owner.emit("board:join", {"board_id": board_id}, callback=True) == {
         "ok": True,
         "board_id": board_id,

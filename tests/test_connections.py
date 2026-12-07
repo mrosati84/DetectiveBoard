@@ -8,6 +8,7 @@ from flask.testing import FlaskClient
 from detectiveboard.blueprints import connections as connections_bp
 from detectiveboard.database import db_session
 from detectiveboard.services import connections as connections_service
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _register(client: FlaskClient, username: str) -> tuple[str, int]:
@@ -16,14 +17,13 @@ def _register(client: FlaskClient, username: str) -> tuple[str, int]:
         json={"username": username, "password": "password123"},
     )
     assert resp.status_code == 201
-    token = cast("str", resp.get_json()["token"])
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.status_code == 200
-    return token, cast("int", me.get_json()["id"])
+    token = extract_auth_cookie(resp)
+    user = resp.get_json()["user"]
+    return token, cast("int", user["id"])
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Board") -> int:

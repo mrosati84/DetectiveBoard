@@ -10,12 +10,13 @@ from flask.testing import FlaskClient
 
 from app import app
 from detectiveboard.config import parse_positive_int
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 VALID_PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR-fake-png-payload"
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _register(client: FlaskClient, prefix: str = "quota") -> tuple[str, str]:
@@ -26,7 +27,8 @@ def _register(client: FlaskClient, prefix: str = "quota") -> tuple[str, str]:
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = cast("dict[str, object]", resp.get_json())
-    return cast("str", body["token"]), cast("str", body["username"])
+    user = cast("dict[str, object]", body["user"])
+    return extract_auth_cookie(resp), cast("str", user["username"])
 
 
 # --------------------------------------------------------------------------- #

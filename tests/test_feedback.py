@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from flask.testing import FlaskClient
+from sqlalchemy import insert
 
 from app import app
 from detectiveboard.auth import create_token
@@ -16,12 +17,25 @@ from detectiveboard.config import (
     FEEDBACK_DESCRIPTION_MAX_LEN,
     FEEDBACK_TITLE_MAX_LEN,
 )
+from detectiveboard.database import db_session
+from detectiveboard.models import User
+from detectiveboard.services import accounts
+from tests.auth_helpers import auth_cookie_header
 
 
 def _auth_headers(user_id: int = 42) -> dict[str, str]:
+    username = f"feedback_user_{user_id}"
+    with db_session() as session:
+        if accounts.get_user_by_id(session, user_id) is None:
+            session.execute(
+                insert(User).values(
+                    id=user_id, username=username, password_hash="not-a-real-hash"
+                )
+            )
+            session.commit()
     with app.app_context():
         token = create_token(user_id)
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _fake_github_response(

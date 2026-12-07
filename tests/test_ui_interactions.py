@@ -13,6 +13,8 @@ from playwright.sync_api import Browser, Page, sync_playwright
 from werkzeug.serving import make_server
 
 from app import app
+from detectiveboard.config import AUTH_COOKIE_NAME
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _seed_board_data(client: Any) -> dict[str, Any]:
@@ -22,8 +24,8 @@ def _seed_board_data(client: Any) -> dict[str, Any]:
         json={"username": "detective_ui", "password": "password123"},
     )
     assert reg_res.status_code == 201, reg_res.get_json()
-    token = reg_res.get_json()["token"]
-    headers = {"Authorization": f"Bearer {token}"}
+    token = extract_auth_cookie(reg_res)
+    headers = auth_cookie_header(token)
 
     board_res = client.post(
         "/api/boards",
@@ -140,7 +142,17 @@ def _open_editor_page(
     reduced_motion: str = "no-preference",
 ) -> Page:
     context = browser.new_context(viewport={"width": 1280, "height": 800})
-    context.add_init_script(f"localStorage.setItem('db_token', {seed['token']!r});")
+    context.add_cookies(
+        [
+            {
+                "name": AUTH_COOKIE_NAME,
+                "value": seed["token"],
+                "url": base_url,
+                "httpOnly": True,
+                "sameSite": "Lax",
+            }
+        ]
+    )
     page = context.new_page()
     if reduced_motion == "reduce":
         page.emulate_media(reduced_motion="reduce")
@@ -869,8 +881,8 @@ def test_unified_drag_to_front_stacking_and_persistence(
         json={"username": "detective_stack", "password": "password123"},
     )
     assert reg.status_code == 201
-    token = reg.get_json()["token"]
-    headers = {"Authorization": f"Bearer {token}"}
+    token = extract_auth_cookie(reg)
+    headers = auth_cookie_header(token)
 
     board_id = client.post(
         "/api/boards", json={"name": "Stacking Case"}, headers=headers
@@ -1005,8 +1017,8 @@ def test_shared_view_and_export_preserve_z_index_stacking_order(
         json={"username": "detective_shared_stack", "password": "password123"},
     )
     assert reg.status_code == 201
-    token = reg.get_json()["token"]
-    headers = {"Authorization": f"Bearer {token}"}
+    token = extract_auth_cookie(reg)
+    headers = auth_cookie_header(token)
 
     board_id = client.post(
         "/api/boards", json={"name": "Shared Stack Case"}, headers=headers

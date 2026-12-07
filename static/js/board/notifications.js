@@ -103,7 +103,7 @@ function renderNotificationsList() {
 }
 
 async function loadNotifications() {
-    if (!getToken()) return;
+    if (!currentUser) return;
     try {
         const res = await fetch('/api/notifications', { headers: authHeaders() });
         if (res.status === 401) { handleUnauthorized(); return; }

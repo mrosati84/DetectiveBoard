@@ -11,10 +11,11 @@ from sqlalchemy import event
 from detectiveboard.config import MAX_BATCH_POSITION_ITEMS
 from detectiveboard.database import db_session, get_engine
 from detectiveboard.models import Card, Note
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _register(client: FlaskClient, prefix: str = "bp") -> str:
@@ -24,7 +25,7 @@ def _register(client: FlaskClient, prefix: str = "bp") -> str:
         json={"username": username, "password": "password123"},
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
-    return str(resp.get_json()["token"])
+    return extract_auth_cookie(resp)
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Board") -> int:

@@ -15,7 +15,7 @@ import jwt as pyjwt
 from flask import current_app, has_app_context, has_request_context, request
 from flask_socketio import join_room, leave_room
 
-from detectiveboard.auth import decode_token
+from detectiveboard.auth import AUTH_COOKIE_NAME, decode_token
 from detectiveboard.database import db_session
 from detectiveboard.db import user_can_access_board
 from detectiveboard.extensions import socketio
@@ -330,11 +330,8 @@ def register_realtime_handlers() -> None:
 
     @socketio.on("connect")
     def handle_connect(auth: object = None) -> bool:
-        token: str | None = None
-        if isinstance(auth, dict):
-            raw = auth.get("token")
-            if isinstance(raw, str) and raw.strip():
-                token = raw.strip()
+        _ = auth
+        token = (request.cookies.get(AUTH_COOKIE_NAME) or "").strip()
         if not token:
             return False
 
@@ -342,12 +339,16 @@ def register_realtime_handlers() -> None:
             payload = decode_token(token)
             raw_uid = payload.get("user_id")
             user_id = _as_int(raw_uid)
-            if user_id is None:
+            raw_jti = payload.get("jti")
+            jti = raw_jti.strip() if isinstance(raw_jti, str) else ""
+            if user_id is None or not jti:
                 return False
         except pyjwt.InvalidTokenError:
             return False
 
         with db_session() as session:
+            if accounts.is_token_revoked(session, jti):
+                return False
             user = accounts.get_user_by_id(session, user_id)
         if not user:
             return False

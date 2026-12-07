@@ -18,6 +18,7 @@ from detectiveboard.db import (
     note_belongs_to_user,
     user_can_access_board,
 )
+from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
 
 PASSWORD = "password123"
 
@@ -33,7 +34,7 @@ def _json(resp: TestResponse) -> dict[str, object]:
 
 
 def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return auth_cookie_header(token)
 
 
 def _register(
@@ -46,9 +47,9 @@ def _register(
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = _json(resp)
-    token = cast("str", body["token"])
-    me = _json(client.get("/api/auth/me", headers=_auth(token)))
-    return token, cast("str", body["username"]), cast("int", me["id"])
+    user = cast("dict[str, object]", body["user"])
+    token = extract_auth_cookie(resp)
+    return token, cast("str", user["username"]), cast("int", user["id"])
 
 
 def _create_board(client: FlaskClient, token: str, name: str = "Case Board") -> int:
