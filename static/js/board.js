@@ -783,6 +783,63 @@ function bringItemToFront(item, kind) {
     return true;
 }
 
+function bringItemsToFront(entries) {
+    if (!entries || entries.length === 0) return false;
+    if (entries.length === 1) {
+        return bringItemToFront(entries[0].item, entries[0].kind);
+    }
+
+    const groupCardIds = new Set();
+    const groupNoteIds = new Set();
+    entries.forEach(entry => {
+        if (entry.kind === 'card') groupCardIds.add(entry.item.id);
+        else groupNoteIds.add(entry.item.id);
+    });
+
+    const sorted = entries.slice().sort((a, b) => compareStackEntries(
+        getItemZIndex(a.item), a.kind, a.item.id,
+        getItemZIndex(b.item), b.kind, b.item.id
+    ));
+
+    let maxNonGroupZ = -Infinity;
+    let nonGroupCount = 0;
+    cards.forEach(c => {
+        if (!groupCardIds.has(c.id)) {
+            nonGroupCount += 1;
+            const z = getItemZIndex(c);
+            if (z > maxNonGroupZ) maxNonGroupZ = z;
+        }
+    });
+    notes.forEach(n => {
+        if (!groupNoteIds.has(n.id)) {
+            nonGroupCount += 1;
+            const z = getItemZIndex(n);
+            if (z > maxNonGroupZ) maxNonGroupZ = z;
+        }
+    });
+
+    const minGroupZ = getItemZIndex(sorted[0].item);
+    if (nonGroupCount === 0 || minGroupZ > maxNonGroupZ) {
+        sorted.forEach(entry => {
+            if (entry.item && entry.item.el) {
+                insertCanvasItemInOrder(entry.item.el, entry.item, entry.kind);
+            }
+        });
+        return false;
+    }
+
+    const { maxZ } = getBoardStackSummary();
+    let nextZ = maxZ;
+    sorted.forEach(entry => {
+        nextZ += 1;
+        entry.item.z_index = nextZ;
+        if (entry.item && entry.item.el) {
+            insertCanvasItemInOrder(entry.item.el, entry.item, entry.kind);
+        }
+    });
+    return true;
+}
+
 // ---- Card creation ----
 
 function addCard(cardData) {
@@ -898,18 +955,155 @@ async function onCreateCard(e) {
 
 // ---- Drag & drop ----
 
-function makeDraggable(el, card) {
+function resolveDragTargets(targetItem, targetKind) {
+    const isTargetSelected = targetKind === 'card'
+        ? selectedCardIds.has(targetItem.id)
+        : selectedNoteIds.has(targetItem.id);
+    const totalSelected = selectedCardIds.size + selectedNoteIds.size;
+
+    if (isTargetSelected && totalSelected > 1) {
+        const targets = [];
+        cards.forEach(c => {
+            if (selectedCardIds.has(c.id) && c.el) {
+                targets.push({ item: c, kind: 'card', el: c.el, startPosX: c.pos_x, startPosY: c.pos_y });
+            }
+        });
+        notes.forEach(n => {
+            if (selectedNoteIds.has(n.id) && n.el) {
+                targets.push({ item: n, kind: 'note', el: n.el, startPosX: n.pos_x, startPosY: n.pos_y });
+            }
+        });
+        if (targets.length > 0) return targets;
+    }
+
+    if (!isTargetSelected && totalSelected > 0) {
+        deselectAll();
+    }
+    return [{
+        item: targetItem,
+        kind: targetKind,
+        el: targetItem.el,
+        startPosX: targetItem.pos_x,
+        startPosY: targetItem.pos_y,
+    }];
+}
+
+function isDragTargetAlive(target) {
+    if (!target || !target.item || !target.el) return false;
+    if (target.kind === 'card') {
+        return cards.some(c => c.id === target.item.id);
+    }
+    return notes.some(n => n.id === target.item.id);
+}
+
+function applyDragTargetsDelta(dragTargets, deltaX, deltaY) {
+    let movedAnyCard = false;
+    const cardPayloads = [];
+    const notePayloads = [];
+
+    for (let i = 0; i < dragTargets.length; i++) {
+        const t = dragTargets[i];
+        if (!isDragTargetAlive(t)) continue;
+        t.item.pos_x = t.startPosX + deltaX;
+        t.item.pos_y = t.startPosY + deltaY;
+        t.el.style.left = t.item.pos_x + 'px';
+        t.el.style.top = t.item.pos_y + 'px';
+        if (t.kind === 'card') {
+            movedAnyCard = true;
+            cardPayloads.push({
+                id: t.item.id,
+                pos_x: t.item.pos_x,
+                pos_y: t.item.pos_y,
+                z_index: t.item.z_index,
+            });
+        } else {
+            notePayloads.push({
+                id: t.item.id,
+                pos_x: t.item.pos_x,
+                pos_y: t.item.pos_y,
+                z_index: t.item.z_index,
+            });
+        }
+    }
+
+    if (movedAnyCard) {
+        renderConnections();
+    }
+
+    if (window.DetectiveRealtime && currentBoardId) {
+        if (dragTargets.length === 1) {
+            if (cardPayloads.length === 1) {
+                const c = cardPayloads[0];
+                window.DetectiveRealtime.emitCardDrag(currentBoardId, c.id, c.pos_x, c.pos_y, c.z_index);
+            } else if (notePayloads.length === 1) {
+                const n = notePayloads[0];
+                window.DetectiveRealtime.emitNoteDrag(currentBoardId, n.id, n.pos_x, n.pos_y, n.z_index);
+            }
+        } else if (cardPayloads.length > 0 || notePayloads.length > 0) {
+            window.DetectiveRealtime.emitItemsDrag(currentBoardId, cardPayloads, notePayloads);
+        }
+    }
+}
+
+function restoreDragTargets(dragTargets) {
+    if (!dragTargets) return;
+    let movedAnyCard = false;
+    dragTargets.forEach(t => {
+        if (!isDragTargetAlive(t)) return;
+        t.item.pos_x = t.startPosX;
+        t.item.pos_y = t.startPosY;
+        t.el.style.left = t.item.pos_x + 'px';
+        t.el.style.top = t.item.pos_y + 'px';
+        if (t.kind === 'card') movedAnyCard = true;
+    });
+    if (movedAnyCard) {
+        renderConnections();
+    }
+}
+
+function clearDraggingClass(dragTargets, fallbackEl) {
+    if (dragTargets && dragTargets.length > 0) {
+        dragTargets.forEach(t => {
+            if (t.el) t.el.classList.remove('dragging');
+        });
+    } else if (fallbackEl) {
+        fallbackEl.classList.remove('dragging');
+    }
+}
+
+function persistDragTargets(dragTargets, zIndexChanged) {
+    if (!dragTargets || dragTargets.length === 0) return;
+    const alive = dragTargets.filter(isDragTargetAlive);
+    if (alive.length === 0) return;
+    if (alive.length === 1) {
+        const only = alive[0];
+        if (only.kind === 'card') {
+            saveCardPosition(only.item, zIndexChanged);
+        } else {
+            saveNotePosition(only.item, zIndexChanged);
+        }
+    } else {
+        saveBatchPositions(alive, zIndexChanged);
+    }
+}
+
+function attachItemDragHandlers(el, item, kind, options = {}) {
+    const ignoreTextarea = Boolean(options.ignoreTextarea);
+    const onSelect = kind === 'card'
+        ? (additive) => toggleSelection(item.id, additive)
+        : (additive) => toggleNoteSelection(item.id, additive);
+
     el.addEventListener('mousedown', (downEvent) => {
         if (downEvent.button !== 0) return;
+        if (ignoreTextarea && downEvent.target.tagName === 'TEXTAREA') return;
         downEvent.preventDefault();
         downEvent.stopPropagation();
 
         const startX = downEvent.clientX;
         const startY = downEvent.clientY;
-        const startPosX = card.pos_x;
-        const startPosY = card.pos_y;
         let isDragging = false;
         let zIndexChanged = false;
+        let dragTargets = null;
 
         function onMouseMove(e) {
             const dx = e.clientX - startX;
@@ -918,31 +1112,25 @@ function makeDraggable(el, card) {
                 isDragging = true;
                 isDraggingItem = true;
                 clearYarnSpotlight();
-                zIndexChanged = bringItemToFront(card, 'card');
-                el.classList.add('dragging');
+                dragTargets = resolveDragTargets(item, kind);
+                zIndexChanged = bringItemsToFront(dragTargets);
+                dragTargets.forEach(t => t.el.classList.add('dragging'));
             }
-            if (isDragging) {
-                card.pos_x = startPosX + dx / zoom;
-                card.pos_y = startPosY + dy / zoom;
-                el.style.left = card.pos_x + 'px';
-                el.style.top = card.pos_y + 'px';
-                renderConnections();
-                if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y, card.z_index);
-                }
+            if (isDragging && dragTargets) {
+                applyDragTargetsDelta(dragTargets, dx / zoom, dy / zoom);
             }
         }
 
         function onMouseUp(upEvent) {
             document.removeEventListener('mousemove', onMouseMove);
             document.removeEventListener('mouseup', onMouseUp);
-            el.classList.remove('dragging');
+            clearDraggingClass(dragTargets, el);
             isDraggingItem = false;
 
             if (!isDragging) {
-                toggleSelection(card.id, upEvent.shiftKey);
+                onSelect(upEvent.shiftKey);
             } else {
-                saveCardPosition(card, zIndexChanged);
+                persistDragTargets(dragTargets, zIndexChanged);
             }
         }
 
@@ -952,16 +1140,16 @@ function makeDraggable(el, card) {
 
     el.addEventListener('touchstart', (downEvent) => {
         if (downEvent.touches.length !== 1) return;
+        if (ignoreTextarea && downEvent.target.tagName === 'TEXTAREA') return;
         downEvent.stopPropagation();
         downEvent.preventDefault();
 
         const touch = downEvent.touches[0];
         const startX = touch.clientX;
         const startY = touch.clientY;
-        const startPosX = card.pos_x;
-        const startPosY = card.pos_y;
         let isDragging = false;
         let zIndexChanged = false;
+        let dragTargets = null;
 
         function onTouchMove(e) {
             if (e.touches.length !== 1) {
@@ -976,18 +1164,12 @@ function makeDraggable(el, card) {
                 isDragging = true;
                 isDraggingItem = true;
                 clearYarnSpotlight();
-                zIndexChanged = bringItemToFront(card, 'card');
-                el.classList.add('dragging');
+                dragTargets = resolveDragTargets(item, kind);
+                zIndexChanged = bringItemsToFront(dragTargets);
+                dragTargets.forEach(target => target.el.classList.add('dragging'));
             }
-            if (isDragging) {
-                card.pos_x = startPosX + dx / zoom;
-                card.pos_y = startPosY + dy / zoom;
-                el.style.left = card.pos_x + 'px';
-                el.style.top = card.pos_y + 'px';
-                renderConnections();
-                if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitCardDrag(currentBoardId, card.id, card.pos_x, card.pos_y, card.z_index);
-                }
+            if (isDragging && dragTargets) {
+                applyDragTargetsDelta(dragTargets, dx / zoom, dy / zoom);
             }
         }
 
@@ -996,7 +1178,7 @@ function makeDraggable(el, card) {
             document.removeEventListener('touchmove', onTouchMove);
             document.removeEventListener('touchend', onTouchEnd);
             document.removeEventListener('touchcancel', onTouchCancel);
-            el.classList.remove('dragging');
+            clearDraggingClass(dragTargets, el);
             isDraggingItem = false;
         }
 
@@ -1004,27 +1186,23 @@ function makeDraggable(el, card) {
             const wasDragging = isDragging;
             cleanupTouchDrag();
             if (wasDragging) {
-                card.pos_x = startPosX;
-                card.pos_y = startPosY;
-                el.style.left = card.pos_x + 'px';
-                el.style.top = card.pos_y + 'px';
-                renderConnections();
+                restoreDragTargets(dragTargets);
             }
         }
 
         function onTouchEnd() {
             cleanupTouchDrag();
             if (!isDragging) {
-                toggleSelection(card.id, false);
+                onSelect(false);
             } else {
-                saveCardPosition(card, zIndexChanged);
+                persistDragTargets(dragTargets, zIndexChanged);
             }
         }
 
         function onTouchCancel() {
             cleanupTouchDrag();
             if (isDragging) {
-                saveCardPosition(card, zIndexChanged);
+                persistDragTargets(dragTargets, zIndexChanged);
             }
         }
 
@@ -1035,6 +1213,10 @@ function makeDraggable(el, card) {
     }, { passive: false });
 }
 
+function makeDraggable(el, card) {
+    attachItemDragHandlers(el, card, 'card');
+}
+
 // ---- Selection ----
 
 function toggleSelection(cardId, additive) {
@@ -1042,6 +1224,8 @@ function toggleSelection(cardId, additive) {
     if (!card) return;
 
     if (!additive) {
+        const totalSelected = selectedCardIds.size + selectedNoteIds.size;
+        const wasOnlySelected = selectedCardIds.has(cardId) && totalSelected === 1;
         selectedCardIds.forEach(id => {
             const c = cards.find(x => x.id === id);
             if (c) c.el.classList.remove('selected');
@@ -1051,9 +1235,8 @@ function toggleSelection(cardId, additive) {
             if (n) n.el.classList.remove('selected');
         });
         selectedNoteIds.clear();
-        const wasSelected = selectedCardIds.has(cardId);
         selectedCardIds.clear();
-        if (!wasSelected) {
+        if (!wasOnlySelected) {
             selectedCardIds.add(cardId);
             card.el.classList.add('selected');
         }
@@ -1075,6 +1258,8 @@ function toggleNoteSelection(noteId, additive) {
     if (!note) return;
 
     if (!additive) {
+        const totalSelected = selectedCardIds.size + selectedNoteIds.size;
+        const wasOnlySelected = selectedNoteIds.has(noteId) && totalSelected === 1;
         selectedCardIds.forEach(id => {
             const c = cards.find(x => x.id === id);
             if (c) c.el.classList.remove('selected');
@@ -1084,9 +1269,8 @@ function toggleNoteSelection(noteId, additive) {
             const n = notes.find(x => x.id === id);
             if (n) n.el.classList.remove('selected');
         });
-        const wasSelected = selectedNoteIds.has(noteId);
         selectedNoteIds.clear();
-        if (!wasSelected) {
+        if (!wasOnlySelected) {
             selectedNoteIds.add(noteId);
             note.el.classList.add('selected');
         }
@@ -1488,138 +1672,7 @@ async function saveNotePosition(note, includeZIndex = false) {
 }
 
 function makeNoteDraggable(el, note) {
-    el.addEventListener('mousedown', (downEvent) => {
-        if (downEvent.button !== 0) return;
-        if (downEvent.target.tagName === 'TEXTAREA') return;
-        downEvent.preventDefault();
-        downEvent.stopPropagation();
-
-        const startX = downEvent.clientX;
-        const startY = downEvent.clientY;
-        const startPosX = note.pos_x;
-        const startPosY = note.pos_y;
-        let isDragging = false;
-        let zIndexChanged = false;
-
-        function onMouseMove(e) {
-            const dx = e.clientX - startX;
-            const dy = e.clientY - startY;
-            if (!isDragging && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
-                isDragging = true;
-                isDraggingItem = true;
-                clearYarnSpotlight();
-                zIndexChanged = bringItemToFront(note, 'note');
-                el.classList.add('dragging');
-            }
-            if (isDragging) {
-                note.pos_x = startPosX + dx / zoom;
-                note.pos_y = startPosY + dy / zoom;
-                el.style.left = note.pos_x + 'px';
-                el.style.top = note.pos_y + 'px';
-                if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y, note.z_index);
-                }
-            }
-        }
-
-        function onMouseUp(upEvent) {
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-            el.classList.remove('dragging');
-            isDraggingItem = false;
-            if (!isDragging) {
-                toggleNoteSelection(note.id, upEvent.shiftKey);
-            } else {
-                saveNotePosition(note, zIndexChanged);
-            }
-        }
-
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
-    });
-
-    el.addEventListener('touchstart', (downEvent) => {
-        if (downEvent.touches.length !== 1) return;
-        if (downEvent.target.tagName === 'TEXTAREA') return;
-        downEvent.stopPropagation();
-        downEvent.preventDefault();
-
-        const touch = downEvent.touches[0];
-        const startX = touch.clientX;
-        const startY = touch.clientY;
-        const startPosX = note.pos_x;
-        const startPosY = note.pos_y;
-        let isDragging = false;
-        let zIndexChanged = false;
-
-        function onTouchMove(e) {
-            if (e.touches.length !== 1) {
-                cancelTouchDrag();
-                return;
-            }
-            e.preventDefault();
-            const t = e.touches[0];
-            const dx = t.clientX - startX;
-            const dy = t.clientY - startY;
-            if (!isDragging && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
-                isDragging = true;
-                isDraggingItem = true;
-                clearYarnSpotlight();
-                zIndexChanged = bringItemToFront(note, 'note');
-                el.classList.add('dragging');
-            }
-            if (isDragging) {
-                note.pos_x = startPosX + dx / zoom;
-                note.pos_y = startPosY + dy / zoom;
-                el.style.left = note.pos_x + 'px';
-                el.style.top = note.pos_y + 'px';
-                if (window.DetectiveRealtime && currentBoardId) {
-                    window.DetectiveRealtime.emitNoteDrag(currentBoardId, note.id, note.pos_x, note.pos_y, note.z_index);
-                }
-            }
-        }
-
-        function cleanupTouchDrag() {
-            setActiveTouchDragCanceller(null);
-            document.removeEventListener('touchmove', onTouchMove);
-            document.removeEventListener('touchend', onTouchEnd);
-            document.removeEventListener('touchcancel', onTouchCancel);
-            el.classList.remove('dragging');
-            isDraggingItem = false;
-        }
-
-        function cancelTouchDrag() {
-            const wasDragging = isDragging;
-            cleanupTouchDrag();
-            if (wasDragging) {
-                note.pos_x = startPosX;
-                note.pos_y = startPosY;
-                el.style.left = note.pos_x + 'px';
-                el.style.top = note.pos_y + 'px';
-            }
-        }
-
-        function onTouchEnd() {
-            cleanupTouchDrag();
-            if (!isDragging) {
-                toggleNoteSelection(note.id, false);
-            } else {
-                saveNotePosition(note, zIndexChanged);
-            }
-        }
-
-        function onTouchCancel() {
-            cleanupTouchDrag();
-            if (isDragging) {
-                saveNotePosition(note, zIndexChanged);
-            }
-        }
-
-        setActiveTouchDragCanceller(cancelTouchDrag);
-        document.addEventListener('touchmove', onTouchMove, { passive: false });
-        document.addEventListener('touchend', onTouchEnd);
-        document.addEventListener('touchcancel', onTouchCancel);
-    }, { passive: false });
+    attachItemDragHandlers(el, note, 'note', { ignoreTextarea: true });
 }
 
 // ---- Note Modal ----
@@ -1687,6 +1740,63 @@ async function saveCardPosition(card, includeZIndex = false) {
         if (typeof updated.z_index === 'number') {
             card.z_index = updated.z_index;
             if (card.el) card.el.dataset.zIndex = String(updated.z_index);
+        }
+    }
+}
+
+async function saveBatchPositions(dragTargets, includeZIndex = false) {
+    if (!currentBoardId || !dragTargets || dragTargets.length === 0) return;
+    const cardUpdates = [];
+    const noteUpdates = [];
+
+    dragTargets.forEach(t => {
+        if (!isDragTargetAlive(t)) return;
+        const entry = { id: t.item.id, pos_x: t.item.pos_x, pos_y: t.item.pos_y };
+        if (includeZIndex) {
+            entry.z_index = getItemZIndex(t.item);
+        }
+        if (t.kind === 'card') cardUpdates.push(entry);
+        else noteUpdates.push(entry);
+    });
+
+    if (cardUpdates.length === 0 && noteUpdates.length === 0) return;
+
+    const res = await fetch(`/api/boards/${currentBoardId}/positions`, {
+        method: 'PATCH',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ cards: cardUpdates, notes: noteUpdates }),
+    });
+    if (res.status === 401) {
+        handleUnauthorized();
+        return;
+    }
+    if (res.ok) {
+        const result = await res.json();
+        if (Array.isArray(result.cards)) {
+            result.cards.forEach(updated => {
+                const card = cards.find(c => c.id === updated.id);
+                if (card && typeof updated.z_index === 'number') {
+                    const changed = card.z_index !== updated.z_index;
+                    card.z_index = updated.z_index;
+                    if (card.el) {
+                        card.el.dataset.zIndex = String(updated.z_index);
+                        if (changed) insertCanvasItemInOrder(card.el, card, 'card');
+                    }
+                }
+            });
+        }
+        if (Array.isArray(result.notes)) {
+            result.notes.forEach(updated => {
+                const note = notes.find(n => n.id === updated.id);
+                if (note && typeof updated.z_index === 'number') {
+                    const changed = note.z_index !== updated.z_index;
+                    note.z_index = updated.z_index;
+                    if (note.el) {
+                        note.el.dataset.zIndex = String(updated.z_index);
+                        if (changed) insertCanvasItemInOrder(note.el, note, 'note');
+                    }
+                }
+            });
         }
     }
 }
@@ -2793,6 +2903,63 @@ function syncEditPanelWithCard(card) {
     if (colorInput) colorInput.value = cardColor;
 }
 
+function applyRemoteBatchPositions(payload) {
+    if (!payload || payload.board_id !== currentBoardId) return;
+    let movedAnyCard = false;
+    const toReorder = [];
+
+    if (Array.isArray(payload.cards)) {
+        payload.cards.forEach(entry => {
+            if (!entry || entry.id == null) return;
+            const card = cards.find(c => c.id === entry.id);
+            if (!card || !card.el || card.el.classList.contains('dragging')) return;
+            if (typeof entry.pos_x === 'number' && typeof entry.pos_y === 'number') {
+                card.pos_x = entry.pos_x;
+                card.pos_y = entry.pos_y;
+                card.el.style.left = card.pos_x + 'px';
+                card.el.style.top = card.pos_y + 'px';
+                movedAnyCard = true;
+            }
+            if (typeof entry.z_index === 'number') {
+                card.z_index = entry.z_index;
+                toReorder.push({ el: card.el, item: card, kind: 'card' });
+            }
+        });
+    }
+
+    if (Array.isArray(payload.notes)) {
+        payload.notes.forEach(entry => {
+            if (!entry || entry.id == null) return;
+            const note = notes.find(n => n.id === entry.id);
+            if (!note || !note.el || note.el.classList.contains('dragging')) return;
+            if (typeof entry.pos_x === 'number' && typeof entry.pos_y === 'number') {
+                note.pos_x = entry.pos_x;
+                note.pos_y = entry.pos_y;
+                note.el.style.left = note.pos_x + 'px';
+                note.el.style.top = note.pos_y + 'px';
+            }
+            if (typeof entry.z_index === 'number') {
+                note.z_index = entry.z_index;
+                toReorder.push({ el: note.el, item: note, kind: 'note' });
+            }
+        });
+    }
+
+    if (toReorder.length > 0) {
+        toReorder.sort((a, b) => compareStackEntries(
+            getItemZIndex(a.item), a.kind, a.item.id,
+            getItemZIndex(b.item), b.kind, b.item.id
+        ));
+        toReorder.forEach(entry => {
+            insertCanvasItemInOrder(entry.el, entry.item, entry.kind);
+        });
+    }
+
+    if (movedAnyCard) {
+        renderConnections();
+    }
+}
+
 function initRealtimeSync() {
     if (!window.DetectiveRealtime) return;
     window.DetectiveRealtime.setHandlers({
@@ -2953,6 +3120,12 @@ function initRealtimeSync() {
                 note.z_index = payload.z_index;
                 insertCanvasItemInOrder(note.el, note, 'note');
             }
+        },
+        'items:drag': (payload) => {
+            applyRemoteBatchPositions(payload);
+        },
+        'items:positions': (payload) => {
+            applyRemoteBatchPositions(payload);
         },
         'presence:update': (payload) => {
             if (!payload || payload.board_id !== currentBoardId) return;

@@ -10,6 +10,7 @@ from detectiveboard.db import board_belongs_to_user, user_can_access_board
 from detectiveboard.models import Board, BoardCollaborator, Card, Connection, Note, User
 from detectiveboard.services.cards import CARD_RETURNING
 from detectiveboard.services.notes import NOTE_RETURNING
+from detectiveboard.services.stacking import compact_if_needed
 
 
 def board_is_owned(session: Session, board_id: int, user_id: int) -> bool:
@@ -164,3 +165,76 @@ def delete_board(session: Session, board_id: int, user_id: int) -> None:
     _ = session.execute(
         delete(Board).where(Board.id == board_id, Board.user_id == user_id)
     )
+
+
+def update_item_positions(
+    session: Session,
+    board_id: int,
+    card_updates: list[dict[str, object]],
+    note_updates: list[dict[str, object]],
+) -> dict[str, list[dict[str, object]]]:
+    """Atomically update positions (and optional z_index) for cards and notes on a board.
+
+    Items that no longer exist or do not belong to ``board_id`` are skipped.
+    """
+    updated_cards: list[dict[str, object]] = []
+    updated_notes: list[dict[str, object]] = []
+    z_index_touched = False
+
+    for entry in card_updates:
+        card_id = cast("int", entry["id"])
+        vals: dict[str, object] = {
+            "pos_x": entry["pos_x"],
+            "pos_y": entry["pos_y"],
+        }
+        if "z_index" in entry:
+            vals["z_index"] = entry["z_index"]
+            z_index_touched = True
+        row = session.execute(
+            update(Card)
+            .where(Card.id == card_id, Card.board_id == board_id)
+            .values(**vals)
+            .returning(*CARD_RETURNING)
+        ).first()
+        if row is not None:
+            updated_cards.append(row_to_dict(row))
+
+    for entry in note_updates:
+        note_id = cast("int", entry["id"])
+        vals = {
+            "pos_x": entry["pos_x"],
+            "pos_y": entry["pos_y"],
+        }
+        if "z_index" in entry:
+            vals["z_index"] = entry["z_index"]
+            z_index_touched = True
+        row = session.execute(
+            update(Note)
+            .where(Note.id == note_id, Note.board_id == board_id)
+            .values(**vals)
+            .returning(*NOTE_RETURNING)
+        ).first()
+        if row is not None:
+            updated_notes.append(row_to_dict(row))
+
+    if z_index_touched and compact_if_needed(session, board_id):
+        if updated_cards:
+            card_ids = [cast("int", c["id"]) for c in updated_cards]
+            rows = session.execute(
+                select(*CARD_RETURNING).where(
+                    Card.board_id == board_id, Card.id.in_(card_ids)
+                )
+            ).all()
+            by_id = {cast("int", r[0]): row_to_dict(r) for r in rows}
+            updated_cards = [by_id[cid] for cid in card_ids if cid in by_id]
+        if updated_notes:
+            note_ids = [cast("int", n["id"]) for n in updated_notes]
+            rows = session.execute(
+                select(*NOTE_RETURNING).where(
+                    Note.board_id == board_id, Note.id.in_(note_ids)
+                )
+            ).all()
+            by_id = {cast("int", r[0]): row_to_dict(r) for r in rows}
+            updated_notes = [by_id[nid] for nid in note_ids if nid in by_id]
+
+    return {"cards": updated_cards, "notes": updated_notes}

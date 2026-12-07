@@ -712,6 +712,7 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     ),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/leave"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/notes"),
+    (("OPTIONS", "PATCH"), "/api/boards/<int:board_id>/positions"),
     (("DELETE", "OPTIONS"), "/api/boards/<int:board_id>/share"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/share"),
     (("DELETE", "OPTIONS"), "/api/cards/<int:card_id>"),
