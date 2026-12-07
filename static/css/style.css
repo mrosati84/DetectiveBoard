@@ -22,6 +22,9 @@
     --hud-accent-share-border: rgba(82, 196, 124, 0.42);
     --hud-radius-pill: 12px;
     --hud-radius-btn: 7px;
+    --header-height: 48px;
+    --share-banner-height: 0px;
+    --top-bar-offset: 48px;
 }
 
 * {
@@ -77,6 +80,10 @@ body {
     z-index: 1;
 }
 
+#canvas.canvas-animating {
+    transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 #connections-svg {
     position: absolute;
     top: 0;
@@ -122,7 +129,7 @@ body {
 
 #reset-pan-btn {
     position: fixed;
-    top: 60px;
+    top: calc(var(--top-bar-offset) + 12px);
     right: 16px;
     z-index: 200;
     display: inline-flex;
@@ -149,6 +156,18 @@ body {
     background: var(--hud-bg-hover);
     border-color: var(--hud-border-hover);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+#reset-pan-btn.is-lost {
+    background: rgba(145, 28, 18, 0.9);
+    border-color: var(--hud-accent-crimson-border);
+    color: #fff4ec;
+    box-shadow: 0 6px 22px rgba(145, 28, 18, 0.5);
+}
+
+#reset-pan-btn.is-lost:hover {
+    background: rgba(175, 34, 22, 0.96);
+    border-color: rgba(255, 130, 110, 0.65);
 }
 
 #reset-pan-btn:focus-visible {
@@ -551,6 +570,10 @@ body {
     display: none;
 }
 
+.mobile-overflow-item {
+    display: none;
+}
+
 .share-active-dot {
     display: none;
     width: 7px;
@@ -670,6 +693,8 @@ body {
     font-size: 13px;
     font-family: inherit;
     text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
     cursor: pointer;
     transition: background 0.15s;
     letter-spacing: 0.02em;
@@ -962,7 +987,7 @@ body {
 
 #menu-toggle {
     position: fixed;
-    top: 60px;
+    top: calc(var(--top-bar-offset) + 12px);
     left: 16px;
     z-index: 200;
     display: inline-flex;
@@ -1011,7 +1036,7 @@ body {
     transition: transform 0.28s ease;
     display: flex;
     flex-direction: column;
-    padding: 108px 16px 20px;
+    padding: calc(var(--top-bar-offset) + 60px) 16px 20px;
     border-right: 1px solid rgba(255, 200, 100, 0.15);
     box-shadow: 4px 0 20px rgba(0, 0, 0, 0.5);
 }
@@ -1555,7 +1580,7 @@ body {
 
 #edit-panel {
     position: fixed;
-    top: 105px;
+    top: calc(var(--top-bar-offset) + 57px);
     right: -420px;
     width: 340px;
     max-width: calc(100vw - 40px);
@@ -1565,7 +1590,7 @@ body {
     box-shadow: -3px 4px 24px rgba(0, 0, 0, 0.4);
     z-index: 250;
     transition: right 0.28s ease;
-    max-height: calc(100vh - 125px);
+    max-height: calc(100dvh - var(--top-bar-offset) - 73px);
     overflow-y: auto;
 }
 
@@ -1749,7 +1774,7 @@ body {
 
 #share-url-banner {
     position: fixed;
-    top: 48px;
+    top: var(--header-height);
     left: 0;
     width: 100%;
     height: 34px;
@@ -1809,30 +1834,10 @@ body {
     background: rgba(35, 110, 51, 0.9);
 }
 
-/* Shift fixed UI elements down when share banner is visible */
-.has-share-banner #menu-toggle,
-.has-share-banner #reset-pan-btn {
-    top: 94px;
-}
-
-.has-share-banner #edit-panel {
-    top: 139px;
-    max-height: calc(100vh - 159px);
-}
-
-@media (max-width: 600px) {
-    #share-url-banner {
-        top: 74px;
-    }
-
-    .has-share-banner #menu-toggle,
-    .has-share-banner #reset-pan-btn {
-        top: 120px;
-    }
-
-    .has-share-banner #edit-panel {
-        top: 164px;
-    }
+/* Shift fixed UI elements down when share banner is visible (CSS fallback before ResizeObserver) */
+.has-share-banner {
+    --share-banner-height: 34px;
+    --top-bar-offset: calc(var(--header-height) + var(--share-banner-height));
 }
 
 .toolbar-btn:disabled {
@@ -2127,6 +2132,20 @@ body {
 
     #auth-controls {
         justify-content: center;
+        width: 100%;
+        min-width: 0;
+    }
+
+    #auth-logged-in {
+        max-width: 100%;
+        min-width: 0;
+        gap: 6px;
+    }
+
+    #auth-username {
+        max-width: 150px;
+        min-width: 0;
+        font-size: 12.5px;
     }
 
     #auth-email {
@@ -2134,19 +2153,43 @@ body {
         font-size: 12px;
     }
 
-    /* Buttons that sit just below the header */
-    #menu-toggle,
-    #reset-pan-btn {
-        top: 86px;
+    .auth-btn {
+        padding: 5px 10px;
+        font-size: 12.5px;
+    }
+
+    /* Move Updates and Feedback into the header "..." overflow menu on mobile */
+    .header-updates-link,
+    #feedback-btn {
+        display: none;
+    }
+
+    .board-actions-menu .mobile-overflow-item {
+        display: inline-flex;
+        text-decoration: none;
+    }
+
+    /* Full-width notifications dropdown anchored below header so it never clips off-screen */
+    .notifications-dropdown {
+        position: fixed;
+        top: calc(var(--header-height) + 6px);
+        left: 10px;
+        right: 10px;
+        width: auto;
+        max-width: none;
     }
 
     #edit-panel {
-        top: 130px;
+        top: calc(var(--top-bar-offset) + 10px);
+        right: -100vw;
+        width: calc(100vw - 24px);
+        max-width: 360px;
+        max-height: calc(100dvh - var(--top-bar-offset) - 20px);
+        padding: 16px 18px 18px;
     }
 
-    /* Menu panel: more top padding to clear the taller header + toggle button */
-    #menu {
-        padding-top: 138px;
+    #edit-panel.open {
+        right: 12px;
     }
 
     /* Help modal full-screen on mobile */
@@ -2818,12 +2861,12 @@ body {
 
 @media (max-width: 600px) {
     #paypal-donate {
-        bottom: 12px;
-        right: 12px;
+        display: none;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
+    #canvas.canvas-animating,
     #board::before,
     .card,
     .note,

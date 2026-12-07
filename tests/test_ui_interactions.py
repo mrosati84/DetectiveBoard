@@ -1268,8 +1268,8 @@ def test_harmonized_hud_controls_editor_and_shared(
     # 1. Editor view: #menu-toggle and #reset-pan-btn use SVG icons, Dark Espresso Glass, and .has-share-banner offset
     page = _open_editor_page(browser, live_server, seed)
     try:
-        # Pan canvas to reveal #reset-pan-btn
-        page.evaluate("panX = 80; panY = 40; updateTransform();")
+        # Pan canvas away from fitted view to reveal #reset-pan-btn (Fit)
+        page.evaluate("panX += 120; panY += 60; updateTransform();")
         hud = page.evaluate(
             """() => {
                 const mt = document.getElementById('menu-toggle');
@@ -1292,7 +1292,7 @@ def test_harmonized_hud_controls_editor_and_shared(
         assert hud["mtHasSvg"] is True
         assert hud["rpHasSvg"] is True
         assert hud["mtText"] == "Boards"
-        assert hud["rpText"] == "Reset Pan"
+        assert hud["rpText"] == "Fit"
         assert "blur" in hud["mtBlur"]
         assert "blur" in hud["rpBlur"]
         # Seeded board is shared so .has-share-banner shifts both to top: 94px
@@ -1300,16 +1300,32 @@ def test_harmonized_hud_controls_editor_and_shared(
         assert hud["rpTop"] == "94px"
         assert hud["rpDisplay"] in ("flex", "inline-flex")
 
-        # Clicking Reset Pan hides it again
+        # Panning completely off-content switches the Fit button to "Back to board" (.is-lost)
+        page.evaluate("panX = -20000; panY = -20000; updateTransform();")
+        lost_hud = page.evaluate(
+            """() => {
+                const rp = document.getElementById('reset-pan-btn');
+                return {
+                    text: rp.textContent.trim(),
+                    isLost: rp.classList.contains('is-lost'),
+                    display: getComputedStyle(rp).display,
+                };
+            }"""
+        )
+        assert lost_hud["isLost"] is True
+        assert lost_hud["text"] == "Back to board"
+        assert lost_hud["display"] in ("flex", "inline-flex")
+
+        # Clicking Fit re-centers all cards and hides the button again
         page.click("#reset-pan-btn")
         assert page.evaluate("getComputedStyle(document.getElementById('reset-pan-btn')).display") == "none"
     finally:
         page.context.close()
 
-    # 2. Shared view: #reset-pan-btn also uses SVG icon and Dark Espresso Glass
+    # 2. Shared view: #reset-pan-btn (Fit) also uses SVG icon and Dark Espresso Glass
     shared_page = _open_shared_page(browser, live_server, seed)
     try:
-        shared_page.evaluate("panX = 60; panY = 30; updateTransform();")
+        shared_page.evaluate("panX += 120; panY += 60; updateTransform();")
         shared_hud = shared_page.evaluate(
             """() => {
                 const rp = document.getElementById('reset-pan-btn');
@@ -1324,7 +1340,7 @@ def test_harmonized_hud_controls_editor_and_shared(
             }"""
         )
         assert shared_hud["hasSvg"] is True
-        assert shared_hud["text"] == "Reset Pan"
+        assert shared_hud["text"] == "Fit"
         assert "blur" in shared_hud["blur"]
         assert shared_hud["display"] in ("flex", "inline-flex")
         assert shared_hud["top"] == "60px"
@@ -1333,3 +1349,161 @@ def test_harmonized_hud_controls_editor_and_shared(
         assert shared_page.evaluate("getComputedStyle(document.getElementById('reset-pan-btn')).display") == "none"
     finally:
         shared_page.context.close()
+
+
+def test_mobile_pinch_zoom_pivot_and_card_handoff(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    """Two-finger pinch keeps the world point under the fingers fixed even when panned,
+    and works even when initiated over a card."""
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        result = page.evaluate(
+            """() => {
+                const board = document.getElementById('board');
+                const card = document.querySelector('.card');
+                const rect = board.getBoundingClientRect();
+
+                // Start from a non-zero pan offset (where the old formula drifted severely)
+                panX = -300;
+                panY = -200;
+                zoom = 1;
+                updateTransform();
+
+                const midX = rect.left + 250;
+                const midY = rect.top + 300;
+                // World point under the midpoint before pinch
+                const worldXBefore = (midX - rect.left - panX) / zoom;
+                const worldYBefore = (midY - rect.top - panY) / zoom;
+
+                const makeTouch = (id, target, x, y) => new Touch({
+                    identifier: id,
+                    target,
+                    clientX: x,
+                    clientY: y,
+                    pageX: x,
+                    pageY: y,
+                });
+
+                // Start pinch with finger 1 on a card and finger 2 on the board (100px apart)
+                const t1Start = makeTouch(1, card, midX - 50, midY);
+                const t2Start = makeTouch(2, board, midX + 50, midY);
+                card.dispatchEvent(new TouchEvent('touchstart', {
+                    bubbles: true, cancelable: true,
+                    touches: [t1Start, t2Start],
+                    targetTouches: [t1Start],
+                    changedTouches: [t2Start],
+                }));
+
+                // Spread fingers to 200px apart (2x zoom) and shift midpoint by (+20, -15)
+                const newMidX = midX + 20;
+                const newMidY = midY - 15;
+                const t1Move = makeTouch(1, card, newMidX - 100, newMidY);
+                const t2Move = makeTouch(2, board, newMidX + 100, newMidY);
+                card.dispatchEvent(new TouchEvent('touchmove', {
+                    bubbles: true, cancelable: true,
+                    touches: [t1Move, t2Move],
+                    targetTouches: [t1Move],
+                    changedTouches: [t1Move, t2Move],
+                }));
+
+                // Where does the original world point now appear on screen?
+                const screenXAfter = rect.left + panX + worldXBefore * zoom;
+                const screenYAfter = rect.top + panY + worldYBefore * zoom;
+
+                card.dispatchEvent(new TouchEvent('touchend', {
+                    bubbles: true, cancelable: true,
+                    touches: [],
+                    targetTouches: [],
+                    changedTouches: [t1Move, t2Move],
+                }));
+
+                return {
+                    zoom,
+                    errX: Math.abs(screenXAfter - newMidX),
+                    errY: Math.abs(screenYAfter - newMidY),
+                };
+            }"""
+        )
+        assert result["zoom"] == pytest.approx(2.0, abs=0.01)
+        assert result["errX"] < 0.5
+        assert result["errY"] < 0.5
+    finally:
+        page.context.close()
+
+
+def test_new_item_placement_centered_and_cascading(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    """Toolbar-created cards and notes spawn centered in the safe viewport and
+    cascade deterministically when consecutive items are created without moving."""
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        # Pan to a clean empty area so we test centering + cascade cleanly
+        page.evaluate("panX = -3000; panY = -3000; zoom = 1; updateTransform();")
+
+        # Create 2 consecutive cards via toolbar
+        for title in ("Centered Card 1", "Centered Card 2"):
+            page.click("#add-card-btn")
+            page.fill("#card-title", title)
+            page.click("#card-form button[type='submit']")
+            page.wait_for_function(
+                f"Array.from(document.querySelectorAll('.card-title')).some(el => el.textContent === {title!r})"
+            )
+
+        # Create a note via toolbar in the same view
+        page.click("#add-note-btn")
+        page.fill("#note-content", "Centered Note 1")
+        page.click("#note-form button[type='submit']")
+        page.wait_for_function(
+            "Array.from(document.querySelectorAll('.note-text')).some(el => el.textContent === 'Centered Note 1')"
+        )
+
+        positions = page.evaluate(
+            """() => {
+                const boardRect = document.getElementById('board').getBoundingClientRect();
+                const headerBottom = document.getElementById('auth-header').getBoundingClientRect().bottom;
+                const toolbarTop = document.getElementById('toolbar').getBoundingClientRect().top;
+                const byTitle = (t) => {
+                    const titleEl = Array.from(document.querySelectorAll('.card-title')).find(el => el.textContent === t);
+                    const cardEl = titleEl.closest('.card');
+                    return {
+                        x: parseFloat(cardEl.style.left),
+                        y: parseFloat(cardEl.style.top),
+                        rect: cardEl.getBoundingClientRect(),
+                    };
+                };
+                const noteEl = Array.from(document.querySelectorAll('.note')).find(el => el.textContent.includes('Centered Note 1'));
+                return {
+                    boardW: boardRect.width,
+                    headerBottom,
+                    toolbarTop,
+                    c1: byTitle('Centered Card 1'),
+                    c2: byTitle('Centered Card 2'),
+                    n1: {
+                        x: parseFloat(noteEl.style.left),
+                        y: parseFloat(noteEl.style.top),
+                        rect: noteEl.getBoundingClientRect(),
+                    },
+                };
+            }"""
+        )
+
+        # First card is inside the safe viewport bounds (below header, above toolbar, within horizontal bounds)
+        assert positions["c1"]["rect"]["left"] >= 0
+        assert positions["c1"]["rect"]["right"] <= positions["boardW"]
+        assert positions["c1"]["rect"]["top"] >= positions["headerBottom"]
+        assert positions["c1"]["rect"]["bottom"] <= positions["toolbarTop"]
+
+        # Second card cascades deterministically by (+28, +28)
+        assert positions["c2"]["x"] - positions["c1"]["x"] == 28
+        assert positions["c2"]["y"] - positions["c1"]["y"] == 28
+
+        # Note is also inside the safe viewport bounds
+        assert positions["n1"]["rect"]["left"] >= 0
+        assert positions["n1"]["rect"]["right"] <= positions["boardW"]
+        assert positions["n1"]["rect"]["top"] >= positions["headerBottom"]
+    finally:
+        page.context.close()

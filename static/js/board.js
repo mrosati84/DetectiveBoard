@@ -212,12 +212,7 @@ let editingCardId = null;
 let pendingCreatePos = null;
 let pendingNoteCreatePos = null;
 
-// ---- Pan / Zoom state ----
-let panX = 0;
-let panY = 0;
-let zoom = 1;
-const MIN_ZOOM = 0.15;
-const MAX_ZOOM = 4;
+// ---- Pan / Zoom state (managed in viewport.js: panX, panY, zoom, MIN_ZOOM, MAX_ZOOM) ----
 
 // ---- Yarn spotlight & interaction state ----
 const YARN_HOVER_DELAY_MS = 100;
@@ -334,11 +329,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const svg = document.getElementById('connections-svg');
         if (e.target !== board && e.target !== canvas && e.target !== svg && !e.target.classList.contains('yarn-hit')) return;
         const rect = board.getBoundingClientRect();
-        pendingCreatePos = {
-            x: (e.clientX - rect.left - panX) / zoom,
-            y: (e.clientY - rect.top - panY) / zoom,
-        };
-        openModal();
+        const worldX = (e.clientX - rect.left - panX) / zoom;
+        const worldY = (e.clientY - rect.top - panY) / zoom;
+        if (e.shiftKey) {
+            pendingNoteCreatePos = {
+                x: worldX - 80,
+                y: worldY - 65,
+            };
+            openNoteModal();
+        } else {
+            pendingCreatePos = {
+                x: worldX - 105,
+                y: worldY - 16,
+            };
+            openModal();
+        }
     });
 
     document.getElementById('board').addEventListener('pointermove', (e) => {
@@ -350,138 +355,12 @@ document.addEventListener('DOMContentLoaded', () => {
         window.DetectiveRealtime.emitCursorMove(currentBoardId, x, y);
     });
 
-    // Middle mouse button pan
-    document.getElementById('board').addEventListener('mousedown', (e) => {
-        if (e.button !== 1) return;
-        e.preventDefault();
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const startPanX = panX;
-        const startPanY = panY;
-        isPanning = true;
-        clearYarnSpotlight();
-        document.getElementById('board').classList.add('panning');
-
-        function onMouseMove(e) {
-            panX = startPanX + (e.clientX - startX);
-            panY = startPanY + (e.clientY - startY);
-            updateTransform();
-        }
-        function onMouseUp() {
-            isPanning = false;
-            document.getElementById('board').classList.remove('panning');
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-        }
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
+    // Viewport pan / wheel zoom / mobile touch pan & pinch-zoom (viewport.js)
+    initViewportInteractions({
+        allowSingleFingerOnItems: false,
+        onPanStateChange: (panning) => { isPanning = panning; },
+        onInteractionStart: clearYarnSpotlight,
     });
-
-    // Scroll wheel: pan (two-finger swipe) or zoom (ctrl+scroll / pinch)
-    document.getElementById('board').addEventListener('wheel', (e) => {
-        e.preventDefault();
-        clearYarnSpotlight();
-        if (e.ctrlKey) {
-            const board = document.getElementById('board');
-            const rect = board.getBoundingClientRect();
-            const mouseX = e.clientX - rect.left;
-            const mouseY = e.clientY - rect.top;
-
-            const factor = e.deltaY < 0 ? 1.1 : 0.9;
-            const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
-
-            panX = mouseX - (mouseX - panX) * (newZoom / zoom);
-            panY = mouseY - (mouseY - panY) * (newZoom / zoom);
-            zoom = newZoom;
-        } else {
-            panX -= e.deltaX;
-            panY -= e.deltaY;
-        }
-        updateTransform();
-    }, { passive: false });
-
-    // Touch pan / pinch-zoom on the board background
-    (function () {
-        const board = document.getElementById('board');
-        let touchState = null;
-
-        board.addEventListener('touchstart', (e) => {
-            if (e.target.closest('.card') || e.target.closest('.note')) return;
-            e.preventDefault();
-            if (e.touches.length === 1) {
-                isPanning = true;
-                clearYarnSpotlight();
-                touchState = {
-                    type: 'pan',
-                    startX: e.touches[0].clientX,
-                    startY: e.touches[0].clientY,
-                    startPanX: panX,
-                    startPanY: panY,
-                };
-            } else if (e.touches.length === 2) {
-                isPanning = true;
-                clearYarnSpotlight();
-                const t1 = e.touches[0], t2 = e.touches[1];
-                touchState = {
-                    type: 'pinch',
-                    startDist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY),
-                    startMidX: (t1.clientX + t2.clientX) / 2,
-                    startMidY: (t1.clientY + t2.clientY) / 2,
-                    startPanX: panX,
-                    startPanY: panY,
-                    startZoom: zoom,
-                };
-            }
-        }, { passive: false });
-
-        board.addEventListener('touchmove', (e) => {
-            if (!touchState) return;
-            if (e.target.closest('.card') || e.target.closest('.note')) return;
-            e.preventDefault();
-            if (e.touches.length === 1 && touchState.type === 'pan') {
-                panX = touchState.startPanX + (e.touches[0].clientX - touchState.startX);
-                panY = touchState.startPanY + (e.touches[0].clientY - touchState.startY);
-                updateTransform();
-            } else if (e.touches.length === 2 && touchState.type === 'pinch') {
-                const t1 = e.touches[0], t2 = e.touches[1];
-                const newDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-                const newMidX = (t1.clientX + t2.clientX) / 2;
-                const newMidY = (t1.clientY + t2.clientY) / 2;
-                const rect = board.getBoundingClientRect();
-                const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, touchState.startZoom * (newDist / touchState.startDist)));
-                const boardMidX = touchState.startMidX - rect.left;
-                const boardMidY = touchState.startMidY - rect.top;
-                panX = touchState.startPanX + boardMidX * (1 - newZoom / touchState.startZoom) + (newMidX - touchState.startMidX);
-                panY = touchState.startPanY + boardMidY * (1 - newZoom / touchState.startZoom) + (newMidY - touchState.startMidY);
-                zoom = newZoom;
-                updateTransform();
-            }
-        }, { passive: false });
-
-        board.addEventListener('touchend', (e) => {
-            if (!touchState) return;
-            e.preventDefault();
-            if (e.touches.length === 0) {
-                touchState = null;
-                isPanning = false;
-            } else if (e.touches.length === 1) {
-                // Lifted one finger during pinch — restart as single-finger pan
-                touchState = {
-                    type: 'pan',
-                    startX: e.touches[0].clientX,
-                    startY: e.touches[0].clientY,
-                    startPanX: panX,
-                    startPanY: panY,
-                };
-            }
-        }, { passive: false });
-
-        board.addEventListener('touchcancel', () => {
-            if (!touchState) return;
-            touchState = null;
-            isPanning = false;
-        });
-    })();
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Delete' || e.key === 'Del') {
@@ -521,24 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// ---- Pan / Zoom ----
-
-function updateTransform() {
-    document.getElementById('canvas').style.transform =
-        `translate(${panX}px, ${panY}px) scale(${zoom})`;
-    const cursorsLayer = document.getElementById('cursors-layer');
-    if (cursorsLayer) {
-        cursorsLayer.style.setProperty('--canvas-zoom', String(zoom));
-    }
-    document.getElementById('reset-pan-btn').style.display =
-        (panX !== 0 || panY !== 0) ? 'inline-flex' : 'none';
-}
-
-function resetPan() {
-    panX = 0;
-    panY = 0;
-    updateTransform();
-}
+// ---- Pan / Zoom (updateTransform, fitToContent, resetPan defined in viewport.js) ----
 
 // ---- Menu ----
 
@@ -804,6 +666,8 @@ async function loadBoard(boardId) {
     updateHeaderBoardActions();
     updateShareButton();
     updateCollaborateButton();
+    syncHeaderMetrics();
+    fitToContent({ animate: false });
 
     if (window.DetectiveRealtime) {
         window.DetectiveRealtime.joinBoard(boardId);
@@ -834,6 +698,10 @@ function clearBoard() {
     document.getElementById('collaborate-btn').style.display = 'none';
     updateHeaderBoardActions();
     updateShareBanner();
+    panX = 0;
+    panY = 0;
+    zoom = 1;
+    updateTransform();
 }
 
 // ---- Stacking order (unified z_index via DOM order inside #canvas) ----
@@ -1004,12 +872,9 @@ async function onCreateCard(e) {
         x = pendingCreatePos.x;
         y = pendingCreatePos.y;
     } else {
-        const viewW = window.innerWidth / zoom;
-        const viewH = window.innerHeight / zoom;
-        const originX = -panX / zoom;
-        const originY = -panY / zoom;
-        x = originX + Math.max(20, viewW * 0.1) + Math.random() * Math.max(100, viewW * 0.7);
-        y = originY + Math.max(20, viewH * 0.1) + Math.random() * Math.max(100, viewH * 0.6);
+        const pos = computeNewItemPosition(210, 130);
+        x = pos.x;
+        y = pos.y;
     }
     fd.append('pos_x', x.toFixed(0));
     fd.append('pos_y', y.toFixed(0));
@@ -1028,6 +893,7 @@ async function onCreateCard(e) {
     const cardData = await res.json();
     closeModal();
     addCard(cardData);
+    updateFitButtonState();
 }
 
 // ---- Drag & drop ----
@@ -1098,7 +964,10 @@ function makeDraggable(el, card) {
         let zIndexChanged = false;
 
         function onTouchMove(e) {
-            if (!e.touches.length) return;
+            if (e.touches.length !== 1) {
+                cancelTouchDrag();
+                return;
+            }
             e.preventDefault();
             const t = e.touches[0];
             const dx = t.clientX - startX;
@@ -1123,11 +992,24 @@ function makeDraggable(el, card) {
         }
 
         function cleanupTouchDrag() {
+            setActiveTouchDragCanceller(null);
             document.removeEventListener('touchmove', onTouchMove);
             document.removeEventListener('touchend', onTouchEnd);
             document.removeEventListener('touchcancel', onTouchCancel);
             el.classList.remove('dragging');
             isDraggingItem = false;
+        }
+
+        function cancelTouchDrag() {
+            const wasDragging = isDragging;
+            cleanupTouchDrag();
+            if (wasDragging) {
+                card.pos_x = startPosX;
+                card.pos_y = startPosY;
+                el.style.left = card.pos_x + 'px';
+                el.style.top = card.pos_y + 'px';
+                renderConnections();
+            }
         }
 
         function onTouchEnd() {
@@ -1146,6 +1028,7 @@ function makeDraggable(el, card) {
             }
         }
 
+        setActiveTouchDragCanceller(cancelTouchDrag);
         document.addEventListener('touchmove', onTouchMove, { passive: false });
         document.addEventListener('touchend', onTouchEnd);
         document.addEventListener('touchcancel', onTouchCancel);
@@ -1670,7 +1553,10 @@ function makeNoteDraggable(el, note) {
         let zIndexChanged = false;
 
         function onTouchMove(e) {
-            if (!e.touches.length) return;
+            if (e.touches.length !== 1) {
+                cancelTouchDrag();
+                return;
+            }
             e.preventDefault();
             const t = e.touches[0];
             const dx = t.clientX - startX;
@@ -1694,11 +1580,23 @@ function makeNoteDraggable(el, note) {
         }
 
         function cleanupTouchDrag() {
+            setActiveTouchDragCanceller(null);
             document.removeEventListener('touchmove', onTouchMove);
             document.removeEventListener('touchend', onTouchEnd);
             document.removeEventListener('touchcancel', onTouchCancel);
             el.classList.remove('dragging');
             isDraggingItem = false;
+        }
+
+        function cancelTouchDrag() {
+            const wasDragging = isDragging;
+            cleanupTouchDrag();
+            if (wasDragging) {
+                note.pos_x = startPosX;
+                note.pos_y = startPosY;
+                el.style.left = note.pos_x + 'px';
+                el.style.top = note.pos_y + 'px';
+            }
         }
 
         function onTouchEnd() {
@@ -1717,6 +1615,7 @@ function makeNoteDraggable(el, note) {
             }
         }
 
+        setActiveTouchDragCanceller(cancelTouchDrag);
         document.addEventListener('touchmove', onTouchMove, { passive: false });
         document.addEventListener('touchend', onTouchEnd);
         document.addEventListener('touchcancel', onTouchCancel);
@@ -1748,12 +1647,9 @@ async function onCreateNote(e) {
         x = pendingNoteCreatePos.x;
         y = pendingNoteCreatePos.y;
     } else {
-        const viewW = window.innerWidth / zoom;
-        const viewH = window.innerHeight / zoom;
-        const originX = -panX / zoom;
-        const originY = -panY / zoom;
-        x = originX + Math.max(20, viewW * 0.1) + Math.random() * Math.max(100, viewW * 0.7);
-        y = originY + Math.max(20, viewH * 0.1) + Math.random() * Math.max(100, viewH * 0.6);
+        const pos = computeNewItemPosition(160, 130);
+        x = pos.x;
+        y = pos.y;
     }
 
     const res = await fetch(`/api/boards/${currentBoardId}/notes`, {
@@ -1766,6 +1662,7 @@ async function onCreateNote(e) {
         const noteData = await res.json();
         closeNoteModal();
         addNote(noteData);
+        updateFitButtonState();
     }
 }
 
@@ -1979,6 +1876,7 @@ function updateShareBanner() {
         banner.style.display = 'none';
         document.body.classList.remove('has-share-banner');
     }
+    syncHeaderMetrics();
 }
 
 async function copyShareBannerUrl() {

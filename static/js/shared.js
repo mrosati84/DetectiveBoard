@@ -1,12 +1,7 @@
 // ---- Shared board (read-only) ----
 
 const TOKEN_KEY = 'db_token';
-const MIN_ZOOM = 0.15;
-const MAX_ZOOM = 4;
-
-let panX = 0;
-let panY = 0;
-let zoom = 1;
+// Pan / Zoom state (panX, panY, zoom, MIN_ZOOM, MAX_ZOOM) managed in viewport.js
 
 let cards = [];
 
@@ -148,6 +143,8 @@ async function initBoard() {
     cards = data.cards;
     renderBoardItems(data.cards || [], data.notes || []);
     renderConnections(data.connections, data.cards);
+    syncHeaderMetrics();
+    fitToContent({ animate: false });
 }
 
 // ---- Rendering ----
@@ -320,20 +317,7 @@ function renderConnections(connections, cardsData) {
     });
 }
 
-// ---- Pan / Zoom ----
-
-function updateTransform() {
-    document.getElementById('canvas').style.transform =
-        `translate(${panX}px, ${panY}px) scale(${zoom})`;
-    document.getElementById('reset-pan-btn').style.display =
-        (panX !== 0 || panY !== 0) ? 'inline-flex' : 'none';
-}
-
-function resetPan() {
-    panX = 0;
-    panY = 0;
-    updateTransform();
-}
+// ---- Pan / Zoom (updateTransform, fitToContent, resetPan defined in viewport.js) ----
 
 // ---- Init ----
 
@@ -358,133 +342,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Middle mouse button pan
-    document.getElementById('board').addEventListener('mousedown', (e) => {
-        if (e.button !== 1) return;
-        e.preventDefault();
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const startPanX = panX;
-        const startPanY = panY;
-        isPanning = true;
-        clearYarnSpotlight();
-        document.getElementById('board').classList.add('panning');
-
-        function onMouseMove(e) {
-            panX = startPanX + (e.clientX - startX);
-            panY = startPanY + (e.clientY - startY);
-            updateTransform();
-        }
-        function onMouseUp() {
-            isPanning = false;
-            document.getElementById('board').classList.remove('panning');
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-        }
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
+    // Viewport pan / wheel zoom / mobile touch pan & pinch-zoom (viewport.js)
+    initViewportInteractions({
+        allowSingleFingerOnItems: true,
+        onPanStateChange: (panning) => { isPanning = panning; },
+        onInteractionStart: clearYarnSpotlight,
     });
-
-    // Scroll wheel: pan (two-finger swipe) or zoom (ctrl+scroll / pinch)
-    document.getElementById('board').addEventListener('wheel', (e) => {
-        e.preventDefault();
-        clearYarnSpotlight();
-        if (e.ctrlKey) {
-            const board = document.getElementById('board');
-            const rect = board.getBoundingClientRect();
-            const mouseX = e.clientX - rect.left;
-            const mouseY = e.clientY - rect.top;
-
-            const factor = e.deltaY < 0 ? 1.1 : 0.9;
-            const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
-
-            panX = mouseX - (mouseX - panX) * (newZoom / zoom);
-            panY = mouseY - (mouseY - panY) * (newZoom / zoom);
-            zoom = newZoom;
-        } else {
-            panX -= e.deltaX;
-            panY -= e.deltaY;
-        }
-        updateTransform();
-    }, { passive: false });
-
-    // Touch pan / pinch-zoom on the board background
-    (function () {
-        const board = document.getElementById('board');
-        let touchState = null;
-
-        board.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            if (e.touches.length === 1) {
-                isPanning = true;
-                clearYarnSpotlight();
-                touchState = {
-                    type: 'pan',
-                    startX: e.touches[0].clientX,
-                    startY: e.touches[0].clientY,
-                    startPanX: panX,
-                    startPanY: panY,
-                };
-            } else if (e.touches.length === 2) {
-                isPanning = true;
-                clearYarnSpotlight();
-                const t1 = e.touches[0], t2 = e.touches[1];
-                touchState = {
-                    type: 'pinch',
-                    startDist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY),
-                    startMidX: (t1.clientX + t2.clientX) / 2,
-                    startMidY: (t1.clientY + t2.clientY) / 2,
-                    startPanX: panX,
-                    startPanY: panY,
-                    startZoom: zoom,
-                };
-            }
-        }, { passive: false });
-
-        board.addEventListener('touchmove', (e) => {
-            if (!touchState) return;
-            e.preventDefault();
-            if (e.touches.length === 1 && touchState.type === 'pan') {
-                panX = touchState.startPanX + (e.touches[0].clientX - touchState.startX);
-                panY = touchState.startPanY + (e.touches[0].clientY - touchState.startY);
-                updateTransform();
-            } else if (e.touches.length === 2 && touchState.type === 'pinch') {
-                const t1 = e.touches[0], t2 = e.touches[1];
-                const newDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-                const newMidX = (t1.clientX + t2.clientX) / 2;
-                const newMidY = (t1.clientY + t2.clientY) / 2;
-                const rect = board.getBoundingClientRect();
-                const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, touchState.startZoom * (newDist / touchState.startDist)));
-                const boardMidX = touchState.startMidX - rect.left;
-                const boardMidY = touchState.startMidY - rect.top;
-                panX = touchState.startPanX + boardMidX * (1 - newZoom / touchState.startZoom) + (newMidX - touchState.startMidX);
-                panY = touchState.startPanY + boardMidY * (1 - newZoom / touchState.startZoom) + (newMidY - touchState.startMidY);
-                zoom = newZoom;
-                updateTransform();
-            }
-        }, { passive: false });
-
-        board.addEventListener('touchend', (e) => {
-            if (!touchState) return;
-            e.preventDefault();
-            if (e.touches.length === 0) {
-                touchState = null;
-                isPanning = false;
-            } else if (e.touches.length === 1) {
-                touchState = {
-                    type: 'pan',
-                    startX: e.touches[0].clientX,
-                    startY: e.touches[0].clientY,
-                    startPanX: panX,
-                    startPanY: panY,
-                };
-            }
-        }, { passive: false });
-
-        board.addEventListener('touchcancel', () => {
-            if (!touchState) return;
-            touchState = null;
-            isPanning = false;
-        });
-    })();
 });
