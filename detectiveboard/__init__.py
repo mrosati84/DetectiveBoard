@@ -37,10 +37,12 @@ def create_app() -> Flask:
         static_folder=str(BASE_DIR / "static"),
         template_folder=str(BASE_DIR / "templates"),
     )
-    # Railway's edge proxy rewrites Host; trust its X-Forwarded-Host/-Proto so
-    # request.host and request.scheme reflect what the client asked for.
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
     load_config(app)
+    proxy_hops = cast("int", app.config["TRUSTED_PROXY_HOPS"])
+    # Railway's edge proxy forwards client IP, scheme, and Host; trust its
+    # X-Forwarded-For/-Proto/-Host headers so request.remote_addr (used by
+    # Flask-Limiter), request.scheme, and request.host reflect the client.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxy_hops, x_proto=1, x_host=1)
     limiter.init_app(app)
     socketio.init_app(
         app,
