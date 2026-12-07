@@ -84,7 +84,9 @@ def test_socketio_client_vendored_and_included(client: FlaskClient) -> None:
     assert res.status_code == 200
     html = res.get_data(as_text=True)
     assert "/static/js/vendor/socket.io.min.js" in html
-    assert "/static/js/realtime.js" in html
+    assert '<script type="module" src="/static/js/board.js">' in html
+    board_source = client.get("/static/js/board.js").get_data(as_text=True)
+    assert "from './realtime.js'" in board_source
 
 
 # ---------------------------------------------------------------------------

@@ -18,9 +18,10 @@ FONT_FILES = (
 def test_board_page_loads_vendor_scripts_before_export_js(client: FlaskClient) -> None:
     html = client.get("/board").get_data(as_text=True)
     positions = [html.index(f'src="{src}"') for src in VENDOR_SCRIPTS]
-    board_js = html.index('src="/static/js/board.js"')
-    export_js = html.index('src="/static/js/export.js"')
-    assert max(positions) < board_js < export_js
+    board_js = html.index('<script type="module" src="/static/js/board.js">')
+    assert max(positions) < board_js
+    board_source = client.get("/static/js/board.js").get_data(as_text=True)
+    assert "from './export.js'" in board_source
 
 
 def test_board_page_has_export_button_and_modal(client: FlaskClient) -> None:

@@ -9,18 +9,18 @@
     <div id="auth-controls">
         <span id="shared-badge">&#128279; View only</span>
         <div id="auth-logged-out">
-            <button class="auth-btn" onclick="openRegisterModal()">Sign up</button>
-            <button class="auth-btn auth-btn-primary" onclick="openLoginModal()">Log in</button>
+            <button type="button" class="auth-btn" data-action="open-register-modal">Sign up</button>
+            <button type="button" class="auth-btn auth-btn-primary" data-action="open-login-modal">Log in</button>
         </div>
         <div id="auth-logged-in" style="display:none;">
             <span id="auth-username"></span>
-            <button class="auth-btn" onclick="window.location.href='/board'">My boards</button>
+            <button type="button" class="auth-btn" data-action="my-boards">My boards</button>
         </div>
     </div>
 </header>
 
 <!-- Cork board -->
-<div id="board">
+<div id="board" data-share-token="{{ token }}">
     <div id="canvas">
         <svg id="connections-svg" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
@@ -28,7 +28,7 @@
 </div>
 
 <!-- Fit view button -->
-<button type="button" id="reset-pan-btn" class="hud-floating-btn" onclick="fitToContent({ animate: true })" title="Fit board to view" style="display:none;">
+<button type="button" id="reset-pan-btn" class="hud-floating-btn" data-action="fit-to-content" title="Fit board to view" style="display:none;">
     <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M15 3h6v6"></path>
@@ -54,11 +54,11 @@
             </div>
             <p id="login-error" class="auth-error"></p>
             <div class="modal-actions">
-                <button type="button" class="btn-secondary" onclick="closeLoginModal()">Cancel</button>
+                <button type="button" class="btn-secondary" data-action="close-login-modal">Cancel</button>
                 <button type="submit" class="btn-primary">Log in</button>
             </div>
         </form>
-        <p class="auth-switch">Don't have an account? <a href="#" onclick="closeLoginModal(); openRegisterModal(); return false;">Sign up</a></p>
+        <p class="auth-switch">Don't have an account? <a href="#" data-action="switch-to-register">Sign up</a></p>
     </div>
 </div>
 
@@ -77,19 +77,15 @@
             </div>
             <p id="register-error" class="auth-error"></p>
             <div class="modal-actions">
-                <button type="button" class="btn-secondary" onclick="closeRegisterModal()">Cancel</button>
+                <button type="button" class="btn-secondary" data-action="close-register-modal">Cancel</button>
                 <button type="submit" class="btn-primary">Sign up</button>
             </div>
         </form>
-        <p class="auth-switch">Already have an account? <a href="#" onclick="closeRegisterModal(); openLoginModal(); return false;">Log in</a></p>
+        <p class="auth-switch">Already have an account? <a href="#" data-action="switch-to-login">Log in</a></p>
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script>
-    window.SHARE_TOKEN = {{ token | tojson }};
-</script>
-<script src="{{ url_for('static', filename='js/viewport.js') }}"></script>
-<script src="{{ url_for('static', filename='js/shared.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/shared.js') }}"></script>
 {% endblock %}

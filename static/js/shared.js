@@ -1,8 +1,16 @@
 // ---- Shared board (read-only) ----
 
-// Pan / Zoom state (panX, panY, zoom, MIN_ZOOM, MAX_ZOOM) managed in viewport.js
+import {
+    syncHeaderMetrics,
+    fitToContent,
+    initViewportInteractions,
+} from './viewport.js';
 
 let cards = [];
+
+export function getCards() {
+    return cards;
+}
 
 // ---- Yarn spotlight & interaction state ----
 const YARN_HOVER_DELAY_MS = 100;
@@ -125,8 +133,9 @@ async function handleRegister(e) {
 // ---- Board loading ----
 
 async function initBoard() {
-    const token = window.SHARE_TOKEN;
-    const res = await fetch(`/api/share/${token}`);
+    const boardEl = document.getElementById('board');
+    const token = boardEl ? boardEl.dataset.shareToken : '';
+    const res = await fetch(`/api/share/${encodeURIComponent(token)}`);
     if (!res.ok) {
         window.location.href = '/';
         return;
@@ -221,7 +230,7 @@ function renderBoardItems(cardsData, notesData) {
     });
 }
 
-function renderConnections(connections, cardsData) {
+export function renderConnections(connections, cardsData = cards) {
     clearYarnSpotlight();
     const svg = document.getElementById('connections-svg');
     svg.innerHTML = '';
@@ -309,13 +318,32 @@ function renderConnections(connections, cardsData) {
     });
 }
 
-// ---- Pan / Zoom (updateTransform, fitToContent, resetPan defined in viewport.js) ----
+// ---- Action delegation ----
+
+const SHARED_ACTIONS = {
+    'open-register-modal': () => openRegisterModal(),
+    'open-login-modal': () => openLoginModal(),
+    'close-login-modal': () => closeLoginModal(),
+    'close-register-modal': () => closeRegisterModal(),
+    'switch-to-register': (e) => { e.preventDefault(); closeLoginModal(); openRegisterModal(); },
+    'switch-to-login': (e) => { e.preventDefault(); closeRegisterModal(); openLoginModal(); },
+    'my-boards': () => { window.location.href = '/board'; },
+    'fit-to-content': () => fitToContent({ animate: true }),
+};
 
 // ---- Init ----
 
 document.addEventListener('DOMContentLoaded', () => {
     checkAuth();
     initBoard();
+
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-action]');
+        if (trigger) {
+            const handler = SHARED_ACTIONS[trigger.dataset.action];
+            if (handler) handler(e);
+        }
+    });
 
     document.getElementById('login-form').addEventListener('submit', handleLogin);
     document.getElementById('register-form').addEventListener('submit', handleRegister);

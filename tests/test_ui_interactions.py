@@ -425,7 +425,7 @@ def test_yarn_spotlight_dimming_elevation_and_chrome(
             assert styles["menu"]["zIndex"] >= 190
 
             # Verify open modal also stays undimmed above #board
-            page.evaluate("openHelpModal()")
+            page.evaluate("async () => (await import('/static/js/board/modals.js')).openHelpModal()")
             modal_style = page.evaluate(
                 """() => {
                     const m = document.getElementById('help-modal-overlay');
@@ -473,9 +473,11 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
             timeout=1000,
         )
         if view_mode == "editor":
-            page.evaluate("renderConnections()")
+            page.evaluate("async () => (await import('/static/js/board/yarn.js')).renderConnections()")
         else:
-            page.evaluate("renderConnections([], cards)")
+            page.evaluate(
+                "async () => { const m = await import('/static/js/shared.js'); m.renderConnections([], m.getCards()); }"
+            )
         assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
         assert page.evaluate("document.querySelectorAll('.spotlight-connected, .yarn-hovered').length") == 0
 
@@ -492,7 +494,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         )
         page.mouse.wheel(0, 20)
         assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
-        page.evaluate("resetPan()")
+        page.evaluate("async () => (await import('/static/js/viewport.js')).resetPan()")
 
         # 3. Middle-mouse pan clears active spotlight & suppresses spotlight while panning
         pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
@@ -510,7 +512,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         time.sleep(0.15)
         assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
         page.mouse.up(button="middle")
-        page.evaluate("resetPan()")
+        page.evaluate("async () => (await import('/static/js/viewport.js')).resetPan()")
 
         if view_mode == "editor":
             # 4. Card drag suppresses spotlight
@@ -558,7 +560,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
             # Double-click .yarn-hit opens create card modal
             page.mouse.dblclick(yarn2_pt["x"], yarn2_pt["y"])
             assert page.evaluate("document.getElementById('modal-overlay').classList.contains('open')") is True
-            page.evaluate("closeModal()")
+            page.evaluate("async () => (await import('/static/js/board/cards.js')).closeModal()")
     finally:
         page.context.close()
 
@@ -828,7 +830,8 @@ def test_export_strips_spotlight_and_drag_ui_state(
         # Allow the ~160ms dimming CSS transitions to complete before reading final computed styles
         time.sleep(0.24)
         cleanup = page.evaluate(
-            """() => {
+            """async () => {
+                const { buildExportStage, computeExportBounds } = await import('/static/js/export.js');
                 document.querySelector('.card').classList.add('dragging', 'selected');
                 const stage = buildExportStage(computeExportBounds(), false, 1);
                 return {
@@ -1074,7 +1077,8 @@ def test_shared_view_and_export_preserve_z_index_stacking_order(
     editor_page = _open_editor_page(browser, live_server, {"token": token, "board_id": board_id})
     try:
         export_order = editor_page.evaluate(
-            """() => {
+            """async () => {
+                const { buildExportStage, computeExportBounds } = await import('/static/js/export.js');
                 const stage = buildExportStage(computeExportBounds(), false, 1);
                 const clonedCanvas = stage.firstElementChild;
                 const order = [];
@@ -1288,7 +1292,14 @@ def test_harmonized_hud_controls_editor_and_shared(
     page = _open_editor_page(browser, live_server, seed)
     try:
         # Pan canvas away from fitted view to reveal #reset-pan-btn (Fit)
-        page.evaluate("panX += 120; panY += 60; updateTransform();")
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX += 120;
+                vp.viewport.panY += 60;
+                vp.updateTransform();
+            }"""
+        )
         hud = page.evaluate(
             """() => {
                 const mt = document.getElementById('menu-toggle');
@@ -1320,7 +1331,14 @@ def test_harmonized_hud_controls_editor_and_shared(
         assert hud["rpDisplay"] in ("flex", "inline-flex")
 
         # Panning completely off-content switches the Fit button to "Back to board" (.is-lost)
-        page.evaluate("panX = -20000; panY = -20000; updateTransform();")
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = -20000;
+                vp.viewport.panY = -20000;
+                vp.updateTransform();
+            }"""
+        )
         lost_hud = page.evaluate(
             """() => {
                 const rp = document.getElementById('reset-pan-btn');
@@ -1344,7 +1362,14 @@ def test_harmonized_hud_controls_editor_and_shared(
     # 2. Shared view: #reset-pan-btn (Fit) also uses SVG icon and Dark Espresso Glass
     shared_page = _open_shared_page(browser, live_server, seed)
     try:
-        shared_page.evaluate("panX += 120; panY += 60; updateTransform();")
+        shared_page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX += 120;
+                vp.viewport.panY += 60;
+                vp.updateTransform();
+            }"""
+        )
         shared_hud = shared_page.evaluate(
             """() => {
                 const rp = document.getElementById('reset-pan-btn');
@@ -1379,22 +1404,23 @@ def test_mobile_pinch_zoom_pivot_and_card_handoff(
     page = _open_editor_page(browser, live_server, seed)
     try:
         result = page.evaluate(
-            """() => {
+            """async () => {
+                const { viewport, updateTransform } = await import('/static/js/viewport.js');
                 const board = document.getElementById('board');
                 const card = document.querySelector('.card');
                 const rect = board.getBoundingClientRect();
 
                 // Start from a non-zero pan offset (where the old formula drifted severely)
-                panX = -300;
-                panY = -200;
-                zoom = 1;
+                viewport.panX = -300;
+                viewport.panY = -200;
+                viewport.zoom = 1;
                 updateTransform();
 
                 const midX = rect.left + 250;
                 const midY = rect.top + 300;
                 // World point under the midpoint before pinch
-                const worldXBefore = (midX - rect.left - panX) / zoom;
-                const worldYBefore = (midY - rect.top - panY) / zoom;
+                const worldXBefore = (midX - rect.left - viewport.panX) / viewport.zoom;
+                const worldYBefore = (midY - rect.top - viewport.panY) / viewport.zoom;
 
                 const makeTouch = (id, target, x, y) => new Touch({
                     identifier: id,
@@ -1428,8 +1454,8 @@ def test_mobile_pinch_zoom_pivot_and_card_handoff(
                 }));
 
                 // Where does the original world point now appear on screen?
-                const screenXAfter = rect.left + panX + worldXBefore * zoom;
-                const screenYAfter = rect.top + panY + worldYBefore * zoom;
+                const screenXAfter = rect.left + viewport.panX + worldXBefore * viewport.zoom;
+                const screenYAfter = rect.top + viewport.panY + worldYBefore * viewport.zoom;
 
                 card.dispatchEvent(new TouchEvent('touchend', {
                     bubbles: true, cancelable: true,
@@ -1439,7 +1465,7 @@ def test_mobile_pinch_zoom_pivot_and_card_handoff(
                 }));
 
                 return {
-                    zoom,
+                    zoom: viewport.zoom,
                     errX: Math.abs(screenXAfter - newMidX),
                     errY: Math.abs(screenYAfter - newMidY),
                 };
@@ -1461,7 +1487,15 @@ def test_new_item_placement_centered_and_cascading(
     page = _open_editor_page(browser, live_server, seed)
     try:
         # Pan to a clean empty area so we test centering + cascade cleanly
-        page.evaluate("panX = -3000; panY = -3000; zoom = 1; updateTransform();")
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = -3000;
+                vp.viewport.panY = -3000;
+                vp.viewport.zoom = 1;
+                vp.updateTransform();
+            }"""
+        )
 
         # Create 2 consecutive cards via toolbar
         for title in ("Centered Card 1", "Centered Card 2"):

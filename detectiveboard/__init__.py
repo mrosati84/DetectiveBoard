@@ -41,7 +41,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self' https://www.paypal.com",
-        "script-src 'self' 'unsafe-inline' https://gc.zgo.at",
+        "script-src 'self' https://gc.zgo.at",
         "style-src 'self' 'unsafe-inline'",
         "font-src 'self' data:",
         "img-src 'self' data: blob: https://www.paypalobjects.com https://www.paypal.com https://detectiveboard.goatcounter.com",

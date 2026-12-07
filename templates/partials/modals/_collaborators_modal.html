@@ -3,7 +3,7 @@
     <div id="collaborators-modal" role="dialog" aria-labelledby="collaborators-modal-title">
         <div id="collaborators-modal-header">
             <h2 id="collaborators-modal-title">&#128101; Collaborate</h2>
-            <button id="collaborators-modal-close" type="button" onclick="closeCollaboratorsModal()" title="Close">&times;</button>
+            <button id="collaborators-modal-close" type="button" data-action="close-collaborators-modal" title="Close">&times;</button>
         </div>
         <p id="collaborators-modal-desc">
             Share this board with specific DetectiveBoard users by exact username.
@@ -30,13 +30,13 @@
             <div id="collaborators-list-header">
                 <h3>Current collaborators</h3>
                 <button type="button" id="collaborators-remove-selected-btn" class="btn-danger btn-small"
-                    onclick="removeSelectedCollaborators()" style="display:none;">Remove selected</button>
+                    data-action="remove-selected-collaborators" style="display:none;">Remove selected</button>
             </div>
             <div id="collaborators-list"></div>
         </div>
 
         <div class="modal-actions">
-            <button type="button" class="btn-secondary" onclick="closeCollaboratorsModal()">Close</button>
+            <button type="button" class="btn-secondary" data-action="close-collaborators-modal">Close</button>
         </div>
     </div>
 </div>

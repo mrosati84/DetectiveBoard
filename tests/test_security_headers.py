@@ -97,7 +97,8 @@ def test_csp_directives_match_baseline_and_template_origins(client: FlaskClient)
     assert directives["object-src"] == {"'none'"}
     assert directives["base-uri"] == {"'self'"}
     assert directives["form-action"] == {"'self'", "https://www.paypal.com"}
-    assert directives["script-src"] == {"'self'", "'unsafe-inline'", "https://gc.zgo.at"}
+    assert directives["script-src"] == {"'self'", "https://gc.zgo.at"}
+    assert "'unsafe-inline'" not in directives["script-src"]
     assert directives["style-src"] == {"'self'", "'unsafe-inline'"}
     assert directives["font-src"] == {"'self'", "data:"}
     assert directives["img-src"] == {

@@ -1,5 +1,31 @@
 // Real-time board sync, toasts, live cursors, and online presence bar.
 
+import { state } from './state.js';
+import { viewport } from '../viewport.js';
+import { realtime } from '../realtime.js';
+import {
+    getItemZIndex,
+    compareStackEntries,
+    insertCanvasItemInOrder,
+} from './stacking.js';
+import { areConnected, renderConnections } from './yarn.js';
+import { addCard, updateCardElement, closeEditPanel } from './cards.js';
+import { addNote } from './notes.js';
+import { updateToolbar } from './selection.js';
+import {
+    getCollaboratorsModalBoardId,
+    closeCollaboratorsModal,
+    closeShareModal,
+    loadCollaborators,
+} from './modals.js';
+import {
+    pushIncomingNotification,
+    formatNotificationMessage,
+    onNotificationClick,
+} from './notifications.js';
+import { updateExportButton } from '../export.js';
+import { loadBoards, clearBoard } from '../board.js';
+
 // ---- Real-time board sync ----
 
 const TOAST_DEFAULT_DURATION_MS = 5000;
@@ -18,7 +44,7 @@ function getToastContainer() {
     return container;
 }
 
-function showToast(message, options) {
+export function showToast(message, options) {
     if (!message) return;
     const opts = options || {};
     const durationMs = typeof opts.durationMs === 'number' ? opts.durationMs : TOAST_DEFAULT_DURATION_MS;
@@ -92,18 +118,16 @@ function wasRecentlyEvicted(boardId) {
 function handleBoardAccessLost(boardId, boardName, reason) {
     if (boardId == null) return;
     const targetId = Number(boardId);
-    const displayName = boardName || currentBoardName || 'this board';
+    const displayName = boardName || state.currentBoardName || 'this board';
 
-    if (currentBoardId === targetId) {
-        if (window.DetectiveRealtime) {
-            window.DetectiveRealtime.leaveBoard(targetId);
-        }
+    if (state.currentBoardId === targetId) {
+        realtime.leaveBoard(targetId);
         closeEditPanel();
-        if (collaboratorsModalBoardId === targetId) {
+        if (getCollaboratorsModalBoardId() === targetId) {
             closeCollaboratorsModal();
         }
         closeShareModal();
-        currentBoardId = null;
+        state.currentBoardId = null;
         clearBoard();
         document.getElementById('no-board-msg').style.display = '';
         document.getElementById('toolbar').style.display = 'none';
@@ -156,7 +180,7 @@ function showRealtimeNotice(message) {
 }
 
 function syncEditPanelWithCard(card) {
-    if (editingCardId !== card.id) return;
+    if (state.editingCardId !== card.id) return;
     const panel = document.getElementById('edit-panel');
     if (!panel || !panel.classList.contains('open')) return;
 
@@ -198,14 +222,14 @@ function syncEditPanelWithCard(card) {
 }
 
 function applyRemoteBatchPositions(payload) {
-    if (!payload || payload.board_id !== currentBoardId) return;
+    if (!payload || payload.board_id !== state.currentBoardId) return;
     let movedAnyCard = false;
     const toReorder = [];
 
     if (Array.isArray(payload.cards)) {
         payload.cards.forEach(entry => {
             if (!entry || entry.id == null) return;
-            const card = cards.find(c => c.id === entry.id);
+            const card = state.cards.find(c => c.id === entry.id);
             if (!card || !card.el || card.el.classList.contains('dragging')) return;
             if (typeof entry.pos_x === 'number' && typeof entry.pos_y === 'number') {
                 card.pos_x = entry.pos_x;
@@ -224,7 +248,7 @@ function applyRemoteBatchPositions(payload) {
     if (Array.isArray(payload.notes)) {
         payload.notes.forEach(entry => {
             if (!entry || entry.id == null) return;
-            const note = notes.find(n => n.id === entry.id);
+            const note = state.notes.find(n => n.id === entry.id);
             if (!note || !note.el || note.el.classList.contains('dragging')) return;
             if (typeof entry.pos_x === 'number' && typeof entry.pos_y === 'number') {
                 note.pos_x = entry.pos_x;
@@ -254,18 +278,17 @@ function applyRemoteBatchPositions(payload) {
     }
 }
 
-function initRealtimeSync() {
-    if (!window.DetectiveRealtime) return;
-    window.DetectiveRealtime.setHandlers({
+export function initRealtimeSync() {
+    realtime.setHandlers({
         'card:created': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId || !payload.card) return;
-            if (cards.some(c => c.id === payload.card.id)) return;
+            if (!payload || payload.board_id !== state.currentBoardId || !payload.card) return;
+            if (state.cards.some(c => c.id === payload.card.id)) return;
             addCard(payload.card);
         },
         'card:updated': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId || !payload.card) return;
+            if (!payload || payload.board_id !== state.currentBoardId || !payload.card) return;
             const updated = payload.card;
-            const card = cards.find(c => c.id === updated.id);
+            const card = state.cards.find(c => c.id === updated.id);
             if (!card) {
                 addCard(updated);
                 renderConnections();
@@ -294,30 +317,30 @@ function initRealtimeSync() {
             syncEditPanelWithCard(card);
         },
         'card:deleted': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId) return;
+            if (!payload || payload.board_id !== state.currentBoardId) return;
             const id = payload.card_id;
-            const card = cards.find(c => c.id === id);
+            const card = state.cards.find(c => c.id === id);
             if (card && card.el) card.el.remove();
-            cards = cards.filter(c => c.id !== id);
-            connections = connections.filter(c => c.card_id_1 !== id && c.card_id_2 !== id);
-            selectedCardIds.delete(id);
+            state.cards = state.cards.filter(c => c.id !== id);
+            state.connections = state.connections.filter(c => c.card_id_1 !== id && c.card_id_2 !== id);
+            state.selectedCardIds.delete(id);
             renderConnections();
             updateToolbar();
-            refreshExportButton();
-            if (editingCardId === id) {
+            updateExportButton();
+            if (state.editingCardId === id) {
                 closeEditPanel();
                 showRealtimeNotice('The card you were editing was deleted.');
             }
         },
         'note:created': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId || !payload.note) return;
-            if (notes.some(n => n.id === payload.note.id)) return;
+            if (!payload || payload.board_id !== state.currentBoardId || !payload.note) return;
+            if (state.notes.some(n => n.id === payload.note.id)) return;
             addNote(payload.note);
         },
         'note:updated': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId || !payload.note) return;
+            if (!payload || payload.board_id !== state.currentBoardId || !payload.note) return;
             const updated = payload.note;
-            const note = notes.find(n => n.id === updated.id);
+            const note = state.notes.find(n => n.id === updated.id);
             if (!note) {
                 addNote(updated);
                 return;
@@ -341,31 +364,31 @@ function initRealtimeSync() {
             }
         },
         'note:deleted': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId) return;
+            if (!payload || payload.board_id !== state.currentBoardId) return;
             const id = payload.note_id;
-            const note = notes.find(n => n.id === id);
+            const note = state.notes.find(n => n.id === id);
             if (note && note.el) note.el.remove();
-            notes = notes.filter(n => n.id !== id);
-            selectedNoteIds.delete(id);
+            state.notes = state.notes.filter(n => n.id !== id);
+            state.selectedNoteIds.delete(id);
             updateToolbar();
-            refreshExportButton();
+            updateExportButton();
         },
         'connection:created': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId || !payload.connection) return;
+            if (!payload || payload.board_id !== state.currentBoardId || !payload.connection) return;
             const conn = payload.connection;
-            if (connections.some(c => c.id === conn.id) || areConnected(conn.card_id_1, conn.card_id_2)) {
+            if (state.connections.some(c => c.id === conn.id) || areConnected(conn.card_id_1, conn.card_id_2)) {
                 return;
             }
-            connections.push(conn);
+            state.connections.push(conn);
             renderConnections();
             updateToolbar();
         },
         'connection:deleted': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId) return;
+            if (!payload || payload.board_id !== state.currentBoardId) return;
             const connId = payload.connection_id;
             const id1 = payload.card_id_1;
             const id2 = payload.card_id_2;
-            connections = connections.filter(c => {
+            state.connections = state.connections.filter(c => {
                 if (connId != null && c.id === connId) return false;
                 if (id1 != null && id2 != null) {
                     if ((c.card_id_1 === id1 && c.card_id_2 === id2) ||
@@ -380,8 +403,8 @@ function initRealtimeSync() {
         },
         'board:renamed': (payload) => {
             if (!payload || payload.board_id == null || typeof payload.name !== 'string') return;
-            if (payload.board_id === currentBoardId) {
-                currentBoardName = payload.name;
+            if (payload.board_id === state.currentBoardId) {
+                state.currentBoardName = payload.name;
             }
             const item = document.querySelector(`.board-item[data-board-id="${payload.board_id}"] .board-item-name`);
             if (item) {
@@ -389,8 +412,8 @@ function initRealtimeSync() {
             }
         },
         'card:drag': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId) return;
-            const card = cards.find(c => c.id === payload.card_id);
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const card = state.cards.find(c => c.id === payload.card_id);
             if (!card || !card.el || card.el.classList.contains('dragging')) return;
             card.pos_x = payload.pos_x;
             card.pos_y = payload.pos_y;
@@ -403,8 +426,8 @@ function initRealtimeSync() {
             renderConnections();
         },
         'note:drag': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId) return;
-            const note = notes.find(n => n.id === payload.note_id);
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const note = state.notes.find(n => n.id === payload.note_id);
             if (!note || !note.el || note.el.classList.contains('dragging')) return;
             note.pos_x = payload.pos_x;
             note.pos_y = payload.pos_y;
@@ -422,32 +445,20 @@ function initRealtimeSync() {
             applyRemoteBatchPositions(payload);
         },
         'presence:update': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId) return;
+            if (!payload || payload.board_id !== state.currentBoardId) return;
             renderPresenceBar(Array.isArray(payload.users) ? payload.users : []);
         },
         'cursor:move': (payload) => {
             renderRemoteCursor(payload);
         },
         'cursor:remove': (payload) => {
-            if (!payload || payload.board_id !== currentBoardId || payload.user_id == null) return;
+            if (!payload || payload.board_id !== state.currentBoardId || payload.user_id == null) return;
             removeRemoteCursor(payload.user_id);
         },
         'notification:new': (payload) => {
             if (!payload || !payload.notification) return;
             const notif = payload.notification;
-            if (typeof payload.unread_count === 'number') {
-                notificationsUnreadCount = payload.unread_count;
-            } else if (!notif.is_read) {
-                notificationsUnreadCount += 1;
-            }
-            const existingIdx = notificationsList.findIndex(item => item.id === notif.id);
-            if (existingIdx !== -1) {
-                notificationsList[existingIdx] = notif;
-            } else {
-                notificationsList.unshift(notif);
-            }
-            updateNotificationsBadge();
-            renderNotificationsList();
+            pushIncomingNotification(notif, payload.unread_count);
 
             const skipDuplicateRevokeToast = (
                 notif.type === 'access_revoked' &&
@@ -478,7 +489,7 @@ function initRealtimeSync() {
         },
         'collaborator:left': (payload) => {
             loadBoards();
-            if (payload && payload.board_id != null && collaboratorsModalBoardId === payload.board_id) {
+            if (payload && payload.board_id != null && getCollaboratorsModalBoardId() === payload.board_id) {
                 const overlay = document.getElementById('collaborators-modal-overlay');
                 if (overlay && overlay.classList.contains('open')) {
                     loadCollaborators();
@@ -499,12 +510,12 @@ const REMOTE_CURSOR_FADE_MS = 220;
 const remoteCursors = new Map(); // userId (number) -> { el, fadeTimer, removeTimer }
 
 function isCurrentUserEntry(entry) {
-    if (!currentUser || !entry) return false;
-    if (currentUser.id != null && entry.user_id != null) {
-        return Number(entry.user_id) === Number(currentUser.id);
+    if (!state.currentUser || !entry) return false;
+    if (state.currentUser.id != null && entry.user_id != null) {
+        return Number(entry.user_id) === Number(state.currentUser.id);
     }
-    if (currentUser.username && entry.username) {
-        return entry.username === currentUser.username;
+    if (state.currentUser.username && entry.username) {
+        return entry.username === state.currentUser.username;
     }
     return false;
 }
@@ -520,7 +531,7 @@ function getCursorsLayer() {
         layer.setAttribute('aria-hidden', 'true');
         canvas.appendChild(layer);
     }
-    layer.style.setProperty('--canvas-zoom', String(zoom));
+    layer.style.setProperty('--canvas-zoom', String(viewport.zoom));
     return layer;
 }
 
@@ -560,7 +571,7 @@ function createRemoteCursorElement(userId, username, color) {
 }
 
 function renderRemoteCursor(payload) {
-    if (!payload || payload.board_id !== currentBoardId) return;
+    if (!payload || payload.board_id !== state.currentBoardId) return;
     if (payload.user_id == null || isCurrentUserEntry(payload)) return;
     const x = Number(payload.x);
     const y = Number(payload.y);
@@ -614,7 +625,7 @@ function removeRemoteCursor(userId) {
     remoteCursors.delete(key);
 }
 
-function clearRemoteCursors() {
+export function clearRemoteCursors() {
     remoteCursors.forEach((entry) => {
         if (entry.fadeTimer) clearTimeout(entry.fadeTimer);
         if (entry.removeTimer) clearTimeout(entry.removeTimer);
@@ -677,7 +688,7 @@ function renderPresenceBar(users) {
     bar.style.display = 'flex';
 }
 
-function clearPresenceBar() {
+export function clearPresenceBar() {
     const bar = document.getElementById('presence-bar');
     if (!bar) return;
     bar.innerHTML = '';

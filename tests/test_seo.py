@@ -272,7 +272,7 @@ def test_template_page_shows_example_boards_with_signup_ctas(
     html = client.get("/detective-board-template").get_data(as_text=True)
     assert html.count('class="template-case"') == 4
     assert html.count("Start this board") == 4
-    assert 'onclick="openRegisterModal()"' in html
+    assert 'data-action="open-register-modal"' in html
 
 
 def test_web_manifest(client: FlaskClient) -> None:

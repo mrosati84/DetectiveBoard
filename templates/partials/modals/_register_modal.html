@@ -14,11 +14,11 @@
             </div>
             <p id="register-error" class="auth-error"></p>
             <div class="modal-actions">
-                <button type="button" class="btn-secondary" onclick="closeRegisterModal()">Cancel</button>
+                <button type="button" class="btn-secondary" data-action="close-register-modal">Cancel</button>
                 <button type="submit" class="btn-primary">Sign up</button>
             </div>
         </form>
         <p class="auth-switch">Already have an account? <a href="#"
-                onclick="closeRegisterModal(); openLoginModal(); return false;">Log in</a></p>
+                data-action="switch-to-login">Log in</a></p>
     </div>
 </div>

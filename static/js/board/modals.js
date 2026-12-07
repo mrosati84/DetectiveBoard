@@ -1,12 +1,23 @@
 // Auth flow & modals, header overflow, share, help, feedback, and collaborators modals.
 
+import { state, authHeaders, setFormError, getErrorMessage } from './state.js';
+import { syncHeaderMetrics } from '../viewport.js';
+import { realtime } from '../realtime.js';
+import {
+    loadNotifications,
+    clearNotifications,
+    closeNotificationsDropdown,
+} from './notifications.js';
+import { clearPresenceBar, clearRemoteCursors } from './realtime-sync.js';
+import { closeMenu, loadBoards, clearBoard } from '../board.js';
+
 // ---- Auth ----
 
-async function checkAuth() {
+export async function checkAuth() {
     try {
         const res = await fetch('/api/auth/me');
         if (res.ok) {
-            currentUser = await res.json();
+            state.currentUser = await res.json();
             onLoggedIn();
             return;
         }
@@ -16,26 +27,22 @@ async function checkAuth() {
     onLoggedOut();
 }
 
-function onLoggedIn() {
-    document.getElementById('auth-username').textContent = currentUser.username;
+export function onLoggedIn() {
+    document.getElementById('auth-username').textContent = state.currentUser.username;
     document.getElementById('auth-logged-out').style.display = 'none';
     document.getElementById('auth-logged-in').style.display = 'flex';
     document.getElementById('menu-toggle').style.display = '';
     document.getElementById('no-board-text').textContent = 'Open the menu to load or create a board';
     document.getElementById('auth-logo').setAttribute('href', '/board');
     updateHeaderBoardActions();
-    if (window.DetectiveRealtime) {
-        window.DetectiveRealtime.connect();
-    }
+    realtime.connect();
     loadBoards();
     loadNotifications();
 }
 
-function onLoggedOut() {
-    if (window.DetectiveRealtime) {
-        window.DetectiveRealtime.disconnect();
-    }
-    currentUser = null;
+export function onLoggedOut() {
+    realtime.disconnect();
+    state.currentUser = null;
     document.getElementById('auth-logged-out').style.display = 'flex';
     document.getElementById('auth-logged-in').style.display = 'none';
     document.getElementById('menu-toggle').style.display = 'none';
@@ -44,7 +51,7 @@ function onLoggedOut() {
     clearNotifications();
     clearPresenceBar();
     clearRemoteCursors();
-    currentBoardId = null;
+    state.currentBoardId = null;
     clearBoard();
     updateHeaderBoardActions();
     document.getElementById('no-board-msg').style.display = '';
@@ -53,7 +60,7 @@ function onLoggedOut() {
     document.getElementById('auth-logo').setAttribute('href', '/');
 }
 
-async function handleLogin(e) {
+export async function handleLogin(e) {
     e.preventDefault();
     const username = document.getElementById('login-username').value.trim();
     const password = document.getElementById('login-password').value;
@@ -66,7 +73,7 @@ async function handleLogin(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        currentUser = data.user;
+        state.currentUser = data.user;
         closeLoginModal();
         onLoggedIn();
     } else {
@@ -74,7 +81,7 @@ async function handleLogin(e) {
     }
 }
 
-async function handleRegister(e) {
+export async function handleRegister(e) {
     e.preventDefault();
     const username = document.getElementById('register-username').value.trim();
     const password = document.getElementById('register-password').value;
@@ -87,7 +94,7 @@ async function handleRegister(e) {
     });
     const data = await res.json();
     if (res.ok) {
-        currentUser = data.user;
+        state.currentUser = data.user;
         closeRegisterModal();
         onLoggedIn();
     } else {
@@ -95,10 +102,8 @@ async function handleRegister(e) {
     }
 }
 
-async function logout() {
-    if (window.DetectiveRealtime) {
-        window.DetectiveRealtime.disconnect();
-    }
+export async function logout() {
+    realtime.disconnect();
     clearNotifications();
     clearPresenceBar();
     clearRemoteCursors();
@@ -110,31 +115,31 @@ async function logout() {
     window.location.href = '/';
 }
 
-function openLoginModal() {
+export function openLoginModal() {
     document.getElementById('login-modal-overlay').classList.add('open');
     document.getElementById('login-form').reset();
     document.getElementById('login-error').textContent = '';
     setTimeout(() => document.getElementById('login-username').focus(), 50);
 }
 
-function closeLoginModal() {
+export function closeLoginModal() {
     document.getElementById('login-modal-overlay').classList.remove('open');
 }
 
-function openRegisterModal() {
+export function openRegisterModal() {
     document.getElementById('register-modal-overlay').classList.add('open');
     document.getElementById('register-form').reset();
     document.getElementById('register-error').textContent = '';
     setTimeout(() => document.getElementById('register-username').focus(), 50);
 }
 
-function closeRegisterModal() {
+export function closeRegisterModal() {
     document.getElementById('register-modal-overlay').classList.remove('open');
 }
 
 // Handle 401 globally: clear session state and show login
-function handleUnauthorized() {
-    currentUser = null;
+export function handleUnauthorized() {
+    state.currentUser = null;
     onLoggedOut();
     openLoginModal();
 }
@@ -143,20 +148,24 @@ function handleUnauthorized() {
 
 let boardActionsOverflowOpen = false;
 
-function updateHeaderBoardActions() {
+export function isBoardActionsOverflowOpen() {
+    return boardActionsOverflowOpen;
+}
+
+export function updateHeaderBoardActions() {
     const container = document.getElementById('header-board-actions');
     if (!container) return;
-    container.style.display = currentUser ? 'flex' : 'none';
+    container.style.display = state.currentUser ? 'flex' : 'none';
     const exportBtn = document.getElementById('export-btn');
     if (exportBtn) {
-        exportBtn.style.display = (currentUser && currentBoardId) ? 'inline-flex' : 'none';
+        exportBtn.style.display = (state.currentUser && state.currentBoardId) ? 'inline-flex' : 'none';
     }
-    if (!currentUser) {
+    if (!state.currentUser) {
         closeBoardActionsOverflow();
     }
 }
 
-function toggleBoardActionsOverflow(event) {
+export function toggleBoardActionsOverflow(event) {
     if (event) event.stopPropagation();
     const menu = document.getElementById('board-actions-menu');
     const btn = document.getElementById('board-actions-overflow-btn');
@@ -169,7 +178,7 @@ function toggleBoardActionsOverflow(event) {
     }
 }
 
-function closeBoardActionsOverflow() {
+export function closeBoardActionsOverflow() {
     boardActionsOverflowOpen = false;
     const menu = document.getElementById('board-actions-menu');
     const btn = document.getElementById('board-actions-overflow-btn');
@@ -179,12 +188,12 @@ function closeBoardActionsOverflow() {
 
 // ---- Share ----
 
-function updateShareButton() {
+export function updateShareButton() {
     const btn = document.getElementById('share-btn');
     if (!btn) return;
-    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-flex' : 'none';
+    btn.style.display = (state.currentBoardId && state.currentBoardIsOwner) ? 'inline-flex' : 'none';
     const label = btn.querySelector('.btn-label');
-    const isShared = Boolean(currentBoardIsOwner && currentBoardShareToken);
+    const isShared = Boolean(state.currentBoardIsOwner && state.currentBoardShareToken);
     if (isShared) {
         if (label) label.textContent = 'Stop sharing';
         btn.classList.add('share-btn-active');
@@ -199,10 +208,10 @@ function updateShareButton() {
     updateShareBanner();
 }
 
-function updateShareBanner() {
+export function updateShareBanner() {
     const banner = document.getElementById('share-url-banner');
-    if (currentBoardIsOwner && currentBoardShareToken) {
-        const shareUrl = window.location.origin + '/share/' + currentBoardShareToken;
+    if (state.currentBoardIsOwner && state.currentBoardShareToken) {
+        const shareUrl = window.location.origin + '/share/' + state.currentBoardShareToken;
         document.getElementById('share-banner-input').value = shareUrl;
         document.getElementById('share-banner-copy-btn').textContent = 'Copy';
         banner.style.display = 'flex';
@@ -214,7 +223,7 @@ function updateShareBanner() {
     syncHeaderMetrics();
 }
 
-async function copyShareBannerUrl() {
+export async function copyShareBannerUrl() {
     const input = document.getElementById('share-banner-input');
     try {
         await navigator.clipboard.writeText(input.value);
@@ -227,45 +236,45 @@ async function copyShareBannerUrl() {
     setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
 }
 
-async function onShareToggle() {
-    if (!currentBoardId || !currentBoardIsOwner) return;
-    if (currentBoardShareToken) {
+export async function onShareToggle() {
+    if (!state.currentBoardId || !state.currentBoardIsOwner) return;
+    if (state.currentBoardShareToken) {
         if (!confirm('Stop sharing this board?\nThe share link will stop working.')) return;
-        const res = await fetch(`/api/boards/${currentBoardId}/share`, {
+        const res = await fetch(`/api/boards/${state.currentBoardId}/share`, {
             method: 'DELETE',
             headers: authHeaders(),
         });
         if (res.status === 401) { handleUnauthorized(); return; }
         if (res.ok) {
-            currentBoardShareToken = null;
+            state.currentBoardShareToken = null;
             updateShareButton();
         }
     } else {
-        const res = await fetch(`/api/boards/${currentBoardId}/share`, {
+        const res = await fetch(`/api/boards/${state.currentBoardId}/share`, {
             method: 'POST',
             headers: authHeaders(),
         });
         if (res.status === 401) { handleUnauthorized(); return; }
         if (res.ok) {
             const data = await res.json();
-            currentBoardShareToken = data.share_token;
+            state.currentBoardShareToken = data.share_token;
             updateShareButton();
             openShareModal(window.location.origin + data.share_url);
         }
     }
 }
 
-function openShareModal(shareUrl) {
+export function openShareModal(shareUrl) {
     document.getElementById('share-url-input').value = shareUrl;
     document.getElementById('share-copy-btn').textContent = 'Copy';
     document.getElementById('share-modal-overlay').classList.add('open');
 }
 
-function closeShareModal() {
+export function closeShareModal() {
     document.getElementById('share-modal-overlay').classList.remove('open');
 }
 
-async function copyShareUrl() {
+export async function copyShareUrl() {
     const input = document.getElementById('share-url-input');
     try {
         await navigator.clipboard.writeText(input.value);
@@ -280,17 +289,17 @@ async function copyShareUrl() {
 
 // ---- Help Modal ----
 
-function openHelpModal() {
+export function openHelpModal() {
     document.getElementById('help-modal-overlay').classList.add('open');
 }
 
-function closeHelpModal() {
+export function closeHelpModal() {
     document.getElementById('help-modal-overlay').classList.remove('open');
 }
 
 // ---- Feedback Modal ----
 
-function openFeedbackModal() {
+export function openFeedbackModal() {
     const form = document.getElementById('feedback-form');
     form.reset();
     setFormError('feedback-form-error', '');
@@ -304,11 +313,11 @@ function openFeedbackModal() {
     document.getElementById('feedback-title').focus();
 }
 
-function closeFeedbackModal() {
+export function closeFeedbackModal() {
     document.getElementById('feedback-modal-overlay').classList.remove('open');
 }
 
-async function onSubmitFeedback(e) {
+export async function onSubmitFeedback(e) {
     e.preventDefault();
     setFormError('feedback-form-error', '');
     const successEl = document.getElementById('feedback-form-success');
@@ -380,13 +389,17 @@ let collaboratorsModalBoardId = null;
 let pendingCollaboratorUsernames = [];
 let currentCollaborators = [];
 
-function updateCollaborateButton() {
-    const btn = document.getElementById('collaborate-btn');
-    if (!btn) return;
-    btn.style.display = (currentBoardId && currentBoardIsOwner) ? 'inline-flex' : 'none';
+export function getCollaboratorsModalBoardId() {
+    return collaboratorsModalBoardId;
 }
 
-function initCollaboratorsChipInput() {
+export function updateCollaborateButton() {
+    const btn = document.getElementById('collaborate-btn');
+    if (!btn) return;
+    btn.style.display = (state.currentBoardId && state.currentBoardIsOwner) ? 'inline-flex' : 'none';
+}
+
+export function initCollaboratorsChipInput() {
     const chipBox = document.getElementById('collaborators-chip-box');
     const input = document.getElementById('collaborators-username-input');
     if (!chipBox || !input) return;
@@ -455,9 +468,9 @@ function renderCollaboratorChips() {
     });
 }
 
-async function openCollaboratorsModal(boardId) {
-    const targetBoardId = (typeof boardId === 'number') ? boardId : currentBoardId;
-    if (typeof boardId !== 'number' && !currentBoardIsOwner) return;
+export async function openCollaboratorsModal(boardId) {
+    const targetBoardId = (typeof boardId === 'number') ? boardId : state.currentBoardId;
+    if (typeof boardId !== 'number' && !state.currentBoardIsOwner) return;
     if (!targetBoardId) return;
     collaboratorsModalBoardId = targetBoardId;
     pendingCollaboratorUsernames = [];
@@ -472,7 +485,7 @@ async function openCollaboratorsModal(boardId) {
     await loadCollaborators();
 }
 
-function closeCollaboratorsModal() {
+export function closeCollaboratorsModal() {
     collaboratorsModalBoardId = null;
     const overlay = document.getElementById('collaborators-modal-overlay');
     if (overlay) overlay.classList.remove('open');
@@ -490,7 +503,7 @@ function setCollaboratorsSuccess(message) {
     }
 }
 
-async function loadCollaborators() {
+export async function loadCollaborators() {
     if (!collaboratorsModalBoardId) return;
     try {
         const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
@@ -579,7 +592,7 @@ function updateRemoveSelectedButton() {
     }
 }
 
-async function onSubmitCollaborators(e) {
+export async function onSubmitCollaborators(e) {
     e.preventDefault();
     if (!collaboratorsModalBoardId) return;
     setFormError('collaborators-form-error', '');
@@ -672,7 +685,7 @@ async function removeSingleCollaborator(userId, btnEl) {
     }
 }
 
-async function removeSelectedCollaborators() {
+export async function removeSelectedCollaborators() {
     if (!collaboratorsModalBoardId) return;
     const checked = Array.from(
         document.querySelectorAll('#collaborators-list .collaborator-select-cb:checked')

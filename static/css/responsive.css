@@ -1,0 +1,171 @@
+/* ---- Mobile header (two-row layout) ---- */
+
+@media (max-width: 600px) {
+    #auth-header {
+        height: auto;
+        flex-direction: column;
+        align-items: stretch;
+        padding: 7px 14px 8px;
+        gap: 6px;
+    }
+
+    #auth-logo {
+        text-align: center;
+        font-size: 17px;
+    }
+
+    .header-board-actions {
+        position: absolute;
+        top: 6px;
+        right: 14px;
+        margin: 0;
+    }
+
+    .board-actions-menu {
+        left: auto;
+        right: 0;
+        transform: none;
+    }
+
+    #auth-controls {
+        justify-content: center;
+        width: 100%;
+        min-width: 0;
+    }
+
+    #auth-logged-in {
+        max-width: 100%;
+        min-width: 0;
+        gap: 6px;
+    }
+
+    #auth-username {
+        max-width: 150px;
+        min-width: 0;
+        font-size: 12.5px;
+    }
+
+    #auth-email {
+        max-width: 140px;
+        font-size: 12px;
+    }
+
+    .auth-btn {
+        padding: 5px 10px;
+        font-size: 12.5px;
+    }
+
+    /* Move Updates and Feedback into the header "..." overflow menu on mobile */
+    .header-updates-link,
+    #feedback-btn {
+        display: none;
+    }
+
+    .board-actions-menu .mobile-overflow-item {
+        display: inline-flex;
+        text-decoration: none;
+    }
+
+    /* Full-width notifications dropdown anchored below header so it never clips off-screen */
+    .notifications-dropdown {
+        position: fixed;
+        top: calc(var(--header-height) + 6px);
+        left: 10px;
+        right: 10px;
+        width: auto;
+        max-width: none;
+    }
+
+    #edit-panel {
+        top: calc(var(--top-bar-offset) + 10px);
+        right: -100vw;
+        width: calc(100vw - 24px);
+        max-width: 360px;
+        max-height: calc(100dvh - var(--top-bar-offset) - 20px);
+        padding: 16px 18px 18px;
+    }
+
+    #edit-panel.open {
+        right: 12px;
+    }
+
+    /* Help modal full-screen on mobile */
+    #help-modal-overlay {
+        padding: 0;
+        align-items: flex-end;
+    }
+
+    #help-modal {
+        width: 100%;
+        max-width: 100%;
+        max-height: 90vh;
+        border-radius: 14px 14px 0 0;
+    }
+
+    #help-modal-header {
+        padding: 16px 18px 14px;
+    }
+
+    #help-modal-header h2 {
+        font-size: 15px;
+    }
+
+    #help-modal-body {
+        padding: 14px 18px 28px;
+    }
+
+    .help-section h3 {
+        font-size: 12px;
+    }
+
+    .help-section li {
+        font-size: 12px;
+    }
+
+    /* Compact creation dock stays single-row on mobile */
+    #toolbar {
+        flex-wrap: nowrap;
+        justify-content: center;
+        bottom: 12px;
+        width: 184px;
+        padding: 6px 8px;
+        gap: 6px;
+    }
+
+    .toolbar-btn {
+        padding: 6px 10px;
+        font-size: 12.5px;
+    }
+
+    #selection-bar {
+        bottom: 64px;
+        max-width: calc(100vw - 20px);
+        overflow-x: auto;
+        padding: 5px 8px;
+        gap: 5px;
+    }
+
+    .selection-btn {
+        padding: 5px 9px;
+        font-size: 12px;
+    }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+    #canvas.canvas-animating,
+    #board::before,
+    .card,
+    .note,
+    #connections-svg .yarn-group,
+    #connections-svg .yarn-line,
+    .remote-cursor,
+    .toast {
+        transition: none;
+    }
+
+    .card.dragging,
+    .note.dragging {
+        transform: none;
+    }
+}

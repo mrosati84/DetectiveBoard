@@ -275,7 +275,7 @@ def test_update_detail_renders_article_breadcrumbs_json_ld_and_cta(
     assert "<h2>What changed</h2>" in html
     assert "<strong>snappy</strong>" in html
     assert f'<link rel="canonical" href="{SITE_URL}/updates/red-string">' in html
-    assert 'onclick="openRegisterModal()"' in html
+    assert 'data-action="open-register-modal"' in html
 
     article = _graph_node(html, "Article")
     assert article["headline"] == "Smarter Red String"
