@@ -5,6 +5,7 @@ from typing import cast
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
+from detectiveboard.config import MAX_BATCH_POSITION_ITEMS
 from detectiveboard.database import db_session
 from detectiveboard.realtime import (
     close_board_room,
@@ -107,11 +108,15 @@ def delete_board(board_id: int) -> Response | tuple[Response, int]:
     return jsonify({"success": True})
 
 
-def _parse_position_entries(raw: object, label: str) -> list[dict[str, object]]:
+def _extract_position_list(raw: object, label: str) -> list[object]:
     if raw is None:
         return []
     if not isinstance(raw, list):
         raise InvalidRequestError(f"{label} must be a list")
+    return raw
+
+
+def _parse_position_entries(raw: list[object], label: str) -> list[dict[str, object]]:
     parsed: list[dict[str, object]] = []
     for item in raw:
         if not isinstance(item, dict):
@@ -135,10 +140,22 @@ def _parse_position_entries(raw: object, label: str) -> list[dict[str, object]]:
 @require_auth
 def update_board_positions(board_id: int) -> Response | tuple[Response, int]:
     data = json_body()
-    card_updates = _parse_position_entries(data.get("cards"), "cards")
-    note_updates = _parse_position_entries(data.get("notes"), "notes")
-    if not card_updates and not note_updates:
+    raw_cards = _extract_position_list(data.get("cards"), "cards")
+    raw_notes = _extract_position_list(data.get("notes"), "notes")
+    if not raw_cards and not raw_notes:
         return jsonify({"error": "Nothing to update"}), 400
+    if len(raw_cards) + len(raw_notes) > MAX_BATCH_POSITION_ITEMS:
+        return jsonify(
+            {
+                "error": (
+                    f"Batch position update exceeds maximum of "
+                    f"{MAX_BATCH_POSITION_ITEMS} items"
+                )
+            }
+        ), 400
+
+    card_updates = _parse_position_entries(raw_cards, "cards")
+    note_updates = _parse_position_entries(raw_notes, "notes")
 
     with db_session() as session:
         if not boards_service.board_is_accessible(session, board_id, current_user_id()):

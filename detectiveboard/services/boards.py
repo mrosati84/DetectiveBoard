@@ -2,7 +2,7 @@
 
 from typing import cast
 
-from sqlalchemy import delete, exists, func, insert, or_, select, update
+from sqlalchemy import case, delete, exists, func, insert, or_, select, update
 from sqlalchemy.orm import Session, aliased
 
 from detectiveboard.database import row_to_dict
@@ -177,6 +177,68 @@ def delete_board(session: Session, board_id: int, user_id: int) -> None:
     )
 
 
+def _dedupe_position_entries(
+    entries: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Deduplicate position entries by ``id`` with last-write-wins semantics.
+
+    Preserves first-seen ordering and retains an earlier ``z_index`` if a later
+    entry for the same ``id`` omits it.
+    """
+    deduped: dict[int, dict[str, object]] = {}
+    for entry in entries:
+        item_id = cast("int", entry["id"])
+        prev = deduped.get(item_id)
+        merged: dict[str, object] = {
+            "id": item_id,
+            "pos_x": entry["pos_x"],
+            "pos_y": entry["pos_y"],
+        }
+        if "z_index" in entry:
+            merged["z_index"] = entry["z_index"]
+        elif prev is not None and "z_index" in prev:
+            merged["z_index"] = prev["z_index"]
+        deduped[item_id] = merged
+    return list(deduped.values())
+
+
+def _batch_update_positions(
+    session: Session,
+    model: type[Card] | type[Note],
+    returning_cols: tuple[object, ...],
+    board_id: int,
+    entries: list[dict[str, object]],
+) -> tuple[list[dict[str, object]], bool]:
+    if not entries:
+        return [], False
+
+    deduped = _dedupe_position_entries(entries)
+    ordered_ids = [cast("int", e["id"]) for e in deduped]
+    pos_x_map = {cast("int", e["id"]): e["pos_x"] for e in deduped}
+    pos_y_map = {cast("int", e["id"]): e["pos_y"] for e in deduped}
+    z_index_map = {
+        cast("int", e["id"]): e["z_index"] for e in deduped if "z_index" in e
+    }
+
+    vals: dict[str, object] = {
+        "pos_x": case(pos_x_map, value=model.id, else_=model.pos_x),
+        "pos_y": case(pos_y_map, value=model.id, else_=model.pos_y),
+    }
+    z_index_touched = bool(z_index_map)
+    if z_index_touched:
+        vals["z_index"] = case(z_index_map, value=model.id, else_=model.z_index)
+
+    rows = session.execute(
+        update(model)
+        .where(model.board_id == board_id, model.id.in_(ordered_ids))
+        .values(**vals)
+        .returning(*returning_cols)
+    ).all()
+    by_id = {cast("int", r[0]): row_to_dict(r) for r in rows}
+    updated = [by_id[eid] for eid in ordered_ids if eid in by_id]
+    return updated, z_index_touched
+
+
 def update_item_positions(
     session: Session,
     board_id: int,
@@ -185,47 +247,17 @@ def update_item_positions(
 ) -> dict[str, list[dict[str, object]]]:
     """Atomically update positions (and optional z_index) for cards and notes on a board.
 
-    Items that no longer exist or do not belong to ``board_id`` are skipped.
+    Uses a single batched ``UPDATE ... SET col = CASE id ...`` statement per
+    item type. Items that no longer exist or do not belong to ``board_id`` are
+    skipped.
     """
-    updated_cards: list[dict[str, object]] = []
-    updated_notes: list[dict[str, object]] = []
-    z_index_touched = False
-
-    for entry in card_updates:
-        card_id = cast("int", entry["id"])
-        vals: dict[str, object] = {
-            "pos_x": entry["pos_x"],
-            "pos_y": entry["pos_y"],
-        }
-        if "z_index" in entry:
-            vals["z_index"] = entry["z_index"]
-            z_index_touched = True
-        row = session.execute(
-            update(Card)
-            .where(Card.id == card_id, Card.board_id == board_id)
-            .values(**vals)
-            .returning(*CARD_RETURNING)
-        ).first()
-        if row is not None:
-            updated_cards.append(row_to_dict(row))
-
-    for entry in note_updates:
-        note_id = cast("int", entry["id"])
-        vals = {
-            "pos_x": entry["pos_x"],
-            "pos_y": entry["pos_y"],
-        }
-        if "z_index" in entry:
-            vals["z_index"] = entry["z_index"]
-            z_index_touched = True
-        row = session.execute(
-            update(Note)
-            .where(Note.id == note_id, Note.board_id == board_id)
-            .values(**vals)
-            .returning(*NOTE_RETURNING)
-        ).first()
-        if row is not None:
-            updated_notes.append(row_to_dict(row))
+    updated_cards, cards_z_touched = _batch_update_positions(
+        session, Card, CARD_RETURNING, board_id, card_updates
+    )
+    updated_notes, notes_z_touched = _batch_update_positions(
+        session, Note, NOTE_RETURNING, board_id, note_updates
+    )
+    z_index_touched = cards_z_touched or notes_z_touched
 
     if z_index_touched and compact_if_needed(session, board_id):
         if updated_cards:
