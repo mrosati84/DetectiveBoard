@@ -759,31 +759,25 @@ def test_route_snapshot_matches_head() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_delete_connection_missing_ids_returns_500(
-    error_client: FlaskClient,
-) -> None:
-    # Documents current behavior: both ids are None, so `id1 > id2` raises a
-    # TypeError that surfaces as HTTP 500. This is a bug, but the refactor must
-    # preserve the observable contract until a deliberate fix is made.
-    token, _ = _register(error_client)
-    resp = error_client.delete("/api/connections", json={}, headers=_auth(token))
-    _assert_internal_server_error(resp)
+def test_delete_connection_missing_ids_returns_400(client: FlaskClient) -> None:
+    token, _ = _register(client)
+    resp = client.delete("/api/connections", json={}, headers=_auth(token))
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Both card IDs are required"}
 
 
-def test_delete_connection_single_id_returns_500(
-    error_client: FlaskClient,
-) -> None:
-    # Documents current behavior: comparing an int to None raises TypeError -> 500.
-    token, _ = _register(error_client)
-    resp = error_client.delete(
+def test_delete_connection_single_id_returns_400(client: FlaskClient) -> None:
+    token, _ = _register(client)
+    resp = client.delete(
         "/api/connections", json={"card_id_1": 1}, headers=_auth(token)
     )
-    _assert_internal_server_error(resp)
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Both card IDs are required"}
 
 
-def test_create_connection_across_different_boards(client: FlaskClient) -> None:
-    # Documents current behavior: there is no same-board validation, so two
-    # cards living on different boards can be connected (201).
+def test_create_connection_across_different_boards_rejected(
+    client: FlaskClient,
+) -> None:
     token, _ = _register(client)
     board_a = _create_board(client, token, "A")
     board_b = _create_board(client, token, "B")
@@ -794,16 +788,11 @@ def test_create_connection_across_different_boards(client: FlaskClient) -> None:
         json={"card_id_1": card_a, "card_id_2": card_b},
         headers=_auth(token),
     )
-    assert resp.status_code == 201
-    body = _json(resp)
-    id_1 = cast("int", body["card_id_1"])
-    id_2 = cast("int", body["card_id_2"])
-    assert {id_1, id_2} == {card_a, card_b}
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Cards must belong to the same board"}
 
 
-def test_create_connection_self_loop(client: FlaskClient) -> None:
-    # Documents current behavior: the same card id twice is accepted (no
-    # self-loop check) and the normalized pair keeps both ids equal.
+def test_create_connection_self_loop_rejected(client: FlaskClient) -> None:
     token, _ = _register(client)
     board_id = _create_board(client, token)
     card_id = _create_card(client, token, board_id)
@@ -812,10 +801,8 @@ def test_create_connection_self_loop(client: FlaskClient) -> None:
         json={"card_id_1": card_id, "card_id_2": card_id},
         headers=_auth(token),
     )
-    assert resp.status_code == 201
-    body = _json(resp)
-    assert body["card_id_1"] == card_id
-    assert body["card_id_2"] == card_id
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Cannot connect a card to itself"}
 
 
 def test_delete_other_users_board_returns_success(client: FlaskClient) -> None:
