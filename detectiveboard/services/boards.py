@@ -58,7 +58,7 @@ def list_boards(session: Session, user_id: int) -> list[dict[str, object]]:
             Board.name,
             Board.created_at,
             (Board.user_id == user_id).label("is_owner"),
-            func.coalesce(User.email, "").label("owner_username"),
+            func.coalesce(User.username, "").label("owner_username"),
             collab_count.label("collaborators_count"),
         )
         .select_from(Board)
@@ -140,7 +140,7 @@ def get_board(
             Board.name,
             Board.share_token,
             (Board.user_id == user_id).label("is_owner"),
-            func.coalesce(User.email, "").label("owner_username"),
+            func.coalesce(User.username, "").label("owner_username"),
             collab_count.label("collaborators_count"),
         )
         .select_from(Board)

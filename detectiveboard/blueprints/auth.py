@@ -63,7 +63,7 @@ def register() -> tuple[Response, int]:
             return jsonify({"error": "Username already taken"}), 409
 
     token = create_token(cast("int", user["id"]))
-    return jsonify({"token": token, "username": cast("str", user["email"])}), 201
+    return jsonify({"token": token, "username": cast("str", user["username"])}), 201
 
 
 @bp.route("/api/auth/login", methods=["POST"])
@@ -73,7 +73,7 @@ def login() -> Response | tuple[Response, int]:
     username, password = _parse_credentials(data)
 
     with db_session() as session:
-        user = accounts.get_user_by_email(session, username)
+        user = accounts.get_user_by_username(session, username)
 
     if not user or not check_password_hash(
         cast("str", user["password_hash"]), password
@@ -81,7 +81,7 @@ def login() -> Response | tuple[Response, int]:
         return jsonify({"error": "Invalid username or password"}), 401
 
     token = create_token(cast("int", user["id"]))
-    return jsonify({"token": token, "username": cast("str", user["email"])})
+    return jsonify({"token": token, "username": cast("str", user["username"])})
 
 
 @bp.route("/api/auth/me", methods=["GET"])
@@ -92,5 +92,5 @@ def get_me() -> Response | tuple[Response, int]:
     if not user:
         return jsonify({"error": "User not found"}), 404
     return jsonify(
-        {"id": cast("int", user["id"]), "username": cast("str", user["email"])}
+        {"id": cast("int", user["id"]), "username": cast("str", user["username"])}
     )

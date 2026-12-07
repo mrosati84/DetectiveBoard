@@ -353,7 +353,7 @@ def register_realtime_handlers() -> None:
             return False
 
         sid = _current_sid()
-        username = cast("str", user["email"])
+        username = cast("str", user["username"])
         _store.add_session(
             ClientSession(
                 sid=sid,
