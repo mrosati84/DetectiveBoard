@@ -16,8 +16,9 @@ body.home-page {
     --wood: #6d3518;
     --wood-dark: #3d2114;
 
-    overflow-y: auto;
-    overflow-x: hidden;
+    overflow-y: visible;
+    overflow-x: clip;
+    width: auto;
     height: auto;
     min-height: 100vh;
     background: var(--paper);
@@ -799,4 +800,33 @@ body.home-page {
     background: rgba(255, 255, 255, 0.08);
     text-decoration: underline;
     text-underline-offset: 3px;
+}
+
+/* ---- Sticky PayPal donate button (stops above footer) ---- */
+
+.home-page #paypal-donate {
+    position: sticky;
+    bottom: 0;
+    right: auto;
+    height: 0;
+    overflow: visible;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-end;
+    padding-right: 20px;
+    transform: translateY(-20px);
+    pointer-events: none;
+}
+
+.home-page #paypal-donate form {
+    pointer-events: auto;
+}
+
+@media (max-width: 600px) {
+    .home-page #paypal-donate {
+        bottom: 0;
+        right: auto;
+        padding-right: 12px;
+        transform: translateY(-12px);
+    }
 }

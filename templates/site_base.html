@@ -21,6 +21,7 @@
 
 <main>
 {% block main %}{% endblock %}
+{% include 'partials/_donate_button.html' %}
 </main>
 
 {% include 'partials/_site_footer.html' %}
@@ -29,3 +30,5 @@
 {% include 'partials/modals/_login_modal.html' %}
 {% include 'partials/modals/_register_modal.html' %}
 {% endblock %}
+
+{% block donate_button %}{% endblock %}
