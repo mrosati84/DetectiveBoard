@@ -9,12 +9,17 @@ import jwt as pyjwt
 from flask import current_app, g, jsonify, request
 
 from detectiveboard.config import TOKEN_EXPIRY_DAYS
+from detectiveboard.validation import json_body
 
 _F = TypeVar("_F", bound=Callable[..., object])
 
-
-def json_body() -> dict[str, object]:
-    return cast("dict[str, object]", request.get_json())
+__all__ = [
+    "create_token",
+    "current_user_id",
+    "decode_token",
+    "json_body",
+    "require_auth",
+]
 
 
 def create_token(user_id: int) -> str:

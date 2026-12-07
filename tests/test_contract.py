@@ -43,12 +43,6 @@ def _auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _assert_internal_server_error(resp: TestResponse) -> None:
-    assert resp.status_code == 500
-    assert resp.mimetype == "text/html"
-    assert "Internal Server Error" in resp.get_data(as_text=True)
-
-
 def _register(
     client: FlaskClient,
     username: str | None = None,
@@ -945,11 +939,9 @@ def test_me_expired_token(client: FlaskClient) -> None:
     assert _json(resp) == {"error": "Token expired"}
 
 
-def test_create_note_non_numeric_pos_x_returns_500(
+def test_create_note_non_numeric_pos_x_returns_400(
     error_client: FlaskClient,
 ) -> None:
-    # Documents current behavior: float("not-a-number") raises a ValueError
-    # inside the view, surfacing as HTTP 500. Preserve until deliberately fixed.
     token, _ = _register(error_client)
     board_id = _create_board(error_client, token)
     resp = error_client.post(
@@ -957,4 +949,6 @@ def test_create_note_non_numeric_pos_x_returns_500(
         json={"content": "x", "pos_x": "not-a-number"},
         headers=_auth(token),
     )
-    _assert_internal_server_error(resp)
+    assert resp.status_code == 400
+    body = _json(resp)
+    assert "error" in body and isinstance(body["error"], str)

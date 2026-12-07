@@ -2,9 +2,9 @@
 
 from typing import cast
 
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify
 
-from detectiveboard.auth import current_user_id, require_auth
+from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.config import (
     FEEDBACK_DESCRIPTION_MAX_LEN,
     FEEDBACK_TITLE_MAX_LEN,
@@ -12,6 +12,7 @@ from detectiveboard.config import (
 from detectiveboard.extensions import limiter
 from detectiveboard.services import feedback as feedback_service
 from detectiveboard.services.feedback import FEEDBACK_TYPE_META, FeedbackError
+from detectiveboard.validation import require_str
 
 bp = Blueprint("feedback", __name__)
 
@@ -20,23 +21,18 @@ bp = Blueprint("feedback", __name__)
 @require_auth
 @limiter.limit(lambda: cast("str", current_app.config["RATE_LIMIT_FEEDBACK"]))
 def submit_feedback() -> tuple[Response, int]:
-    raw = request.get_json(silent=True)
-    if not isinstance(raw, dict):
-        return jsonify({"error": "Invalid JSON body"}), 400
-    data = cast("dict[str, object]", raw)
+    data = json_body()
 
-    raw_type = data.get("type")
-    raw_title = data.get("title")
-    raw_description = data.get("description")
-
-    feedback_type = raw_type.strip().lower() if isinstance(raw_type, str) else ""
-    title = raw_title.strip() if isinstance(raw_title, str) else ""
-    description = raw_description.strip() if isinstance(raw_description, str) else ""
-
+    feedback_type = require_str(
+        data,
+        "type",
+        strip=True,
+        lower=True,
+        missing_message="Type must be 'bug' or 'feature'",
+    )
     if feedback_type not in FEEDBACK_TYPE_META:
         return jsonify({"error": "Type must be 'bug' or 'feature'"}), 400
-    if not title:
-        return jsonify({"error": "Title is required"}), 400
+    title = require_str(data, "title", strip=True, missing_message="Title is required")
     if len(title) > FEEDBACK_TITLE_MAX_LEN:
         return (
             jsonify(
@@ -46,8 +42,12 @@ def submit_feedback() -> tuple[Response, int]:
             ),
             400,
         )
-    if not description:
-        return jsonify({"error": "Description is required"}), 400
+    description = require_str(
+        data,
+        "description",
+        strip=True,
+        missing_message="Description is required",
+    )
     if len(description) > FEEDBACK_DESCRIPTION_MAX_LEN:
         return (
             jsonify(

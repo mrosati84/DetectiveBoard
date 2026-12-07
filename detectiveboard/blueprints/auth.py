@@ -15,18 +15,30 @@ from detectiveboard.auth import (
 from detectiveboard.database import db_session
 from detectiveboard.extensions import limiter
 from detectiveboard.services import accounts
+from detectiveboard.validation import InvalidRequestError
 
 bp = Blueprint("auth", __name__)
+
+
+def _parse_credentials(data: dict[str, object]) -> tuple[str, str]:
+    raw_username = data.get("username")
+    raw_password = data.get("password")
+    if raw_username is not None and not isinstance(raw_username, str):
+        raise InvalidRequestError("Username must be a string")
+    if raw_password is not None and not isinstance(raw_password, str):
+        raise InvalidRequestError("Password must be a string")
+    username = (raw_username or "").strip().lower()
+    password = raw_password or ""
+    if not username or not password:
+        raise InvalidRequestError("Username and password are required")
+    return username, password
 
 
 @bp.route("/api/auth/register", methods=["POST"])
 @limiter.limit(lambda: cast("str", current_app.config["RATE_LIMIT_AUTH"]))
 def register() -> tuple[Response, int]:
     data = json_body()
-    username = cast("str", data.get("username") or "").strip().lower()
-    password = cast("str", data.get("password") or "")
-    if not username or not password:
-        return jsonify({"error": "Username and password are required"}), 400
+    username, password = _parse_credentials(data)
     if "@" in username:
         return jsonify({"error": "Username cannot contain @"}), 400
     if len(password) < 8:
@@ -49,10 +61,7 @@ def register() -> tuple[Response, int]:
 @limiter.limit(lambda: cast("str", current_app.config["RATE_LIMIT_AUTH"]))
 def login() -> Response | tuple[Response, int]:
     data = json_body()
-    username = cast("str", data.get("username") or "").strip().lower()
-    password = cast("str", data.get("password") or "")
-    if not username or not password:
-        return jsonify({"error": "Username and password are required"}), 400
+    username, password = _parse_credentials(data)
 
     with db_session() as session:
         user = accounts.get_user_by_email(session, username)

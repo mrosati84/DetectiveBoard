@@ -1,7 +1,5 @@
 """Note API endpoints."""
 
-from typing import cast
-
 from flask import Blueprint, Response, jsonify
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
@@ -9,6 +7,12 @@ from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import notes as notes_service
+from detectiveboard.validation import (
+    optional_finite_float,
+    optional_str,
+    parse_finite_float,
+    parse_int,
+)
 
 bp = Blueprint("notes", __name__)
 
@@ -21,9 +25,9 @@ def create_note(board_id: int) -> Response | tuple[Response, int]:
             return jsonify({"error": "Board not found"}), 404
 
         data = json_body()
-        content = cast("str", data.get("content") or "").strip()
-        pos_x = float(cast("int", data.get("pos_x", 200)))
-        pos_y = float(cast("int", data.get("pos_y", 150)))
+        content = optional_str(data, "content", default="", strip=True) or ""
+        pos_x = optional_finite_float(data, "pos_x", default=200.0, allow_str=True)
+        pos_y = optional_finite_float(data, "pos_y", default=150.0, allow_str=True)
         note = notes_service.create_note(session, board_id, content, pos_x, pos_y)
         session.commit()
     emit_board_event(board_id, "note:created", {"board_id": board_id, "note": note})
@@ -39,14 +43,14 @@ def update_note(note_id: int) -> Response | tuple[Response, int]:
 
         data = json_body()
         updates: dict[str, object] = {}
-        for field in ("content", "pos_x", "pos_y"):
-            if field in data:
-                updates[field] = data[field]
+        if "content" in data:
+            updates["content"] = optional_str(data, "content", allow_none=False)
+        if "pos_x" in data:
+            updates["pos_x"] = parse_finite_float(data["pos_x"], "pos_x")
+        if "pos_y" in data:
+            updates["pos_y"] = parse_finite_float(data["pos_y"], "pos_y")
         if "z_index" in data:
-            raw_z = data["z_index"]
-            if isinstance(raw_z, bool) or not isinstance(raw_z, int):
-                return jsonify({"error": "z_index must be an integer"}), 400
-            updates["z_index"] = raw_z
+            updates["z_index"] = parse_int(data["z_index"], "z_index")
         if not updates:
             return jsonify({"error": "Niente da aggiornare"}), 400
         board_id = notes_service.get_note_board_id(session, note_id)

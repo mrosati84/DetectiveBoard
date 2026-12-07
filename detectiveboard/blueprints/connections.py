@@ -2,10 +2,10 @@
 
 from typing import TypeGuard
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, jsonify
 from sqlalchemy.exc import IntegrityError
 
-from detectiveboard.auth import current_user_id, require_auth
+from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import cards as cards_service
@@ -19,9 +19,7 @@ def _is_positive_int(value: object) -> TypeGuard[int]:
 
 
 def _parse_card_ids() -> tuple[tuple[int, int], None] | tuple[None, str]:
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return None, "Both card IDs are required"
+    data = json_body(allow_empty=True)
     raw_id1 = data.get("card_id_1")
     raw_id2 = data.get("card_id_2")
     if raw_id1 is None or raw_id2 is None:

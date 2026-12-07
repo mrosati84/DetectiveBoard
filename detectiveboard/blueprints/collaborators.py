@@ -2,9 +2,9 @@
 
 from typing import cast
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, jsonify
 
-from detectiveboard.auth import current_user_id, require_auth
+from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_user_event, evict_user_from_board
 from detectiveboard.services import boards as boards_service
@@ -32,6 +32,8 @@ def _parse_usernames(payload: dict[str, object]) -> tuple[list[str] | None, str 
             if not isinstance(entry, str):
                 return None, "Usernames must be strings"
             items.extend(entry.split(","))
+    elif raw is not None:
+        return None, "Usernames must be strings"
     else:
         return None, "At least one username is required"
 
@@ -62,11 +64,9 @@ def list_board_collaborators(board_id: int) -> Response | tuple[Response, int]:
 @bp.route("/api/boards/<int:board_id>/collaborators", methods=["POST"])
 @require_auth
 def add_board_collaborators(board_id: int) -> Response | tuple[Response, int]:
-    payload = cast("object", request.get_json(silent=True))
-    if not isinstance(payload, dict):
-        return jsonify({"error": "Invalid JSON body"}), 400
+    payload = json_body()
 
-    usernames, err = _parse_usernames(cast("dict[str, object]", payload))
+    usernames, err = _parse_usernames(payload)
     if err is not None or usernames is None:
         return jsonify({"error": err or "At least one username is required"}), 400
 
@@ -192,11 +192,9 @@ def revoke_board_collaborator(
 def revoke_board_collaborators_bulk(
     board_id: int,
 ) -> Response | tuple[Response, int]:
-    payload = cast("object", request.get_json(silent=True))
-    if not isinstance(payload, dict):
-        return jsonify({"error": "Invalid JSON body"}), 400
+    payload = json_body()
 
-    raw_ids: object = cast("dict[str, object]", payload).get("user_ids")
+    raw_ids: object = payload.get("user_ids")
     if not isinstance(raw_ids, list) or not raw_ids:
         return jsonify({"error": "At least one user_id is required"}), 400
 

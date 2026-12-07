@@ -9,6 +9,16 @@ from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import cards as cards_service
 from detectiveboard.services.uploads import save_uploaded_card_image
+from detectiveboard.validation import (
+    optional_finite_float,
+    optional_str,
+    parse_bool,
+    parse_finite_float,
+    parse_int,
+    require_str,
+    validate_card_color,
+    validate_pin_position,
+)
 
 bp = Blueprint("cards", __name__)
 
@@ -20,25 +30,58 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
         if not boards_service.board_is_accessible(session, board_id, current_user_id()):
             return jsonify({"error": "Board not found"}), 404
 
-        title = (request.form.get("title") or "").strip()
-        description = (request.form.get("description") or "").strip() or None
-        pos_x = float(request.form.get("pos_x", 200))
-        pos_y = float(request.form.get("pos_y", 150))
-        pin_position = request.form.get("pin_position", "center")
-        if pin_position not in ("left", "center", "right"):
-            pin_position = "center"
-        inactive = request.form.get("inactive") == "true"
-        color = request.form.get("color") or None
-        if color and color not in ALLOWED_CARD_COLORS:
-            color = None
+        if request.is_json:
+            data = json_body()
+            title = require_str(
+                data, "title", strip=True, missing_message="Title is required"
+            )
+            description = optional_str(
+                data, "description", strip=True, empty_to_none=True
+            )
+            pos_x = optional_finite_float(data, "pos_x", default=200.0)
+            pos_y = optional_finite_float(data, "pos_y", default=150.0)
+            pin_position = (
+                validate_pin_position(data["pin_position"])
+                if "pin_position" in data and data["pin_position"] is not None
+                else "center"
+            )
+            inactive = (
+                parse_bool(data["inactive"], "inactive")
+                if "inactive" in data and data["inactive"] is not None
+                else False
+            )
+            color = validate_card_color(data.get("color"))
+            image_path: str | None = None
+        else:
+            title = (request.form.get("title") or "").strip()
+            description = (request.form.get("description") or "").strip() or None
+            raw_pos_x = request.form.get("pos_x")
+            raw_pos_y = request.form.get("pos_y")
+            pos_x = (
+                parse_finite_float(raw_pos_x, "pos_x", allow_str=True)
+                if raw_pos_x not in (None, "")
+                else 200.0
+            )
+            pos_y = (
+                parse_finite_float(raw_pos_y, "pos_y", allow_str=True)
+                if raw_pos_y not in (None, "")
+                else 150.0
+            )
+            pin_position = request.form.get("pin_position", "center")
+            if pin_position not in ("left", "center", "right"):
+                pin_position = "center"
+            inactive = request.form.get("inactive") == "true"
+            color = request.form.get("color") or None
+            if color and color not in ALLOWED_CARD_COLORS:
+                color = None
 
-        if not title:
-            return jsonify({"error": "Title is required"}), 400
+            if not title:
+                return jsonify({"error": "Title is required"}), 400
 
-        try:
-            image_path = save_uploaded_card_image(request.files.get("image"))
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
+            try:
+                image_path = save_uploaded_card_image(request.files.get("image"))
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
 
         card = cards_service.create_card(
             session,
@@ -89,14 +132,30 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
                 updates["image_path"] = image_path
         else:
             data = json_body()
-            for field in ("pos_x", "pos_y", "title", "description", "color"):
-                if field in data:
-                    updates[field] = data[field]
+            if "title" in data:
+                updates["title"] = require_str(
+                    data, "title", strip=True, missing_message="Title is required"
+                )
+            if "description" in data:
+                updates["description"] = optional_str(
+                    data, "description", strip=True, empty_to_none=True
+                )
+            if "pos_x" in data:
+                updates["pos_x"] = parse_finite_float(data["pos_x"], "pos_x")
+            if "pos_y" in data:
+                updates["pos_y"] = parse_finite_float(data["pos_y"], "pos_y")
+            if "color" in data:
+                updates["color"] = validate_card_color(data["color"])
+            if "pin_position" in data:
+                updates["pin_position"] = validate_pin_position(data["pin_position"])
+            if "inactive" in data:
+                updates["inactive"] = parse_bool(data["inactive"], "inactive")
+            if "remove_image" in data and parse_bool(
+                data["remove_image"], "remove_image"
+            ):
+                updates["image_path"] = None
             if "z_index" in data:
-                raw_z = data["z_index"]
-                if isinstance(raw_z, bool) or not isinstance(raw_z, int):
-                    return jsonify({"error": "z_index must be an integer"}), 400
-                updates["z_index"] = raw_z
+                updates["z_index"] = parse_int(data["z_index"], "z_index")
             if not updates:
                 return jsonify({"error": "Nothing to update"}), 400
 
