@@ -1,6 +1,8 @@
 """Card API endpoints."""
 
-from flask import Blueprint, Response, jsonify, request
+from typing import cast
+
+from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.config import ALLOWED_CARD_COLORS
@@ -8,7 +10,10 @@ from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import cards as cards_service
-from detectiveboard.services.uploads import save_uploaded_card_image
+from detectiveboard.services.uploads import (
+    delete_upload_file,
+    save_uploaded_card_image,
+)
 from detectiveboard.validation import (
     optional_finite_float,
     optional_str,
@@ -26,76 +31,88 @@ bp = Blueprint("cards", __name__)
 @bp.route("/api/boards/<int:board_id>/cards", methods=["POST"])
 @require_auth
 def create_card(board_id: int) -> Response | tuple[Response, int]:
-    with db_session() as session:
-        if not boards_service.board_is_accessible(session, board_id, current_user_id()):
-            return jsonify({"error": "Board not found"}), 404
+    upload_folder = cast("str", current_app.config["UPLOAD_FOLDER"])
+    new_image_path: str | None = None
+    try:
+        with db_session() as session:
+            if not boards_service.board_is_accessible(
+                session, board_id, current_user_id()
+            ):
+                return jsonify({"error": "Board not found"}), 404
 
-        if request.is_json:
-            data = json_body()
-            title = require_str(
-                data, "title", strip=True, missing_message="Title is required"
-            )
-            description = optional_str(
-                data, "description", strip=True, empty_to_none=True
-            )
-            pos_x = optional_finite_float(data, "pos_x", default=200.0)
-            pos_y = optional_finite_float(data, "pos_y", default=150.0)
-            pin_position = (
-                validate_pin_position(data["pin_position"])
-                if "pin_position" in data and data["pin_position"] is not None
-                else "center"
-            )
-            inactive = (
-                parse_bool(data["inactive"], "inactive")
-                if "inactive" in data and data["inactive"] is not None
-                else False
-            )
-            color = validate_card_color(data.get("color"))
-            image_path: str | None = None
-        else:
-            title = (request.form.get("title") or "").strip()
-            description = (request.form.get("description") or "").strip() or None
-            raw_pos_x = request.form.get("pos_x")
-            raw_pos_y = request.form.get("pos_y")
-            pos_x = (
-                parse_finite_float(raw_pos_x, "pos_x", allow_str=True)
-                if raw_pos_x not in (None, "")
-                else 200.0
-            )
-            pos_y = (
-                parse_finite_float(raw_pos_y, "pos_y", allow_str=True)
-                if raw_pos_y not in (None, "")
-                else 150.0
-            )
-            pin_position = request.form.get("pin_position", "center")
-            if pin_position not in ("left", "center", "right"):
-                pin_position = "center"
-            inactive = request.form.get("inactive") == "true"
-            color = request.form.get("color") or None
-            if color and color not in ALLOWED_CARD_COLORS:
-                color = None
+            if request.is_json:
+                data = json_body()
+                title = require_str(
+                    data, "title", strip=True, missing_message="Title is required"
+                )
+                description = optional_str(
+                    data, "description", strip=True, empty_to_none=True
+                )
+                pos_x = optional_finite_float(data, "pos_x", default=200.0)
+                pos_y = optional_finite_float(data, "pos_y", default=150.0)
+                pin_position = (
+                    validate_pin_position(data["pin_position"])
+                    if "pin_position" in data and data["pin_position"] is not None
+                    else "center"
+                )
+                inactive = (
+                    parse_bool(data["inactive"], "inactive")
+                    if "inactive" in data and data["inactive"] is not None
+                    else False
+                )
+                color = validate_card_color(data.get("color"))
+                image_path: str | None = None
+            else:
+                title = (request.form.get("title") or "").strip()
+                description = (request.form.get("description") or "").strip() or None
+                raw_pos_x = request.form.get("pos_x")
+                raw_pos_y = request.form.get("pos_y")
+                pos_x = (
+                    parse_finite_float(raw_pos_x, "pos_x", allow_str=True)
+                    if raw_pos_x not in (None, "")
+                    else 200.0
+                )
+                pos_y = (
+                    parse_finite_float(raw_pos_y, "pos_y", allow_str=True)
+                    if raw_pos_y not in (None, "")
+                    else 150.0
+                )
+                pin_position = request.form.get("pin_position", "center")
+                if pin_position not in ("left", "center", "right"):
+                    pin_position = "center"
+                inactive = request.form.get("inactive") == "true"
+                color = request.form.get("color") or None
+                if color and color not in ALLOWED_CARD_COLORS:
+                    color = None
 
-            if not title:
-                return jsonify({"error": "Title is required"}), 400
+                if not title:
+                    return jsonify({"error": "Title is required"}), 400
 
-            try:
-                image_path = save_uploaded_card_image(request.files.get("image"))
-            except ValueError as exc:
-                return jsonify({"error": str(exc)}), 400
+                try:
+                    new_image_path = save_uploaded_card_image(
+                        request.files.get("image")
+                    )
+                except ValueError as exc:
+                    return jsonify({"error": str(exc)}), 400
+                image_path = new_image_path
 
-        card = cards_service.create_card(
-            session,
-            board_id,
-            title,
-            description,
-            pos_x,
-            pos_y,
-            pin_position,
-            inactive,
-            color,
-            image_path,
-        )
-        session.commit()
+            card = cards_service.create_card(
+                session,
+                board_id,
+                title,
+                description,
+                pos_x,
+                pos_y,
+                pin_position,
+                inactive,
+                color,
+                image_path,
+            )
+            session.commit()
+    except Exception:
+        if new_image_path:
+            _ = delete_upload_file(new_image_path, upload_folder)
+        raise
     emit_board_event(board_id, "card:created", {"board_id": board_id, "card": card})
     return jsonify(card), 201
 
@@ -103,65 +120,90 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
 @bp.route("/api/cards/<int:card_id>", methods=["PUT"])
 @require_auth
 def update_card(card_id: int) -> Response | tuple[Response, int]:
-    with db_session() as session:
-        if not cards_service.card_is_accessible(session, card_id, current_user_id()):
-            return jsonify({"error": "Card not found"}), 404
-
-        updates: dict[str, object] = {}
-        content_type = request.content_type or ""
-        if "multipart/form-data" in content_type:
-            title = (request.form.get("title") or "").strip()
-            description = (request.form.get("description") or "").strip() or None
-            if not title:
-                return jsonify({"error": "Title is required"}), 400
-            updates["title"] = title
-            updates["description"] = description
-            pin_position = request.form.get("pin_position")
-            if pin_position in ("left", "center", "right"):
-                updates["pin_position"] = pin_position
-            updates["inactive"] = request.form.get("inactive") == "true"
-            color = request.form.get("color") or None
-            if color and color not in ALLOWED_CARD_COLORS:
-                color = None
-            updates["color"] = color
-            try:
-                image_path = save_uploaded_card_image(request.files.get("image"))
-            except ValueError as exc:
-                return jsonify({"error": str(exc)}), 400
-            if image_path:
-                updates["image_path"] = image_path
-        else:
-            data = json_body()
-            if "title" in data:
-                updates["title"] = require_str(
-                    data, "title", strip=True, missing_message="Title is required"
-                )
-            if "description" in data:
-                updates["description"] = optional_str(
-                    data, "description", strip=True, empty_to_none=True
-                )
-            if "pos_x" in data:
-                updates["pos_x"] = parse_finite_float(data["pos_x"], "pos_x")
-            if "pos_y" in data:
-                updates["pos_y"] = parse_finite_float(data["pos_y"], "pos_y")
-            if "color" in data:
-                updates["color"] = validate_card_color(data["color"])
-            if "pin_position" in data:
-                updates["pin_position"] = validate_pin_position(data["pin_position"])
-            if "inactive" in data:
-                updates["inactive"] = parse_bool(data["inactive"], "inactive")
-            if "remove_image" in data and parse_bool(
-                data["remove_image"], "remove_image"
+    upload_folder = cast("str", current_app.config["UPLOAD_FOLDER"])
+    new_image_path: str | None = None
+    old_image_path: str | None = None
+    updates: dict[str, object] = {}
+    try:
+        with db_session() as session:
+            if not cards_service.card_is_accessible(
+                session, card_id, current_user_id()
             ):
-                updates["image_path"] = None
-            if "z_index" in data:
-                updates["z_index"] = parse_int(data["z_index"], "z_index")
-            if not updates:
-                return jsonify({"error": "Nothing to update"}), 400
+                return jsonify({"error": "Card not found"}), 404
 
-        board_id = cards_service.get_card_board_id(session, card_id)
-        card = cards_service.update_card(session, card_id, updates)
-        session.commit()
+            content_type = request.content_type or ""
+            if "multipart/form-data" in content_type:
+                title = (request.form.get("title") or "").strip()
+                description = (request.form.get("description") or "").strip() or None
+                if not title:
+                    return jsonify({"error": "Title is required"}), 400
+                updates["title"] = title
+                updates["description"] = description
+                pin_position = request.form.get("pin_position")
+                if pin_position in ("left", "center", "right"):
+                    updates["pin_position"] = pin_position
+                updates["inactive"] = request.form.get("inactive") == "true"
+                color = request.form.get("color") or None
+                if color and color not in ALLOWED_CARD_COLORS:
+                    color = None
+                updates["color"] = color
+                try:
+                    new_image_path = save_uploaded_card_image(
+                        request.files.get("image")
+                    )
+                except ValueError as exc:
+                    return jsonify({"error": str(exc)}), 400
+                if new_image_path:
+                    updates["image_path"] = new_image_path
+                elif request.form.get("remove_image") == "true":
+                    updates["image_path"] = None
+            else:
+                data = json_body()
+                if "title" in data:
+                    updates["title"] = require_str(
+                        data, "title", strip=True, missing_message="Title is required"
+                    )
+                if "description" in data:
+                    updates["description"] = optional_str(
+                        data, "description", strip=True, empty_to_none=True
+                    )
+                if "pos_x" in data:
+                    updates["pos_x"] = parse_finite_float(data["pos_x"], "pos_x")
+                if "pos_y" in data:
+                    updates["pos_y"] = parse_finite_float(data["pos_y"], "pos_y")
+                if "color" in data:
+                    updates["color"] = validate_card_color(data["color"])
+                if "pin_position" in data:
+                    updates["pin_position"] = validate_pin_position(
+                        data["pin_position"]
+                    )
+                if "inactive" in data:
+                    updates["inactive"] = parse_bool(data["inactive"], "inactive")
+                if "remove_image" in data and parse_bool(
+                    data["remove_image"], "remove_image"
+                ):
+                    updates["image_path"] = None
+                if "z_index" in data:
+                    updates["z_index"] = parse_int(data["z_index"], "z_index")
+                if not updates:
+                    return jsonify({"error": "Nothing to update"}), 400
+
+            if "image_path" in updates:
+                old_image_path = cards_service.get_card_image_path(session, card_id)
+            board_id = cards_service.get_card_board_id(session, card_id)
+            card = cards_service.update_card(session, card_id, updates)
+            session.commit()
+    except Exception:
+        if new_image_path:
+            _ = delete_upload_file(new_image_path, upload_folder)
+        raise
+
+    if (
+        "image_path" in updates
+        and old_image_path
+        and old_image_path != updates["image_path"]
+    ):
+        _ = delete_upload_file(old_image_path, upload_folder)
     if board_id is not None:
         emit_board_event(board_id, "card:updated", {"board_id": board_id, "card": card})
     return jsonify(card)
@@ -170,12 +212,16 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
 @bp.route("/api/cards/<int:card_id>", methods=["DELETE"])
 @require_auth
 def delete_card(card_id: int) -> Response | tuple[Response, int]:
+    upload_folder = cast("str", current_app.config["UPLOAD_FOLDER"])
     with db_session() as session:
         if not cards_service.card_is_accessible(session, card_id, current_user_id()):
             return jsonify({"error": "Card not found"}), 404
         board_id = cards_service.get_card_board_id(session, card_id)
+        old_image_path = cards_service.get_card_image_path(session, card_id)
         cards_service.delete_card(session, card_id)
         session.commit()
+    if old_image_path:
+        _ = delete_upload_file(old_image_path, upload_folder)
     if board_id is not None:
         emit_board_event(
             board_id, "card:deleted", {"board_id": board_id, "card_id": card_id}

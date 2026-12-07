@@ -94,6 +94,6 @@ def load_config(app: Flask) -> None:
         default_site_url=app.config["SITE_URL"],
         debug=is_debug,
     )
-    app.config["UPLOAD_FOLDER"] = os.environ.get("UPLOAD_FOLDER") or os.path.join(
-        str(app.static_folder), "uploads"
-    )
+    app.config["UPLOAD_FOLDER"] = (
+        os.environ.get("UPLOAD_FOLDER") or ""
+    ).strip() or os.path.join(str(app.static_folder), "uploads")

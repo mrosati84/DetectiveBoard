@@ -161,6 +161,16 @@ def rename_board(
     return row_to_dict(row)
 
 
+def list_board_card_image_paths(session: Session, board_id: int) -> list[str]:
+    rows = session.execute(
+        select(Card.image_path).where(
+            Card.board_id == board_id,
+            Card.image_path.is_not(None),
+        )
+    ).all()
+    return [cast("str", row[0]) for row in rows if row[0]]
+
+
 def delete_board(session: Session, board_id: int, user_id: int) -> None:
     _ = session.execute(
         delete(Board).where(Board.id == board_id, Board.user_id == user_id)

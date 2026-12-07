@@ -2,7 +2,7 @@
 
 from typing import cast
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
 from detectiveboard.database import db_session
@@ -15,6 +15,7 @@ from detectiveboard.realtime import (
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import collaborators as collaborators_service
 from detectiveboard.services import notifications as notifications_service
+from detectiveboard.services.uploads import delete_upload_file
 from detectiveboard.validation import (
     InvalidRequestError,
     parse_finite_float,
@@ -89,8 +90,13 @@ def delete_board(board_id: int) -> Response | tuple[Response, int]:
             cast("int", collab["user_id"])
             for collab in collaborators_service.list_collaborators(session, board_id)
         ]
+        image_paths = boards_service.list_board_card_image_paths(session, board_id)
         boards_service.delete_board(session, board_id, user_id)
         session.commit()
+
+    upload_folder = cast("str", current_app.config["UPLOAD_FOLDER"])
+    for image_path in image_paths:
+        _ = delete_upload_file(image_path, upload_folder)
 
     close_board_room(
         board_id,
