@@ -2,13 +2,14 @@
 
 from typing import cast
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from detectiveboard.database import row_to_dict
 from detectiveboard.db import card_accessible_by_user, card_belongs_to_user
 from detectiveboard.models import Card
 from detectiveboard.services.stacking import compact_if_needed, next_z_index
+from detectiveboard.validation import QuotaExceededError
 
 # Returned/selected column order matches the previous raw-SQL CARD_FIELDS.
 CARD_RETURNING = (
@@ -72,7 +73,19 @@ def create_card(
     inactive: bool,
     color: str | None,
     image_path: str | None,
+    *,
+    max_cards: int | None = None,
 ) -> dict[str, object]:
+    if max_cards is not None:
+        current_count = int(
+            session.execute(
+                select(func.count(Card.id)).where(Card.board_id == board_id)
+            ).scalar_one()
+        )
+        if current_count >= max_cards:
+            raise QuotaExceededError(
+                f"Card limit reached (max {max_cards} cards per board)"
+            )
     z_index = next_z_index(session, board_id)
     row = session.execute(
         insert(Card)

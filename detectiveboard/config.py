@@ -19,6 +19,17 @@ FEEDBACK_TITLE_MAX_LEN = 200
 FEEDBACK_DESCRIPTION_MAX_LEN = 4000
 MAX_BATCH_POSITION_ITEMS = 200
 
+USERNAME_MAX_LEN = 50
+PASSWORD_MAX_LEN = 128
+BOARD_NAME_MAX_LEN = 100
+CARD_TITLE_MAX_LEN = 200
+CARD_DESCRIPTION_MAX_LEN = 5000
+NOTE_CONTENT_MAX_LEN = 5000
+
+DEFAULT_MAX_BOARDS_PER_USER = 50
+DEFAULT_MAX_CARDS_PER_BOARD = 200
+DEFAULT_MAX_NOTES_PER_BOARD = 200
+
 
 def parse_cors_origins(
     raw: str | None, *, default_site_url: str = DEFAULT_SITE_URL, debug: bool = False
@@ -65,6 +76,26 @@ def parse_trusted_proxy_hops(raw: str | None) -> int:
     return hops
 
 
+def parse_positive_int(raw: str | None, *, name: str, default: int) -> int:
+    """Parse an environment variable as a positive integer (>= 1).
+
+    Defaults to ``default`` when unset or empty. Raises ``ValueError`` for
+    non-integer or non-positive values.
+    """
+    value = (raw or "").strip()
+    if not value:
+        return default
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise ValueError(
+            f"{name} must be a positive integer, got {raw!r}"
+        ) from exc
+    if parsed < 1:
+        raise ValueError(f"{name} must be a positive integer, got {parsed}")
+    return parsed
+
+
 def load_config(app: Flask) -> None:
     """Populate ``app.config`` from the environment.
 
@@ -98,3 +129,18 @@ def load_config(app: Flask) -> None:
     app.config["UPLOAD_FOLDER"] = (
         os.environ.get("UPLOAD_FOLDER") or ""
     ).strip() or os.path.join(str(app.static_folder), "uploads")
+    app.config["MAX_BOARDS_PER_USER"] = parse_positive_int(
+        os.getenv("MAX_BOARDS_PER_USER"),
+        name="MAX_BOARDS_PER_USER",
+        default=DEFAULT_MAX_BOARDS_PER_USER,
+    )
+    app.config["MAX_CARDS_PER_BOARD"] = parse_positive_int(
+        os.getenv("MAX_CARDS_PER_BOARD"),
+        name="MAX_CARDS_PER_BOARD",
+        default=DEFAULT_MAX_CARDS_PER_BOARD,
+    )
+    app.config["MAX_NOTES_PER_BOARD"] = parse_positive_int(
+        os.getenv("MAX_NOTES_PER_BOARD"),
+        name="MAX_NOTES_PER_BOARD",
+        default=DEFAULT_MAX_NOTES_PER_BOARD,
+    )

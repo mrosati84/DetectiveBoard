@@ -5,7 +5,7 @@ from typing import cast
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
-from detectiveboard.config import ALLOWED_CARD_COLORS
+from detectiveboard.config import CARD_DESCRIPTION_MAX_LEN, CARD_TITLE_MAX_LEN
 from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
@@ -32,6 +32,7 @@ bp = Blueprint("cards", __name__)
 @require_auth
 def create_card(board_id: int) -> Response | tuple[Response, int]:
     upload_folder = cast("str", current_app.config["UPLOAD_FOLDER"])
+    max_cards = cast("int", current_app.config["MAX_CARDS_PER_BOARD"])
     new_image_path: str | None = None
     try:
         with db_session() as session:
@@ -43,10 +44,25 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
             if request.is_json:
                 data = json_body()
                 title = require_str(
-                    data, "title", strip=True, missing_message="Title is required"
+                    data,
+                    "title",
+                    strip=True,
+                    missing_message="Title is required",
+                    max_length=CARD_TITLE_MAX_LEN,
+                    too_long_message=(
+                        f"Title must be at most {CARD_TITLE_MAX_LEN} characters"
+                    ),
                 )
                 description = optional_str(
-                    data, "description", strip=True, empty_to_none=True
+                    data,
+                    "description",
+                    strip=True,
+                    empty_to_none=True,
+                    max_length=CARD_DESCRIPTION_MAX_LEN,
+                    too_long_message=(
+                        f"Description must be at most "
+                        f"{CARD_DESCRIPTION_MAX_LEN} characters"
+                    ),
                 )
                 pos_x = optional_finite_float(data, "pos_x", default=200.0)
                 pos_y = optional_finite_float(data, "pos_y", default=150.0)
@@ -63,30 +79,47 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
                 color = validate_card_color(data.get("color"))
                 image_path: str | None = None
             else:
-                title = (request.form.get("title") or "").strip()
-                description = (request.form.get("description") or "").strip() or None
-                raw_pos_x = request.form.get("pos_x")
-                raw_pos_y = request.form.get("pos_y")
-                pos_x = (
-                    parse_finite_float(raw_pos_x, "pos_x", allow_str=True)
-                    if raw_pos_x not in (None, "")
-                    else 200.0
+                form = request.form
+                title = require_str(
+                    form,
+                    "title",
+                    strip=True,
+                    missing_message="Title is required",
+                    max_length=CARD_TITLE_MAX_LEN,
+                    too_long_message=(
+                        f"Title must be at most {CARD_TITLE_MAX_LEN} characters"
+                    ),
                 )
-                pos_y = (
-                    parse_finite_float(raw_pos_y, "pos_y", allow_str=True)
-                    if raw_pos_y not in (None, "")
-                    else 150.0
+                description = optional_str(
+                    form,
+                    "description",
+                    strip=True,
+                    empty_to_none=True,
+                    max_length=CARD_DESCRIPTION_MAX_LEN,
+                    too_long_message=(
+                        f"Description must be at most "
+                        f"{CARD_DESCRIPTION_MAX_LEN} characters"
+                    ),
                 )
-                pin_position = request.form.get("pin_position", "center")
-                if pin_position not in ("left", "center", "right"):
-                    pin_position = "center"
-                inactive = request.form.get("inactive") == "true"
-                color = request.form.get("color") or None
-                if color and color not in ALLOWED_CARD_COLORS:
-                    color = None
-
-                if not title:
-                    return jsonify({"error": "Title is required"}), 400
+                pos_x = optional_finite_float(
+                    form, "pos_x", default=200.0, allow_str=True, empty_as_default=True
+                )
+                pos_y = optional_finite_float(
+                    form, "pos_y", default=150.0, allow_str=True, empty_as_default=True
+                )
+                raw_pin = form.get("pin_position")
+                pin_position = (
+                    validate_pin_position(raw_pin)
+                    if raw_pin not in (None, "")
+                    else "center"
+                )
+                raw_inactive = form.get("inactive")
+                inactive = (
+                    parse_bool(raw_inactive, "inactive", allow_str=True)
+                    if raw_inactive not in (None, "")
+                    else False
+                )
+                color = validate_card_color(form.get("color"))
 
                 try:
                     new_image_path = save_uploaded_card_image(
@@ -107,6 +140,7 @@ def create_card(board_id: int) -> Response | tuple[Response, int]:
                 inactive,
                 color,
                 image_path,
+                max_cards=max_cards,
             )
             session.commit()
     except Exception:
@@ -133,20 +167,54 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
 
             content_type = request.content_type or ""
             if "multipart/form-data" in content_type:
-                title = (request.form.get("title") or "").strip()
-                description = (request.form.get("description") or "").strip() or None
-                if not title:
-                    return jsonify({"error": "Title is required"}), 400
-                updates["title"] = title
-                updates["description"] = description
-                pin_position = request.form.get("pin_position")
-                if pin_position in ("left", "center", "right"):
-                    updates["pin_position"] = pin_position
-                updates["inactive"] = request.form.get("inactive") == "true"
-                color = request.form.get("color") or None
-                if color and color not in ALLOWED_CARD_COLORS:
-                    color = None
-                updates["color"] = color
+                form = request.form
+                updates["title"] = require_str(
+                    form,
+                    "title",
+                    strip=True,
+                    missing_message="Title is required",
+                    max_length=CARD_TITLE_MAX_LEN,
+                    too_long_message=(
+                        f"Title must be at most {CARD_TITLE_MAX_LEN} characters"
+                    ),
+                )
+                updates["description"] = optional_str(
+                    form,
+                    "description",
+                    strip=True,
+                    empty_to_none=True,
+                    max_length=CARD_DESCRIPTION_MAX_LEN,
+                    too_long_message=(
+                        f"Description must be at most "
+                        f"{CARD_DESCRIPTION_MAX_LEN} characters"
+                    ),
+                )
+                raw_pos_x = form.get("pos_x")
+                if raw_pos_x not in (None, ""):
+                    updates["pos_x"] = parse_finite_float(
+                        raw_pos_x, "pos_x", allow_str=True
+                    )
+                raw_pos_y = form.get("pos_y")
+                if raw_pos_y not in (None, ""):
+                    updates["pos_y"] = parse_finite_float(
+                        raw_pos_y, "pos_y", allow_str=True
+                    )
+                raw_pin = form.get("pin_position")
+                if raw_pin not in (None, ""):
+                    updates["pin_position"] = validate_pin_position(raw_pin)
+                raw_inactive = form.get("inactive")
+                updates["inactive"] = (
+                    parse_bool(raw_inactive, "inactive", allow_str=True)
+                    if raw_inactive not in (None, "")
+                    else False
+                )
+                updates["color"] = validate_card_color(form.get("color"))
+                raw_remove_image = form.get("remove_image")
+                remove_image = (
+                    parse_bool(raw_remove_image, "remove_image", allow_str=True)
+                    if raw_remove_image not in (None, "")
+                    else False
+                )
                 try:
                     new_image_path = save_uploaded_card_image(
                         request.files.get("image")
@@ -155,17 +223,32 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
                     return jsonify({"error": str(exc)}), 400
                 if new_image_path:
                     updates["image_path"] = new_image_path
-                elif request.form.get("remove_image") == "true":
+                elif remove_image:
                     updates["image_path"] = None
             else:
                 data = json_body()
                 if "title" in data:
                     updates["title"] = require_str(
-                        data, "title", strip=True, missing_message="Title is required"
+                        data,
+                        "title",
+                        strip=True,
+                        missing_message="Title is required",
+                        max_length=CARD_TITLE_MAX_LEN,
+                        too_long_message=(
+                            f"Title must be at most {CARD_TITLE_MAX_LEN} characters"
+                        ),
                     )
                 if "description" in data:
                     updates["description"] = optional_str(
-                        data, "description", strip=True, empty_to_none=True
+                        data,
+                        "description",
+                        strip=True,
+                        empty_to_none=True,
+                        max_length=CARD_DESCRIPTION_MAX_LEN,
+                        too_long_message=(
+                            f"Description must be at most "
+                            f"{CARD_DESCRIPTION_MAX_LEN} characters"
+                        ),
                     )
                 if "pos_x" in data:
                     updates["pos_x"] = parse_finite_float(data["pos_x"], "pos_x")

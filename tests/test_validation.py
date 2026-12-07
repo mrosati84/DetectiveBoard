@@ -7,6 +7,21 @@ import pytest
 from flask.testing import FlaskClient
 from werkzeug.test import TestResponse
 
+from detectiveboard.config import (
+    BOARD_NAME_MAX_LEN,
+    CARD_DESCRIPTION_MAX_LEN,
+    CARD_TITLE_MAX_LEN,
+    NOTE_CONTENT_MAX_LEN,
+    PASSWORD_MAX_LEN,
+    USERNAME_MAX_LEN,
+)
+from detectiveboard.validation import (
+    InvalidRequestError,
+    optional_str,
+    parse_bool,
+    require_str,
+)
+
 
 def _unique_username(prefix: str = "val") -> str:
     return f"{prefix}_{uuid.uuid4().hex[:10]}"
@@ -423,5 +438,359 @@ def test_feedback_rejects_non_string_fields(
     token, _ = _register(error_client)
     resp = error_client.post(
         "/api/feedback", json=payload, headers=_auth(token)
+    )
+    _assert_400_json(resp)
+
+
+# --------------------------------------------------------------------------- #
+# Unit tests for validation.py max_length & allow_str helpers
+# --------------------------------------------------------------------------- #
+
+
+def test_require_str_enforces_max_length() -> None:
+    assert require_str({"name": "  abc  "}, "name", max_length=3) == "abc"
+    with pytest.raises(InvalidRequestError, match="at most 3 characters"):
+        require_str({"name": "abcd"}, "name", max_length=3)
+    with pytest.raises(InvalidRequestError, match="Too long!"):
+        require_str(
+            {"name": "abcd"},
+            "name",
+            max_length=3,
+            too_long_message="Too long!",
+        )
+
+
+def test_optional_str_enforces_max_length() -> None:
+    assert optional_str({"desc": "abc"}, "desc", max_length=3) == "abc"
+    assert optional_str({}, "desc", max_length=3) is None
+    assert optional_str({"desc": None}, "desc", max_length=3) is None
+    assert (
+        optional_str({"desc": "   "}, "desc", strip=True, empty_to_none=True, max_length=1)
+        is None
+    )
+    with pytest.raises(InvalidRequestError, match="at most 3 characters"):
+        optional_str({"desc": "abcd"}, "desc", max_length=3)
+    with pytest.raises(InvalidRequestError, match="Custom limit"):
+        optional_str(
+            {"desc": "abcd"},
+            "desc",
+            max_length=3,
+            too_long_message="Custom limit",
+        )
+
+
+def test_parse_bool_allow_str() -> None:
+    assert parse_bool("true", "inactive", allow_str=True) is True
+    assert parse_bool("TRUE", "inactive", allow_str=True) is True
+    assert parse_bool("false", "inactive", allow_str=True) is False
+    assert parse_bool(True, "inactive", allow_str=True) is True
+    with pytest.raises(InvalidRequestError):
+        parse_bool("yes", "inactive", allow_str=True)
+    with pytest.raises(InvalidRequestError):
+        parse_bool("true", "inactive", allow_str=False)
+
+
+# --------------------------------------------------------------------------- #
+# Multipart card validation parity with JSON
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "form_data",
+    [
+        {"title": "Card", "color": "#000000"},
+        {"title": "Card", "color": "red"},
+        {"title": "Card", "pin_position": "top"},
+        {"title": "Card", "pin_position": "bottom"},
+        {"title": "Card", "inactive": "yes"},
+        {"title": "Card", "inactive": "1"},
+        {"title": "Card", "pos_y": "not-a-number"},
+        {"title": "Card", "pos_y": "Infinity"},
+        {"title": "   "},
+    ],
+)
+def test_multipart_card_create_validates_fields(
+    error_client: FlaskClient, form_data: dict[str, str]
+) -> None:
+    token, _ = _register(error_client)
+    board_id = _create_board(error_client, token)
+    resp = error_client.post(
+        f"/api/boards/{board_id}/cards",
+        data=form_data,
+        content_type="multipart/form-data",
+        headers=_auth(token),
+    )
+    _assert_400_json(resp)
+
+
+@pytest.mark.parametrize(
+    "form_data",
+    [
+        {"title": "Card", "color": "#000000"},
+        {"title": "Card", "color": "blue"},
+        {"title": "Card", "pin_position": "top"},
+        {"title": "Card", "inactive": "maybe"},
+        {"title": "Card", "remove_image": "yes"},
+        {"title": "Card", "pos_x": "not-a-number"},
+        {"title": "Card", "pos_y": "NaN"},
+        {"title": "   "},
+    ],
+)
+def test_multipart_card_update_validates_fields(
+    error_client: FlaskClient, form_data: dict[str, str]
+) -> None:
+    token, _ = _register(error_client)
+    board_id = _create_board(error_client, token)
+    card_id = _create_card(error_client, token, board_id)
+    resp = error_client.put(
+        f"/api/cards/{card_id}",
+        data=form_data,
+        content_type="multipart/form-data",
+        headers=_auth(token),
+    )
+    _assert_400_json(resp)
+
+
+def test_multipart_card_create_and_update_preserve_form_semantics(
+    client: FlaskClient,
+) -> None:
+    token, _ = _register(client)
+    board_id = _create_board(client, token)
+
+    # Empty optional strings fall back cleanly; valid string floats/bools parse.
+    create_resp = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={
+            "title": "  Lead  ",
+            "description": "   ",
+            "pos_x": "125.5",
+            "pos_y": "",
+            "pin_position": "",
+            "inactive": "false",
+            "color": "",
+        },
+        content_type="multipart/form-data",
+        headers=_auth(token),
+    )
+    assert create_resp.status_code == 201
+    created = cast("dict[str, object]", create_resp.get_json())
+    assert created["title"] == "Lead"
+    assert created["description"] is None
+    assert created["pos_x"] == 125.5
+    assert created["pos_y"] == 150.0
+    assert created["pin_position"] == "center"
+    assert created["inactive"] is False
+    assert created["color"] is None
+
+    card_id = cast("int", created["id"])
+    # Update sets pin_position, inactive, color, and numeric string coordinates.
+    upd_resp = client.put(
+        f"/api/cards/{card_id}",
+        data={
+            "title": "Lead 2",
+            "description": "Updated",
+            "pos_x": "300.25",
+            "pos_y": "400.75",
+            "pin_position": "left",
+            "inactive": "true",
+            "color": "#f5e6c8",
+        },
+        content_type="multipart/form-data",
+        headers=_auth(token),
+    )
+    assert upd_resp.status_code == 200
+    updated = cast("dict[str, object]", upd_resp.get_json())
+    assert updated["pos_x"] == 300.25
+    assert updated["pos_y"] == 400.75
+    assert updated["pin_position"] == "left"
+    assert updated["inactive"] is True
+    assert updated["color"] == "#f5e6c8"
+
+    # Omitting pin_position preserves it; omitting inactive resets to False (checkbox semantics);
+    # empty color clears color to None.
+    upd2_resp = client.put(
+        f"/api/cards/{card_id}",
+        data={"title": "Lead 3", "color": ""},
+        content_type="multipart/form-data",
+        headers=_auth(token),
+    )
+    assert upd2_resp.status_code == 200
+    updated2 = cast("dict[str, object]", upd2_resp.get_json())
+    assert updated2["pin_position"] == "left"
+    assert updated2["inactive"] is False
+    assert updated2["color"] is None
+
+
+# --------------------------------------------------------------------------- #
+# Server-side string length limits across endpoints
+# --------------------------------------------------------------------------- #
+
+
+def test_auth_enforces_username_and_password_max_lengths(
+    error_client: FlaskClient,
+) -> None:
+    too_long_user = "u" * (USERNAME_MAX_LEN + 1)
+    too_long_pass = "p" * (PASSWORD_MAX_LEN + 1)
+    for path in ("/api/auth/register", "/api/auth/login"):
+        r1 = error_client.post(
+            path, json={"username": too_long_user, "password": "password123"}
+        )
+        _assert_400_json(r1)
+        r2 = error_client.post(
+            path, json={"username": _unique_username(), "password": too_long_pass}
+        )
+        _assert_400_json(r2)
+
+    # Exact max lengths are accepted on registration.
+    exact_user = ("u" * (USERNAME_MAX_LEN - 8)) + uuid.uuid4().hex[:8]
+    exact_pass = "p" * PASSWORD_MAX_LEN
+    ok = error_client.post(
+        "/api/auth/register", json={"username": exact_user, "password": exact_pass}
+    )
+    assert ok.status_code == 201
+
+
+def test_board_name_enforces_max_length(error_client: FlaskClient) -> None:
+    token, _ = _register(error_client)
+    board_id = _create_board(error_client, token, name="b" * BOARD_NAME_MAX_LEN)
+
+    r_create = error_client.post(
+        "/api/boards",
+        json={"name": "b" * (BOARD_NAME_MAX_LEN + 1)},
+        headers=_auth(token),
+    )
+    _assert_400_json(r_create)
+
+    r_rename = error_client.patch(
+        f"/api/boards/{board_id}",
+        json={"name": "b" * (BOARD_NAME_MAX_LEN + 1)},
+        headers=_auth(token),
+    )
+    _assert_400_json(r_rename)
+
+
+def test_card_title_and_description_enforce_max_length_json_and_multipart(
+    error_client: FlaskClient,
+) -> None:
+    token, _ = _register(error_client)
+    board_id = _create_board(error_client, token)
+    card_id = _create_card(error_client, token, board_id)
+
+    long_title = "t" * (CARD_TITLE_MAX_LEN + 1)
+    long_desc = "d" * (CARD_DESCRIPTION_MAX_LEN + 1)
+
+    # JSON create
+    _assert_400_json(
+        error_client.post(
+            f"/api/boards/{board_id}/cards",
+            json={"title": long_title},
+            headers=_auth(token),
+        )
+    )
+    _assert_400_json(
+        error_client.post(
+            f"/api/boards/{board_id}/cards",
+            json={"title": "OK", "description": long_desc},
+            headers=_auth(token),
+        )
+    )
+
+    # Multipart create
+    _assert_400_json(
+        error_client.post(
+            f"/api/boards/{board_id}/cards",
+            data={"title": long_title},
+            content_type="multipart/form-data",
+            headers=_auth(token),
+        )
+    )
+    _assert_400_json(
+        error_client.post(
+            f"/api/boards/{board_id}/cards",
+            data={"title": "OK", "description": long_desc},
+            content_type="multipart/form-data",
+            headers=_auth(token),
+        )
+    )
+
+    # JSON update
+    _assert_400_json(
+        error_client.put(
+            f"/api/cards/{card_id}",
+            json={"title": long_title},
+            headers=_auth(token),
+        )
+    )
+    _assert_400_json(
+        error_client.put(
+            f"/api/cards/{card_id}",
+            json={"description": long_desc},
+            headers=_auth(token),
+        )
+    )
+
+    # Multipart update
+    _assert_400_json(
+        error_client.put(
+            f"/api/cards/{card_id}",
+            data={"title": long_title},
+            content_type="multipart/form-data",
+            headers=_auth(token),
+        )
+    )
+    _assert_400_json(
+        error_client.put(
+            f"/api/cards/{card_id}",
+            data={"title": "OK", "description": long_desc},
+            content_type="multipart/form-data",
+            headers=_auth(token),
+        )
+    )
+
+    # Exact boundaries accepted
+    ok_resp = error_client.post(
+        f"/api/boards/{board_id}/cards",
+        json={
+            "title": "t" * CARD_TITLE_MAX_LEN,
+            "description": "d" * CARD_DESCRIPTION_MAX_LEN,
+        },
+        headers=_auth(token),
+    )
+    assert ok_resp.status_code == 201
+
+
+def test_note_content_enforces_max_length(error_client: FlaskClient) -> None:
+    token, _ = _register(error_client)
+    board_id = _create_board(error_client, token)
+    note_id = _create_note(
+        error_client, token, board_id, content="n" * NOTE_CONTENT_MAX_LEN
+    )
+
+    long_content = "n" * (NOTE_CONTENT_MAX_LEN + 1)
+    _assert_400_json(
+        error_client.post(
+            f"/api/boards/{board_id}/notes",
+            json={"content": long_content},
+            headers=_auth(token),
+        )
+    )
+    _assert_400_json(
+        error_client.put(
+            f"/api/notes/{note_id}",
+            json={"content": long_content},
+            headers=_auth(token),
+        )
+    )
+
+
+def test_collaborators_enforces_username_max_length(
+    error_client: FlaskClient,
+) -> None:
+    token, _ = _register(error_client)
+    board_id = _create_board(error_client, token)
+    resp = error_client.post(
+        f"/api/boards/{board_id}/collaborators",
+        json={"username": "u" * (USERNAME_MAX_LEN + 1)},
+        headers=_auth(token),
     )
     _assert_400_json(resp)

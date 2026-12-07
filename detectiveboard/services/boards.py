@@ -11,6 +11,7 @@ from detectiveboard.models import Board, BoardCollaborator, Card, Connection, No
 from detectiveboard.services.cards import CARD_RETURNING
 from detectiveboard.services.notes import NOTE_RETURNING
 from detectiveboard.services.stacking import compact_if_needed
+from detectiveboard.validation import QuotaExceededError
 
 
 def board_is_owned(session: Session, board_id: int, user_id: int) -> bool:
@@ -75,7 +76,23 @@ def list_boards(session: Session, user_id: int) -> list[dict[str, object]]:
     return results
 
 
-def create_board(session: Session, user_id: int, name: str) -> dict[str, object]:
+def create_board(
+    session: Session,
+    user_id: int,
+    name: str,
+    *,
+    max_boards: int | None = None,
+) -> dict[str, object]:
+    if max_boards is not None:
+        current_count = int(
+            session.execute(
+                select(func.count(Board.id)).where(Board.user_id == user_id)
+            ).scalar_one()
+        )
+        if current_count >= max_boards:
+            raise QuotaExceededError(
+                f"Board limit reached (max {max_boards} boards per user)"
+            )
     row = session.execute(
         insert(Board)
         .values(name=name, user_id=user_id)

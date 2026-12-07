@@ -899,7 +899,7 @@ def test_update_card_json_title_description_color(client: FlaskClient) -> None:
     assert body["color"] == "#d5e8d0"
 
 
-def test_create_card_invalid_color_falls_back_to_null(client: FlaskClient) -> None:
+def test_create_card_invalid_color_returns_400(client: FlaskClient) -> None:
     token, _ = _register(client)
     board_id = _create_board(client, token)
     resp = client.post(
@@ -908,11 +908,11 @@ def test_create_card_invalid_color_falls_back_to_null(client: FlaskClient) -> No
         content_type="multipart/form-data",
         headers=_auth(token),
     )
-    assert resp.status_code == 201
-    assert _json(resp)["color"] is None
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Invalid card color"}
 
 
-def test_update_card_invalid_color_falls_back_to_null(client: FlaskClient) -> None:
+def test_update_card_invalid_color_returns_400(client: FlaskClient) -> None:
     token, _ = _register(client)
     board_id = _create_board(client, token)
     card_id = _create_card(client, token, board_id)
@@ -922,8 +922,8 @@ def test_update_card_invalid_color_falls_back_to_null(client: FlaskClient) -> No
         content_type="multipart/form-data",
         headers=_auth(token),
     )
-    assert resp.status_code == 200
-    assert _json(resp)["color"] is None
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Invalid card color"}
 
 
 def test_me_expired_token(client: FlaskClient) -> None:

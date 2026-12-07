@@ -12,6 +12,7 @@ from detectiveboard.auth import (
     json_body,
     require_auth,
 )
+from detectiveboard.config import PASSWORD_MAX_LEN, USERNAME_MAX_LEN
 from detectiveboard.database import db_session
 from detectiveboard.extensions import limiter
 from detectiveboard.services import accounts
@@ -31,6 +32,14 @@ def _parse_credentials(data: dict[str, object]) -> tuple[str, str]:
     password = raw_password or ""
     if not username or not password:
         raise InvalidRequestError("Username and password are required")
+    if len(username) > USERNAME_MAX_LEN:
+        raise InvalidRequestError(
+            f"Username must be at most {USERNAME_MAX_LEN} characters"
+        )
+    if len(password) > PASSWORD_MAX_LEN:
+        raise InvalidRequestError(
+            f"Password must be at most {PASSWORD_MAX_LEN} characters"
+        )
     return username, password
 
 

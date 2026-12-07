@@ -5,7 +5,7 @@ from typing import cast
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
-from detectiveboard.config import MAX_BATCH_POSITION_ITEMS
+from detectiveboard.config import BOARD_NAME_MAX_LEN, MAX_BATCH_POSITION_ITEMS
 from detectiveboard.database import db_session
 from detectiveboard.realtime import (
     close_board_room,
@@ -39,9 +39,21 @@ def list_boards() -> Response:
 @require_auth
 def create_board() -> tuple[Response, int]:
     data = json_body()
-    name = require_str(data, "name", strip=True, missing_message="Name is required")
+    name = require_str(
+        data,
+        "name",
+        strip=True,
+        missing_message="Name is required",
+        max_length=BOARD_NAME_MAX_LEN,
+        too_long_message=(
+            f"Board name must be at most {BOARD_NAME_MAX_LEN} characters"
+        ),
+    )
+    max_boards = cast("int", current_app.config["MAX_BOARDS_PER_USER"])
     with db_session() as session:
-        board = boards_service.create_board(session, current_user_id(), name)
+        board = boards_service.create_board(
+            session, current_user_id(), name, max_boards=max_boards
+        )
         session.commit()
     return jsonify(board), 201
 
@@ -60,7 +72,16 @@ def get_board(board_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def rename_board(board_id: int) -> Response | tuple[Response, int]:
     data = json_body()
-    name = require_str(data, "name", strip=True, missing_message="Name is required")
+    name = require_str(
+        data,
+        "name",
+        strip=True,
+        missing_message="Name is required",
+        max_length=BOARD_NAME_MAX_LEN,
+        too_long_message=(
+            f"Board name must be at most {BOARD_NAME_MAX_LEN} characters"
+        ),
+    )
     with db_session() as session:
         board = boards_service.rename_board(session, board_id, current_user_id(), name)
         session.commit()

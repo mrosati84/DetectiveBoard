@@ -32,34 +32,24 @@ def submit_feedback() -> tuple[Response, int]:
     )
     if feedback_type not in FEEDBACK_TYPE_META:
         return jsonify({"error": "Type must be 'bug' or 'feature'"}), 400
-    title = require_str(data, "title", strip=True, missing_message="Title is required")
-    if len(title) > FEEDBACK_TITLE_MAX_LEN:
-        return (
-            jsonify(
-                {
-                    "error": f"Title must be at most {FEEDBACK_TITLE_MAX_LEN} characters"
-                }
-            ),
-            400,
-        )
+    title = require_str(
+        data,
+        "title",
+        strip=True,
+        missing_message="Title is required",
+        max_length=FEEDBACK_TITLE_MAX_LEN,
+        too_long_message=f"Title must be at most {FEEDBACK_TITLE_MAX_LEN} characters",
+    )
     description = require_str(
         data,
         "description",
         strip=True,
         missing_message="Description is required",
+        max_length=FEEDBACK_DESCRIPTION_MAX_LEN,
+        too_long_message=(
+            f"Description must be at most {FEEDBACK_DESCRIPTION_MAX_LEN} characters"
+        ),
     )
-    if len(description) > FEEDBACK_DESCRIPTION_MAX_LEN:
-        return (
-            jsonify(
-                {
-                    "error": (
-                        f"Description must be at most "
-                        f"{FEEDBACK_DESCRIPTION_MAX_LEN} characters"
-                    )
-                }
-            ),
-            400,
-        )
 
     token = cast("str", current_app.config.get("GITHUB_TOKEN", ""))
     repo = cast("str", current_app.config.get("GITHUB_REPO", ""))

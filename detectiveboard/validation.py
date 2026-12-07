@@ -1,6 +1,7 @@
 """Centralized JSON request parsing and field validation helpers."""
 
 import math
+from collections.abc import Mapping
 from typing import cast
 
 from flask import request
@@ -13,6 +14,10 @@ ALLOWED_PIN_POSITIONS: frozenset[str] = frozenset({"left", "center", "right"})
 
 class InvalidRequestError(ValueError):
     """Raised when a client request payload fails JSON or field validation."""
+
+
+class QuotaExceededError(InvalidRequestError):
+    """Raised when a user or board exceeds a configured resource quota."""
 
 
 def json_body(*, allow_empty: bool = False) -> dict[str, object]:
@@ -38,12 +43,14 @@ def json_body(*, allow_empty: bool = False) -> dict[str, object]:
 
 
 def require_str(
-    data: dict[str, object],
+    data: Mapping[str, object],
     field: str,
     *,
     strip: bool = True,
     lower: bool = False,
     missing_message: str | None = None,
+    max_length: int | None = None,
+    too_long_message: str | None = None,
 ) -> str:
     """Extract a required non-empty string field from ``data``."""
     raw = data.get(field)
@@ -56,17 +63,23 @@ def require_str(
         value = value.lower()
     if not value:
         raise InvalidRequestError(missing_message or f"{field} is required")
+    if max_length is not None and len(value) > max_length:
+        raise InvalidRequestError(
+            too_long_message or f"{field} must be at most {max_length} characters"
+        )
     return value
 
 
 def optional_str(
-    data: dict[str, object],
+    data: Mapping[str, object],
     field: str,
     *,
     default: str | None = None,
     strip: bool = False,
     allow_none: bool = True,
     empty_to_none: bool = False,
+    max_length: int | None = None,
+    too_long_message: str | None = None,
 ) -> str | None:
     """Extract an optional string field from ``data``."""
     if field not in data:
@@ -81,6 +94,10 @@ def optional_str(
     value = raw.strip() if strip else raw
     if empty_to_none and not value:
         return None
+    if max_length is not None and len(value) > max_length:
+        raise InvalidRequestError(
+            too_long_message or f"{field} must be at most {max_length} characters"
+        )
     return value
 
 
@@ -108,16 +125,20 @@ def parse_finite_float(
 
 
 def optional_finite_float(
-    data: dict[str, object],
+    data: Mapping[str, object],
     field: str,
     *,
     default: float,
     allow_str: bool = False,
+    empty_as_default: bool = False,
 ) -> float:
     """Extract an optional finite float from ``data``, falling back to ``default``."""
     if field not in data or data[field] is None:
         return default
-    return parse_finite_float(data[field], field, allow_str=allow_str)
+    raw = data[field]
+    if empty_as_default and raw == "":
+        return default
+    return parse_finite_float(raw, field, allow_str=allow_str)
 
 
 def parse_int(raw: object, field: str) -> int:
@@ -127,11 +148,17 @@ def parse_int(raw: object, field: str) -> int:
     return raw
 
 
-def parse_bool(raw: object, field: str) -> bool:
-    """Validate that ``raw`` is a boolean."""
-    if not isinstance(raw, bool):
-        raise InvalidRequestError(f"{field} must be a boolean")
-    return raw
+def parse_bool(raw: object, field: str, *, allow_str: bool = False) -> bool:
+    """Validate that ``raw`` is a boolean (or ``'true'``/``'false'`` if allowed)."""
+    if isinstance(raw, bool):
+        return raw
+    if allow_str and isinstance(raw, str):
+        lowered = raw.strip().lower()
+        if lowered == "true":
+            return True
+        if lowered == "false":
+            return False
+    raise InvalidRequestError(f"{field} must be a boolean")
 
 
 def validate_card_color(raw: object) -> str | None:
