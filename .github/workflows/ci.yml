@@ -37,6 +37,9 @@ jobs:
       - name: Run ruff
         run: uv run ruff check .
 
+      - name: Run basedpyright
+        run: uv run basedpyright
+
   test:
     name: Test
     runs-on: ubuntu-latest

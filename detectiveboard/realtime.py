@@ -9,7 +9,7 @@ import logging
 import math
 import os
 import time
-from typing import cast
+from typing import Any, Protocol, cast
 
 import jwt as pyjwt
 from flask import current_app, has_app_context, has_request_context, request
@@ -269,6 +269,15 @@ def emit_user_event(
     socketio.emit(event, payload, to=user_room(user_id))
 
 
+class _SocketIOServer(Protocol):
+    def leave_room(self, sid: str, room: str, namespace: str | None = None) -> None: ...
+    def close_room(self, room: str, namespace: str | None = None) -> None: ...
+
+
+def _get_socketio_server() -> _SocketIOServer:
+    return cast("_SocketIOServer", cast("Any", socketio).server)
+
+
 def evict_user_from_board(user_id: int, board_id: int) -> bool:
     """Forcefully remove all active tabs of ``user_id`` from ``board:<board_id>``.
 
@@ -278,8 +287,9 @@ def evict_user_from_board(user_id: int, board_id: int) -> bool:
     """
     room = board_room(board_id)
     evicted_sessions = _store.evict_user_from_board(user_id, board_id)
+    server = _get_socketio_server()
     for sess in evicted_sessions:
-        socketio.server.leave_room(sess.sid, room, namespace="/")
+        server.leave_room(sess.sid, room, namespace="/")
 
     if evicted_sessions:
         emit_presence_update(board_id)
@@ -316,9 +326,10 @@ def close_board_room(
             seen_users.add(collab_id)
             emit_user_event(collab_id, "board:deleted", payload)
 
+    server = _get_socketio_server()
     for sess in _store.evict_board(board_id):
-        socketio.server.leave_room(sess.sid, room, namespace="/")
-    socketio.server.close_room(room, namespace="/")
+        server.leave_room(sess.sid, room, namespace="/")
+    server.close_room(room, namespace="/")
 
 
 def register_realtime_handlers() -> None:

@@ -214,19 +214,21 @@ def leave_board(board_id: int) -> Response | tuple[Response, int]:
         if not removed:
             return jsonify({"error": "You are not a collaborator on this board"}), 404
         board_meta = boards_service.get_board_meta(session, board_id)
-        if board_meta is not None and board_meta[1] is not None:
-            board_name, owner_id = board_meta
-            actor_username = (
-                collaborators_service.get_owner_username(session, user_id) or ""
-            )
-            notif = notifications_service.create_notification(
-                session,
-                user_id=owner_id,
-                type=notifications_service.NOTIFICATION_TYPE_COLLABORATOR_LEFT,
-                board_id=board_id,
-                board_name=board_name,
-                actor_username=actor_username,
-            )
+        if board_meta is not None:
+            board_name, meta_owner_id = board_meta
+            if meta_owner_id is not None:
+                owner_id = meta_owner_id
+                actor_username = (
+                    collaborators_service.get_owner_username(session, user_id) or ""
+                )
+                notif = notifications_service.create_notification(
+                    session,
+                    user_id=meta_owner_id,
+                    type=notifications_service.NOTIFICATION_TYPE_COLLABORATOR_LEFT,
+                    board_id=board_id,
+                    board_name=board_name,
+                    actor_username=actor_username,
+                )
         session.commit()
         if owner_id is not None:
             owner_unread_count = notifications_service.count_unread_notifications(

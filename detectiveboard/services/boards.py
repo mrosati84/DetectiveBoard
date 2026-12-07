@@ -1,9 +1,9 @@
 """Board persistence and board payload assembly."""
 
-from typing import cast
+from typing import Any, cast
 
 from sqlalchemy import case, delete, exists, func, insert, or_, select, update
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
 from detectiveboard.database import row_to_dict
 from detectiveboard.db import board_belongs_to_user, user_can_access_board
@@ -222,7 +222,7 @@ def _dedupe_position_entries(
 def _batch_update_positions(
     session: Session,
     model: type[Card] | type[Note],
-    returning_cols: tuple[object, ...],
+    returning_cols: tuple[InstrumentedAttribute[Any], ...],
     board_id: int,
     entries: list[dict[str, object]],
 ) -> tuple[list[dict[str, object]], bool]:

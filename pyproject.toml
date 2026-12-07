@@ -1,7 +1,7 @@
 [project]
 name = "detectiveboard"
 version = "0.1.0"
-description = "Add your description here"
+description = "Interactive web-based cork board for pinning evidence cards, notes, and red yarn connections with real-time collaboration."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -23,6 +23,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "basedpyright>=1.40.2",
     "cryptography>=50.0.1",
     "playwright>=1.65.3",
     "pytest>=9.1.1",
@@ -43,3 +44,9 @@ select = ["E", "F", "I", "UP", "B", "W", "RUF100"]
 [tool.ruff.lint.per-file-ignores]
 # load_dotenv() must run before importing submodules that read env vars at import time.
 "detectiveboard/__init__.py" = ["E402"]
+
+[tool.basedpyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+include = ["detectiveboard", "app.py"]
+
