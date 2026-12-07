@@ -24,7 +24,10 @@ def _auth_headers(user_id: int = 42) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _fake_github_response(number: int = 42, url: str = "https://github.com/mrosati84/DetectiveBoard/issues/42") -> MagicMock:
+def _fake_github_response(
+    number: int = 42,
+    url: str = "https://github.com/mrosati84/DetectiveBoard/issues/42",
+) -> MagicMock:
     body = json.dumps({"number": number, "html_url": url}).encode("utf-8")
     cm = MagicMock()
     cm.__enter__.return_value = io.BytesIO(body)

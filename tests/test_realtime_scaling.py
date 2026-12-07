@@ -351,7 +351,7 @@ def test_socketio_handlers_work_end_to_end_with_redis_store(
 
         ws = socketio.test_client(app, auth={"token": token})
         assert ws.is_connected()
-        eio_sid = cast("str", getattr(ws, "eio_sid"))
+        eio_sid = cast("str", ws.eio_sid)
         sid = socketio.server.manager.sid_from_eio_sid(eio_sid, "/")
         assert isinstance(sid, str) and sid
 

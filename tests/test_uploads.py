@@ -6,6 +6,7 @@ from typing import cast
 
 import pytest
 from flask.testing import FlaskClient
+from werkzeug.test import TestResponse
 
 from app import app
 from detectiveboard.services.uploads import delete_upload_file
@@ -14,8 +15,8 @@ VALID_PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR-fake-png-payload"
 VALID_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00-fake-jpeg-payload"
 
 
-def _json(resp: object) -> dict[str, object]:
-    return cast("dict[str, object]", getattr(resp, "get_json")())
+def _json(resp: TestResponse) -> dict[str, object]:
+    return cast("dict[str, object]", resp.get_json())
 
 
 def _register(

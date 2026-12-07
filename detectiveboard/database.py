@@ -64,7 +64,7 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 @contextmanager
-def db_session() -> Generator[Session, None, None]:
+def db_session() -> Generator[Session]:
     """Yield a :class:`~sqlalchemy.orm.Session`.
 
     Mirrors the legacy raw-cursor context manager: callers keep explicit
@@ -81,13 +81,12 @@ def db_session() -> Generator[Session, None, None]:
         session.close()
 
 
-def row_to_dict[_RowT: tuple[object, ...]](row: Row[_RowT]) -> dict[str, object]:
+def row_to_dict[RowT: tuple[object, ...]](row: Row[RowT]) -> dict[str, object]:
     """Convert a SQLAlchemy ``Row`` to a plain ``dict``.
 
     ``dict(row)`` raises ``TypeError`` in SQLAlchemy 2.0; ``row._mapping`` is
     the supported conversion path and yields the same Python types as the
-    legacy dict-cursor rows. ``_mapping`` is accessed via ``getattr``/``cast``
-    only so the protected-member typing rule stays clean.
+    legacy dict-cursor rows.
     """
-    mapping = cast("Mapping[str, object]", getattr(row, "_mapping"))
+    mapping = cast("Mapping[str, object]", row._mapping)
     return dict(mapping)

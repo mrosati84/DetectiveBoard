@@ -295,7 +295,8 @@ def test_yarn_spotlight_dimming_elevation_and_chrome(
         assert page.evaluate("document.getElementById('canvas').style.transform") != ""
 
         if view_mode == "editor":
-            # Open help modal via toolbar or function? Keep menu closed then check #auth-header, #toolbar, #menu, and also test an open modal separately
+            # Keep menu closed then check #auth-header, #toolbar, #menu,
+            # and also test an open modal separately.
             pass
 
         pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
@@ -1049,7 +1050,9 @@ def test_shared_view_and_export_preserve_z_index_stacking_order(
     try:
         assert _canvas_stack_order(shared_page) == expected_order
         shared_z = shared_page.evaluate(
-            "() => [...document.querySelectorAll('#canvas .card, #canvas .note')].map(el => parseInt(getComputedStyle(el).zIndex, 10))"
+            """() => [...document.querySelectorAll('#canvas .card, #canvas .note')].map(
+                el => parseInt(getComputedStyle(el).zIndex, 10)
+            )"""
         )
         assert shared_z == [10, 10, 10]
     finally:
@@ -1097,8 +1100,10 @@ def test_header_board_actions_and_responsive_overflow(
                     allHaveSvg: ids.every(id => Boolean(document.getElementById(id).querySelector('svg'))),
                     shareActive: document.getElementById('share-btn').classList.contains('share-btn-active'),
                     shareLabel: document.querySelector('#share-btn .btn-label').textContent.trim(),
-                    shareBannerVisible: getComputedStyle(document.getElementById('share-url-banner')).display !== 'none',
-                    overflowHiddenOnDesktop: getComputedStyle(document.getElementById('board-actions-overflow-btn')).display === 'none',
+                    shareBannerVisible:
+                        getComputedStyle(document.getElementById('share-url-banner')).display !== 'none',
+                    overflowHiddenOnDesktop:
+                        getComputedStyle(document.getElementById('board-actions-overflow-btn')).display === 'none',
                 };
             }"""
         )
@@ -1116,7 +1121,9 @@ def test_header_board_actions_and_responsive_overflow(
             """() => ({
                 btnVisible: getComputedStyle(document.getElementById('board-actions-overflow-btn')).display !== 'none',
                 menuHidden: getComputedStyle(document.getElementById('board-actions-menu')).display === 'none',
-                noHorizontalOverflow: document.getElementById('auth-header').scrollWidth <= document.getElementById('auth-header').clientWidth + 1,
+                noHorizontalOverflow:
+                    document.getElementById('auth-header').scrollWidth
+                    <= document.getElementById('auth-header').clientWidth + 1,
             })"""
         )
         assert overflow_state["btnVisible"] is True
@@ -1467,7 +1474,8 @@ def test_new_item_placement_centered_and_cascading(
                 const headerBottom = document.getElementById('auth-header').getBoundingClientRect().bottom;
                 const toolbarTop = document.getElementById('toolbar').getBoundingClientRect().top;
                 const byTitle = (t) => {
-                    const titleEl = Array.from(document.querySelectorAll('.card-title')).find(el => el.textContent === t);
+                    const titleEl = Array.from(document.querySelectorAll('.card-title'))
+                        .find(el => el.textContent === t);
                     const cardEl = titleEl.closest('.card');
                     return {
                         x: parseFloat(cardEl.style.left),
@@ -1475,7 +1483,8 @@ def test_new_item_placement_centered_and_cascading(
                         rect: cardEl.getBoundingClientRect(),
                     };
                 };
-                const noteEl = Array.from(document.querySelectorAll('.note')).find(el => el.textContent.includes('Centered Note 1'));
+                const noteEl = Array.from(document.querySelectorAll('.note'))
+                    .find(el => el.textContent.includes('Centered Note 1'));
                 return {
                     boardW: boardRect.width,
                     headerBottom,

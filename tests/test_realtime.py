@@ -1,6 +1,6 @@
 """Tests for WebSocket infrastructure and real-time board state sync (Slice 4)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import jwt as pyjwt
@@ -110,7 +110,7 @@ def test_ws_connect_rejected_with_expired_token(client: FlaskClient) -> None:
     expired_token = pyjwt.encode(
         {
             "user_id": user_id,
-            "exp": datetime.now(timezone.utc) - timedelta(minutes=5),
+            "exp": datetime.now(UTC) - timedelta(minutes=5),
         },
         app.config["SECRET_KEY"],
         algorithm="HS256",

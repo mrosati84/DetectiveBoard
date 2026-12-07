@@ -7,7 +7,7 @@ migration changes observable behaviour, these tests fail loudly.
 
 import io
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import jwt as pyjwt
@@ -930,7 +930,7 @@ def test_me_expired_token(client: FlaskClient) -> None:
     expired = pyjwt.encode(
         {
             "user_id": 1,
-            "exp": datetime.now(timezone.utc) - timedelta(seconds=5),
+            "exp": datetime.now(UTC) - timedelta(seconds=5),
         },
         SECRET_KEY,
         algorithm="HS256",
