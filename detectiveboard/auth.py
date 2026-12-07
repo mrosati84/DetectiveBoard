@@ -1,26 +1,29 @@
 """Authentication helpers: token creation, request guards and JSON parsing."""
 
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import wraps
-from typing import TypeVar, cast
+from typing import cast
 
 import jwt as pyjwt
 from flask import current_app, g, jsonify, request
 
 from detectiveboard.config import TOKEN_EXPIRY_DAYS
+from detectiveboard.validation import json_body
 
-_F = TypeVar("_F", bound=Callable[..., object])
-
-
-def json_body() -> dict[str, object]:
-    return cast("dict[str, object]", request.get_json())
+__all__ = [
+    "create_token",
+    "current_user_id",
+    "decode_token",
+    "json_body",
+    "require_auth",
+]
 
 
 def create_token(user_id: int) -> str:
     payload: dict[str, object] = {
         "user_id": user_id,
-        "exp": datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRY_DAYS),
+        "exp": datetime.now(UTC) + timedelta(days=TOKEN_EXPIRY_DAYS),
     }
     return pyjwt.encode(
         payload, cast("str", current_app.config["SECRET_KEY"]), algorithm="HS256"
@@ -43,7 +46,7 @@ def current_user_id() -> int:
     return cast("int", g.user_id)
 
 
-def require_auth(f: _F) -> _F:
+def require_auth[F: Callable[..., object]](f: F) -> F:
     @wraps(f)
     def decorated(*args: object, **kwargs: object) -> object:
         auth_header = request.headers.get("Authorization", "")
@@ -59,4 +62,4 @@ def require_auth(f: _F) -> _F:
             return jsonify({"error": "Invalid token"}), 401
         return f(*args, **kwargs)
 
-    return cast("_F", decorated)
+    return cast("F", decorated)

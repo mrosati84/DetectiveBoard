@@ -7,7 +7,7 @@ migration changes observable behaviour, these tests fail loudly.
 
 import io
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import jwt as pyjwt
@@ -41,12 +41,6 @@ def _json(resp: TestResponse) -> dict[str, object]:
 
 def _auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
-
-
-def _assert_internal_server_error(resp: TestResponse) -> None:
-    assert resp.status_code == 500
-    assert resp.mimetype == "text/html"
-    assert "Internal Server Error" in resp.get_data(as_text=True)
 
 
 def _register(
@@ -739,6 +733,7 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     (("GET", "HEAD", "OPTIONS"), "/site.webmanifest"),
     (("GET", "HEAD", "OPTIONS"), "/sitemap.xml"),
     (("GET", "HEAD", "OPTIONS"), "/static/<path:filename>"),
+    (("GET", "HEAD", "OPTIONS"), "/static/uploads/<path:filename>"),
     (("GET", "HEAD", "OPTIONS"), "/updates/"),
     (("GET", "HEAD", "OPTIONS"), "/updates/<slug>"),
 }
@@ -759,31 +754,25 @@ def test_route_snapshot_matches_head() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_delete_connection_missing_ids_returns_500(
-    error_client: FlaskClient,
-) -> None:
-    # Documents current behavior: both ids are None, so `id1 > id2` raises a
-    # TypeError that surfaces as HTTP 500. This is a bug, but the refactor must
-    # preserve the observable contract until a deliberate fix is made.
-    token, _ = _register(error_client)
-    resp = error_client.delete("/api/connections", json={}, headers=_auth(token))
-    _assert_internal_server_error(resp)
+def test_delete_connection_missing_ids_returns_400(client: FlaskClient) -> None:
+    token, _ = _register(client)
+    resp = client.delete("/api/connections", json={}, headers=_auth(token))
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Both card IDs are required"}
 
 
-def test_delete_connection_single_id_returns_500(
-    error_client: FlaskClient,
-) -> None:
-    # Documents current behavior: comparing an int to None raises TypeError -> 500.
-    token, _ = _register(error_client)
-    resp = error_client.delete(
+def test_delete_connection_single_id_returns_400(client: FlaskClient) -> None:
+    token, _ = _register(client)
+    resp = client.delete(
         "/api/connections", json={"card_id_1": 1}, headers=_auth(token)
     )
-    _assert_internal_server_error(resp)
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Both card IDs are required"}
 
 
-def test_create_connection_across_different_boards(client: FlaskClient) -> None:
-    # Documents current behavior: there is no same-board validation, so two
-    # cards living on different boards can be connected (201).
+def test_create_connection_across_different_boards_rejected(
+    client: FlaskClient,
+) -> None:
     token, _ = _register(client)
     board_a = _create_board(client, token, "A")
     board_b = _create_board(client, token, "B")
@@ -794,16 +783,11 @@ def test_create_connection_across_different_boards(client: FlaskClient) -> None:
         json={"card_id_1": card_a, "card_id_2": card_b},
         headers=_auth(token),
     )
-    assert resp.status_code == 201
-    body = _json(resp)
-    id_1 = cast("int", body["card_id_1"])
-    id_2 = cast("int", body["card_id_2"])
-    assert {id_1, id_2} == {card_a, card_b}
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Cards must belong to the same board"}
 
 
-def test_create_connection_self_loop(client: FlaskClient) -> None:
-    # Documents current behavior: the same card id twice is accepted (no
-    # self-loop check) and the normalized pair keeps both ids equal.
+def test_create_connection_self_loop_rejected(client: FlaskClient) -> None:
     token, _ = _register(client)
     board_id = _create_board(client, token)
     card_id = _create_card(client, token, board_id)
@@ -812,10 +796,8 @@ def test_create_connection_self_loop(client: FlaskClient) -> None:
         json={"card_id_1": card_id, "card_id_2": card_id},
         headers=_auth(token),
     )
-    assert resp.status_code == 201
-    body = _json(resp)
-    assert body["card_id_1"] == card_id
-    assert body["card_id_2"] == card_id
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Cannot connect a card to itself"}
 
 
 def test_delete_other_users_board_returns_success(client: FlaskClient) -> None:
@@ -948,7 +930,7 @@ def test_me_expired_token(client: FlaskClient) -> None:
     expired = pyjwt.encode(
         {
             "user_id": 1,
-            "exp": datetime.now(timezone.utc) - timedelta(seconds=5),
+            "exp": datetime.now(UTC) - timedelta(seconds=5),
         },
         SECRET_KEY,
         algorithm="HS256",
@@ -958,11 +940,9 @@ def test_me_expired_token(client: FlaskClient) -> None:
     assert _json(resp) == {"error": "Token expired"}
 
 
-def test_create_note_non_numeric_pos_x_returns_500(
+def test_create_note_non_numeric_pos_x_returns_400(
     error_client: FlaskClient,
 ) -> None:
-    # Documents current behavior: float("not-a-number") raises a ValueError
-    # inside the view, surfacing as HTTP 500. Preserve until deliberately fixed.
     token, _ = _register(error_client)
     board_id = _create_board(error_client, token)
     resp = error_client.post(
@@ -970,4 +950,6 @@ def test_create_note_non_numeric_pos_x_returns_500(
         json={"content": "x", "pos_x": "not-a-number"},
         headers=_auth(token),
     )
-    _assert_internal_server_error(resp)
+    assert resp.status_code == 400
+    body = _json(resp)
+    assert "error" in body and isinstance(body["error"], str)

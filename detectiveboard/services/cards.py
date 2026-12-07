@@ -54,6 +54,13 @@ def get_card_board_id(session: Session, card_id: int) -> int | None:
     return cast("int", row[0])
 
 
+def get_card_image_path(session: Session, card_id: int) -> str | None:
+    row = session.execute(select(Card.image_path).where(Card.id == card_id)).first()
+    if row is None or row[0] is None:
+        return None
+    return cast("str", row[0])
+
+
 def create_card(
     session: Session,
     board_id: int,
@@ -122,5 +129,6 @@ __all__ = [
     "create_card",
     "delete_card",
     "get_card_board_id",
+    "get_card_image_path",
     "update_card",
 ]

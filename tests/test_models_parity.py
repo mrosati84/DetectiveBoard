@@ -209,6 +209,47 @@ def test_unique_constraints_match_live_schema(table_name: str) -> None:
     assert declared == live, table_name
 
 
+def _index_expression_name(expr: object) -> str:
+    """Extract the column name from a Column or UnaryExpression (e.g. desc())."""
+    if isinstance(expr, Column):
+        return expr.name
+    inner = getattr(expr, "element", expr)
+    if isinstance(inner, Column):
+        return inner.name
+    return str(getattr(inner, "element", inner))
+
+
+@pytest.mark.parametrize("table_name", MAPPED_TABLES)
+def test_indexes_match_live_schema(table_name: str) -> None:
+    table = Base.metadata.tables[table_name]
+    declared = {
+        (index.name, tuple(_index_expression_name(e) for e in index.expressions))
+        for index in table.indexes
+    }
+    live = {
+        (index["name"], tuple(index["column_names"]))
+        for index in _inspector().get_indexes(table_name)
+        if not index.get("duplicates_constraint")
+    }
+    assert declared == live, table_name
+
+
+def test_foreign_key_indexes_exist() -> None:
+    expected = {
+        "boards": ("ix_boards_user_id", ("user_id",)),
+        "cards": ("ix_cards_board_id", ("board_id",)),
+        "notes": ("ix_notes_board_id", ("board_id",)),
+    }
+    inspector = _inspector()
+    for table_name, (index_name, columns) in expected.items():
+        live = {
+            index["name"]: tuple(index["column_names"])
+            for index in inspector.get_indexes(table_name)
+            if not index.get("duplicates_constraint")
+        }
+        assert live.get(index_name) == columns, table_name
+
+
 @pytest.mark.parametrize("model", MAPPED_MODELS)
 def test_no_orm_relationships_or_cascades(model: type[Base]) -> None:
     mapper: Mapper[object] = model.__mapper__

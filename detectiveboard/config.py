@@ -14,8 +14,10 @@ TOKEN_EXPIRY_DAYS = 30
 ALLOWED_CARD_COLORS: set[str] = {"#f5e6c8", "#f5d0c8", "#d5e8d0", "#2a1e14"}
 DEFAULT_SITE_URL = "https://detectiveboard.it.com"
 DEFAULT_GITHUB_REPO = "mrosati84/DetectiveBoard"
+DEFAULT_TRUSTED_PROXY_HOPS = 1
 FEEDBACK_TITLE_MAX_LEN = 200
 FEEDBACK_DESCRIPTION_MAX_LEN = 4000
+MAX_BATCH_POSITION_ITEMS = 200
 
 
 def parse_cors_origins(
@@ -41,6 +43,28 @@ def parse_cors_origins(
     return defaults
 
 
+def parse_trusted_proxy_hops(raw: str | None) -> int:
+    """Parse ``TRUSTED_PROXY_HOPS`` as a non-negative integer.
+
+    Defaults to ``DEFAULT_TRUSTED_PROXY_HOPS`` (1) when unset or empty.
+    Raises ``ValueError`` for non-integer or negative values.
+    """
+    value = (raw or "").strip()
+    if not value:
+        return DEFAULT_TRUSTED_PROXY_HOPS
+    try:
+        hops = int(value)
+    except ValueError as exc:
+        raise ValueError(
+            f"TRUSTED_PROXY_HOPS must be a non-negative integer, got {raw!r}"
+        ) from exc
+    if hops < 0:
+        raise ValueError(
+            f"TRUSTED_PROXY_HOPS must be a non-negative integer, got {hops}"
+        )
+    return hops
+
+
 def load_config(app: Flask) -> None:
     """Populate ``app.config`` from the environment.
 
@@ -60,6 +84,9 @@ def load_config(app: Flask) -> None:
     app.config["RATELIMIT_STORAGE_URI"] = os.getenv(
         "RATE_LIMIT_STORAGE_URI", "memory://"
     )
+    app.config["TRUSTED_PROXY_HOPS"] = parse_trusted_proxy_hops(
+        os.getenv("TRUSTED_PROXY_HOPS")
+    )
     # Canonical public origin used for SEO tags, sitemap and robots.txt.
     app.config["SITE_URL"] = (os.getenv("SITE_URL") or DEFAULT_SITE_URL).rstrip("/")
     is_debug = os.getenv("FLASK_DEBUG", "").strip().lower() in {"1", "true", "yes"}
@@ -68,6 +95,6 @@ def load_config(app: Flask) -> None:
         default_site_url=app.config["SITE_URL"],
         debug=is_debug,
     )
-    app.config["UPLOAD_FOLDER"] = os.environ.get("UPLOAD_FOLDER") or os.path.join(
-        str(app.static_folder), "uploads"
-    )
+    app.config["UPLOAD_FOLDER"] = (
+        os.environ.get("UPLOAD_FOLDER") or ""
+    ).strip() or os.path.join(str(app.static_folder), "uploads")

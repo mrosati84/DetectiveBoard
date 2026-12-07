@@ -1,4 +1,5 @@
 import os
+
 from detectiveboard import create_app
 from detectiveboard.extensions import socketio
 

@@ -13,14 +13,14 @@ os.environ["RATE_LIMIT_STORAGE_URI"] = "memory://"
 # only 10 bytes. Pinned before the app imports so load_dotenv cannot override it.
 os.environ["SECRET_KEY"] = "detectiveboard-test-secret-key-0123456789abcdef"
 
-import subprocess  # noqa: E402
-from collections.abc import Iterator  # noqa: E402
-from pathlib import Path  # noqa: E402
-from typing import cast  # noqa: E402
+import subprocess
+from collections.abc import Iterator
+from pathlib import Path
+from typing import cast
 
-import psycopg2  # noqa: E402
-import pytest  # noqa: E402
-from flask.testing import FlaskClient  # noqa: E402
+import psycopg2
+import pytest
+from flask.testing import FlaskClient
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ADMIN_DATABASE = "postgres"

@@ -5,6 +5,7 @@ from typing import cast
 from flask import (
     Blueprint,
     Response,
+    abort,
     current_app,
     jsonify,
     redirect,
@@ -57,6 +58,14 @@ def health() -> Response:
 @bp.route("/assets/<path:filename>")
 def serve_assets(filename: str) -> Response:
     return send_from_directory(str(BASE_DIR / "assets"), filename)
+
+
+@bp.route("/static/uploads/<path:filename>")
+def serve_uploaded_image(filename: str) -> Response:
+    if not filename or "/" in filename or "\\" in filename or filename in (".", ".."):
+        abort(404)
+    upload_folder = cast("str", current_app.config["UPLOAD_FOLDER"])
+    return send_from_directory(upload_folder, filename)
 
 
 @bp.route("/favicon.ico")

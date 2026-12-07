@@ -43,6 +43,7 @@ class User(Base):
 
 class Board(Base):
     __tablename__: str = "boards"
+    __table_args__: tuple[Index, ...] = (Index("ix_boards_user_id", "user_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -59,6 +60,7 @@ class Board(Base):
 
 class Card(Base):
     __tablename__: str = "cards"
+    __table_args__: tuple[Index, ...] = (Index("ix_cards_board_id", "board_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     board_id: Mapped[int | None] = mapped_column(
@@ -102,6 +104,7 @@ class Connection(Base):
 
 class Note(Base):
     __tablename__: str = "notes"
+    __table_args__: tuple[Index, ...] = (Index("ix_notes_board_id", "board_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     board_id: Mapped[int | None] = mapped_column(

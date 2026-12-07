@@ -1,11 +1,11 @@
 """Board API endpoints."""
 
-import math
 from typing import cast
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
+from detectiveboard.config import MAX_BATCH_POSITION_ITEMS
 from detectiveboard.database import db_session
 from detectiveboard.realtime import (
     close_board_room,
@@ -16,6 +16,13 @@ from detectiveboard.realtime import (
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import collaborators as collaborators_service
 from detectiveboard.services import notifications as notifications_service
+from detectiveboard.services.uploads import delete_upload_file
+from detectiveboard.validation import (
+    InvalidRequestError,
+    parse_finite_float,
+    parse_int,
+    require_str,
+)
 
 bp = Blueprint("boards", __name__)
 
@@ -32,9 +39,7 @@ def list_boards() -> Response:
 @require_auth
 def create_board() -> tuple[Response, int]:
     data = json_body()
-    name = cast("str", data.get("name") or "").strip()
-    if not name:
-        return jsonify({"error": "Name is required"}), 400
+    name = require_str(data, "name", strip=True, missing_message="Name is required")
     with db_session() as session:
         board = boards_service.create_board(session, current_user_id(), name)
         session.commit()
@@ -55,9 +60,7 @@ def get_board(board_id: int) -> Response | tuple[Response, int]:
 @require_auth
 def rename_board(board_id: int) -> Response | tuple[Response, int]:
     data = json_body()
-    name = cast("str", data.get("name") or "").strip()
-    if not name:
-        return jsonify({"error": "Name is required"}), 400
+    name = require_str(data, "name", strip=True, missing_message="Name is required")
     with db_session() as session:
         board = boards_service.rename_board(session, board_id, current_user_id(), name)
         session.commit()
@@ -88,8 +91,13 @@ def delete_board(board_id: int) -> Response | tuple[Response, int]:
             cast("int", collab["user_id"])
             for collab in collaborators_service.list_collaborators(session, board_id)
         ]
+        image_paths = boards_service.list_board_card_image_paths(session, board_id)
         boards_service.delete_board(session, board_id, user_id)
         session.commit()
+
+    upload_folder = cast("str", current_app.config["UPLOAD_FOLDER"])
+    for image_path in image_paths:
+        _ = delete_upload_file(image_path, upload_folder)
 
     close_board_room(
         board_id,
@@ -100,57 +108,54 @@ def delete_board(board_id: int) -> Response | tuple[Response, int]:
     return jsonify({"success": True})
 
 
-def _parse_position_entries(
-    raw: object, label: str
-) -> tuple[list[dict[str, object]] | None, str | None]:
+def _extract_position_list(raw: object, label: str) -> list[object]:
     if raw is None:
-        return [], None
+        return []
     if not isinstance(raw, list):
-        return None, f"{label} must be a list"
+        raise InvalidRequestError(f"{label} must be a list")
+    return raw
+
+
+def _parse_position_entries(raw: list[object], label: str) -> list[dict[str, object]]:
     parsed: list[dict[str, object]] = []
     for item in raw:
         if not isinstance(item, dict):
-            return None, f"Each entry in {label} must be an object"
-        raw_id = item.get("id")
-        if isinstance(raw_id, bool) or not isinstance(raw_id, int):
-            return None, f"Each entry in {label} must have an integer id"
-        raw_x = item.get("pos_x")
-        raw_y = item.get("pos_y")
-        if (
-            isinstance(raw_x, bool)
-            or not isinstance(raw_x, (int, float))
-            or not math.isfinite(float(raw_x))
-            or isinstance(raw_y, bool)
-            or not isinstance(raw_y, (int, float))
-            or not math.isfinite(float(raw_y))
-        ):
-            return None, f"Each entry in {label} must have finite numeric pos_x and pos_y"
+            raise InvalidRequestError(f"Each entry in {label} must be an object")
+        item_dict = cast("dict[str, object]", item)
+        entry_id = parse_int(item_dict.get("id"), "id")
+        pos_x = parse_finite_float(item_dict.get("pos_x"), "pos_x")
+        pos_y = parse_finite_float(item_dict.get("pos_y"), "pos_y")
         entry: dict[str, object] = {
-            "id": raw_id,
-            "pos_x": float(raw_x),
-            "pos_y": float(raw_y),
+            "id": entry_id,
+            "pos_x": pos_x,
+            "pos_y": pos_y,
         }
-        if "z_index" in item and item["z_index"] is not None:
-            raw_z = item["z_index"]
-            if isinstance(raw_z, bool) or not isinstance(raw_z, int):
-                return None, "z_index must be an integer"
-            entry["z_index"] = raw_z
+        if "z_index" in item_dict and item_dict["z_index"] is not None:
+            entry["z_index"] = parse_int(item_dict["z_index"], "z_index")
         parsed.append(entry)
-    return parsed, None
+    return parsed
 
 
 @bp.route("/api/boards/<int:board_id>/positions", methods=["PATCH"])
 @require_auth
 def update_board_positions(board_id: int) -> Response | tuple[Response, int]:
     data = json_body()
-    card_updates, err = _parse_position_entries(data.get("cards"), "cards")
-    if err is not None or card_updates is None:
-        return jsonify({"error": err}), 400
-    note_updates, err = _parse_position_entries(data.get("notes"), "notes")
-    if err is not None or note_updates is None:
-        return jsonify({"error": err}), 400
-    if not card_updates and not note_updates:
+    raw_cards = _extract_position_list(data.get("cards"), "cards")
+    raw_notes = _extract_position_list(data.get("notes"), "notes")
+    if not raw_cards and not raw_notes:
         return jsonify({"error": "Nothing to update"}), 400
+    if len(raw_cards) + len(raw_notes) > MAX_BATCH_POSITION_ITEMS:
+        return jsonify(
+            {
+                "error": (
+                    f"Batch position update exceeds maximum of "
+                    f"{MAX_BATCH_POSITION_ITEMS} items"
+                )
+            }
+        ), 400
+
+    card_updates = _parse_position_entries(raw_cards, "cards")
+    note_updates = _parse_position_entries(raw_notes, "notes")
 
     with db_session() as session:
         if not boards_service.board_is_accessible(session, board_id, current_user_id()):

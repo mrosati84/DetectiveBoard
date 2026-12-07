@@ -5,8 +5,9 @@ ephemeral drag broadcasts, and post-commit board mutation broadcasts from
 REST endpoints.
 """
 
-from dataclasses import dataclass
+import logging
 import math
+import os
 from typing import cast
 
 import jwt as pyjwt
@@ -17,21 +18,76 @@ from detectiveboard.auth import decode_token
 from detectiveboard.database import db_session
 from detectiveboard.db import user_can_access_board
 from detectiveboard.extensions import socketio
+from detectiveboard.realtime_store import (
+    ClientSession,
+    InMemoryRealtimeStore,
+    RealtimeStateStore,
+    RedisClientProtocol,
+    RedisRealtimeStore,
+    create_redis_store,
+)
 from detectiveboard.services import accounts
 
+logger = logging.getLogger(__name__)
 
-@dataclass
-class ClientSession:
-    """In-memory state associated with an authenticated Socket.IO sid."""
-
-    sid: str
-    user_id: int
-    username: str
-    board_id: int | None = None
-
-
-_sessions: dict[str, ClientSession] = {}
+_default_store = InMemoryRealtimeStore()
+_store: RealtimeStateStore = _default_store
+_sessions: dict[str, ClientSession] = _default_store._sessions
 _handlers_registered = False
+
+
+def get_store() -> RealtimeStateStore:
+    """Return the active realtime session store."""
+    return _store
+
+
+def set_store(store: RealtimeStateStore) -> None:
+    """Replace the active realtime session store (primarily for tests/DI)."""
+    global _store, _sessions
+    _store = store
+    if isinstance(store, InMemoryRealtimeStore):
+        _sessions = store._sessions
+
+
+def configure_realtime_store(
+    redis_url: str | None = None,
+    *,
+    redis_client: RedisClientProtocol | None = None,
+) -> str:
+    """Select the realtime session store based on Redis configuration.
+
+    - When ``redis_client`` is supplied, configures :class:`RedisRealtimeStore`
+      with that client.
+    - When ``redis_url`` is non-empty, creates a :class:`RedisRealtimeStore`
+      via ``redis.from_url`` (failing fast with ``RuntimeError`` if the
+      ``redis`` package is not installed).
+    - Otherwise keeps/selects :class:`InMemoryRealtimeStore` and logs a warning
+      if ``WEB_CONCURRENCY`` > 1 suggests a multi-worker deployment without Redis.
+
+    Returns ``"redis"`` or ``"memory"``.
+    """
+    if redis_client is not None:
+        set_store(RedisRealtimeStore(redis_client))
+        return "redis"
+
+    cleaned_url = (redis_url or "").strip()
+    if cleaned_url:
+        set_store(create_redis_store(cleaned_url))
+        return "redis"
+
+    if not isinstance(_store, InMemoryRealtimeStore):
+        set_store(InMemoryRealtimeStore())
+
+    raw_workers = (os.getenv("WEB_CONCURRENCY") or "").strip()
+    if raw_workers.isdigit() and int(raw_workers) > 1:
+        logger.warning(
+            "WEB_CONCURRENCY=%s detected without REDIS_URL: realtime presence "
+            "and session state is process-local (InMemoryRealtimeStore). Set "
+            "REDIS_URL and install `redis` for multi-worker deployments, or "
+            "run with a single gevent worker.",
+            raw_workers,
+        )
+    return "memory"
 
 CURSOR_PALETTE: tuple[str, ...] = (
     "#e11d48",  # vivid crimson
@@ -59,18 +115,18 @@ def user_room(user_id: int) -> str:
 
 
 def get_session(sid: str) -> ClientSession | None:
-    return _sessions.get(sid)
+    return _store.get_session(sid)
 
 
 def get_board_sessions(board_id: int) -> list[ClientSession]:
-    return [s for s in _sessions.values() if s.board_id == board_id]
+    return _store.get_board_sessions(board_id)
 
 
 def get_board_presence(board_id: int) -> list[dict[str, object]]:
     """Return deduplicated online users on ``board_id``, sorted by user_id."""
     by_user: dict[int, ClientSession] = {}
-    for sess in _sessions.values():
-        if sess.board_id == board_id and sess.user_id not in by_user:
+    for sess in _store.get_board_sessions(board_id):
+        if sess.user_id not in by_user:
             by_user[sess.user_id] = sess
     return [
         {
@@ -83,10 +139,7 @@ def get_board_presence(board_id: int) -> list[dict[str, object]]:
 
 
 def _user_has_session_on_board(user_id: int, board_id: int) -> bool:
-    return any(
-        s.user_id == user_id and s.board_id == board_id
-        for s in _sessions.values()
-    )
+    return _store.user_has_session_on_board(user_id, board_id)
 
 
 def emit_presence_update(board_id: int) -> None:
@@ -109,12 +162,12 @@ def _emit_cursor_remove_if_gone(board_id: int, user_id: int) -> None:
 
 
 def get_user_sids(user_id: int) -> list[str]:
-    return [sid for sid, s in _sessions.items() if s.user_id == user_id]
+    return _store.get_user_sids(user_id)
 
 
 def clear_sessions() -> None:
-    """Clear the in-memory session registry (used in tests)."""
-    _sessions.clear()
+    """Clear the active realtime session registry (used in tests)."""
+    _store.clear()
 
 
 def _current_sid() -> str:
@@ -176,21 +229,19 @@ def evict_user_from_board(user_id: int, board_id: int) -> bool:
     remaining room members via ``presence:update`` and ``cursor:remove``.
     """
     room = board_room(board_id)
-    evicted = False
-    for sess in list(_sessions.values()):
-        if sess.user_id == user_id and sess.board_id == board_id:
-            socketio.server.leave_room(sess.sid, room, namespace="/")
-            sess.board_id = None
-            evicted = True
+    evicted_sessions = _store.evict_user_from_board(user_id, board_id)
+    for sess in evicted_sessions:
+        socketio.server.leave_room(sess.sid, room, namespace="/")
 
-    if evicted:
+    if evicted_sessions:
         emit_presence_update(board_id)
         socketio.emit(
             "cursor:remove",
             {"board_id": board_id, "user_id": user_id},
             to=room,
         )
-    return evicted
+        return True
+    return False
 
 
 def close_board_room(
@@ -217,9 +268,9 @@ def close_board_room(
             seen_users.add(collab_id)
             emit_user_event(collab_id, "board:deleted", payload)
 
-    for sess in list(get_board_sessions(board_id)):
+    for sess in _store.evict_board(board_id):
         socketio.server.leave_room(sess.sid, room, namespace="/")
-        sess.board_id = None
+    socketio.server.close_room(room, namespace="/")
 
 
 def register_realtime_handlers() -> None:
@@ -259,11 +310,13 @@ def register_realtime_handlers() -> None:
 
         sid = _current_sid()
         username = cast("str", user["email"])
-        _sessions[sid] = ClientSession(
-            sid=sid,
-            user_id=user_id,
-            username=username,
-            board_id=None,
+        _store.add_session(
+            ClientSession(
+                sid=sid,
+                user_id=user_id,
+                username=username,
+                board_id=None,
+            )
         )
         join_room(user_room(user_id))
         return True
@@ -271,7 +324,7 @@ def register_realtime_handlers() -> None:
     @socketio.on("disconnect")
     def handle_disconnect() -> None:
         sid = _current_sid()
-        client = _sessions.pop(sid, None)
+        client = _store.remove_session(sid)
         if client is not None and client.board_id is not None:
             old_board_id = client.board_id
             leave_room(board_room(old_board_id))
@@ -281,7 +334,7 @@ def register_realtime_handlers() -> None:
     @socketio.on("board:join")
     def handle_board_join(data: object = None) -> dict[str, object]:
         sid = _current_sid()
-        client = _sessions.get(sid)
+        client = _store.get_session(sid)
         if client is None:
             return {"ok": False, "error": "Unauthorized"}
 
@@ -299,7 +352,7 @@ def register_realtime_handlers() -> None:
             leave_room(board_room(old_board_id))
 
         join_room(board_room(board_id))
-        client.board_id = board_id
+        _store.set_session_board(sid, board_id)
 
         if old_board_id is not None and old_board_id != board_id:
             emit_presence_update(old_board_id)
@@ -311,7 +364,7 @@ def register_realtime_handlers() -> None:
     @socketio.on("board:leave")
     def handle_board_leave(data: object = None) -> dict[str, object]:
         sid = _current_sid()
-        client = _sessions.get(sid)
+        client = _store.get_session(sid)
         if client is None:
             return {"ok": False, "error": "Unauthorized"}
 
@@ -323,7 +376,7 @@ def register_realtime_handlers() -> None:
             was_on_board = client.board_id == target_id
             leave_room(board_room(target_id))
             if was_on_board:
-                client.board_id = None
+                _store.set_session_board(sid, None)
                 emit_presence_update(target_id)
                 _emit_cursor_remove_if_gone(target_id, client.user_id)
         return {"ok": True}
@@ -333,7 +386,7 @@ def register_realtime_handlers() -> None:
         if not isinstance(data, dict):
             return
         sid = _current_sid()
-        client = _sessions.get(sid)
+        client = _store.get_session(sid)
         if client is None:
             return
 
@@ -367,7 +420,7 @@ def register_realtime_handlers() -> None:
         if not isinstance(data, dict):
             return
         sid = _current_sid()
-        client = _sessions.get(sid)
+        client = _store.get_session(sid)
         if client is None:
             return
 
@@ -407,7 +460,7 @@ def register_realtime_handlers() -> None:
         if not isinstance(data, dict):
             return
         sid = _current_sid()
-        client = _sessions.get(sid)
+        client = _store.get_session(sid)
         if client is None:
             return
 
@@ -447,7 +500,7 @@ def register_realtime_handlers() -> None:
         if not isinstance(data, dict):
             return
         sid = _current_sid()
-        client = _sessions.get(sid)
+        client = _store.get_session(sid)
         if client is None:
             return
 
