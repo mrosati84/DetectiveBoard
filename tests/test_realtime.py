@@ -143,12 +143,11 @@ def test_ws_connect_with_valid_token_and_disconnect_cleanup(client: FlaskClient)
     assert get_user_sids(user_id) == []
 
 
-def test_ws_connect_query_string_fallback(client: FlaskClient) -> None:
+def test_ws_connect_rejected_with_query_string_only_token(client: FlaskClient) -> None:
     token, user_id = _register(client, "qsuser")
     ws = socketio.test_client(app, query_string=f"token={token}")
-    assert ws.is_connected()
-    assert _ws_sid(ws) in get_user_sids(user_id)
-    ws.disconnect()
+    assert not ws.is_connected()
+    assert get_user_sids(user_id) == []
 
 
 # ---------------------------------------------------------------------------
