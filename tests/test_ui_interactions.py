@@ -261,7 +261,7 @@ def test_yarn_hit_area_and_hover_intent_delay(
         time.sleep(0.04)
         assert page.evaluate("document.getElementById('board').classList.contains('yarn-spotlight')") is False
         page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
 
@@ -302,7 +302,7 @@ def test_yarn_spotlight_dimming_elevation_and_chrome(
         pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
         page.mouse.move(pt["x"], pt["y"])
         page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         # Allow the ~160ms dimming CSS transitions to complete before reading final computed styles
@@ -444,12 +444,12 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         # 1. Mouseleave clears spotlight
         page.mouse.move(pt["x"], pt["y"])
         page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         page.mouse.move(10, 10)
         page.wait_for_function(
-            "!document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => !document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         assert page.evaluate("document.querySelectorAll('.spotlight-connected, .yarn-hovered').length") == 0
@@ -457,7 +457,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         # 2. Board re-render clears spotlight
         page.mouse.move(pt["x"], pt["y"])
         page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         if view_mode == "editor":
@@ -475,7 +475,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         # 2.5 Wheel clears active spotlight
         page.mouse.move(pt["x"], pt["y"])
         page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         page.mouse.wheel(0, 20)
@@ -486,7 +486,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
         page.mouse.move(pt["x"], pt["y"])
         page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         page.mouse.move(640, 400)
@@ -560,7 +560,7 @@ def test_yarn_spotlight_cleanup_suppression_and_reduced_motion(
         rm_pt = _get_yarn_probe_point(rm_page, index=0, perp_offset=0.0)
         rm_page.mouse.move(rm_pt["x"], rm_pt["y"])
         rm_page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         durations = rm_page.evaluate(
@@ -810,7 +810,7 @@ def test_export_strips_spotlight_and_drag_ui_state(
         pt = _get_yarn_probe_point(page, index=0, perp_offset=0.0)
         page.mouse.move(pt["x"], pt["y"])
         page.wait_for_function(
-            "document.getElementById('board').classList.contains('yarn-spotlight')",
+            "() => document.getElementById('board').classList.contains('yarn-spotlight')",
             timeout=1000,
         )
         # Allow the ~160ms dimming CSS transitions to complete before reading final computed styles
@@ -1457,7 +1457,7 @@ def test_new_item_placement_centered_and_cascading(
             page.fill("#card-title", title)
             page.click("#card-form button[type='submit']")
             page.wait_for_function(
-                f"Array.from(document.querySelectorAll('.card-title')).some(el => el.textContent === {title!r})"
+                f"() => Array.from(document.querySelectorAll('.card-title')).some(el => el.textContent === {title!r})"
             )
 
         # Create a note via toolbar in the same view
@@ -1465,7 +1465,7 @@ def test_new_item_placement_centered_and_cascading(
         page.fill("#note-content", "Centered Note 1")
         page.click("#note-form button[type='submit']")
         page.wait_for_function(
-            "Array.from(document.querySelectorAll('.note-text')).some(el => el.textContent === 'Centered Note 1')"
+            "() => Array.from(document.querySelectorAll('.note-text')).some(el => el.textContent === 'Centered Note 1')"
         )
 
         positions = page.evaluate(

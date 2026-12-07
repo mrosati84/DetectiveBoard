@@ -5,7 +5,7 @@ _ = load_dotenv()
 import os
 from typing import cast
 
-from flask import Flask
+from flask import Flask, Response, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from detectiveboard.blueprints.auth import bp as auth_blueprint
@@ -32,6 +32,37 @@ from detectiveboard.realtime import (
     configure_realtime_store,
     register_realtime_handlers,
 )
+
+CONTENT_SECURITY_POLICY = "; ".join(
+    (
+        "default-src 'self'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self' https://www.paypal.com",
+        "script-src 'self' 'unsafe-inline' https://gc.zgo.at",
+        "style-src 'self' 'unsafe-inline'",
+        "font-src 'self' data:",
+        "img-src 'self' data: blob: https://www.paypalobjects.com https://www.paypal.com https://detectiveboard.goatcounter.com",
+        "connect-src 'self' ws: wss: https://detectiveboard.goatcounter.com",
+    )
+)
+
+
+def _register_security_headers(app: Flask) -> None:
+    @app.after_request
+    def add_security_headers(response: Response) -> Response:
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        if request.is_secure or request.headers.get("X-Forwarded-Proto", "").strip().lower() == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
 
 
 def create_app() -> Flask:
@@ -70,4 +101,5 @@ def create_app() -> Flask:
     app.register_blueprint(feedback_blueprint)
 
     register_error_handlers(app)
+    _register_security_headers(app)
     return app
