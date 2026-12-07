@@ -28,7 +28,10 @@ from detectiveboard.blueprints.share import bp as share_blueprint
 from detectiveboard.config import BASE_DIR, load_config
 from detectiveboard.errors import register_error_handlers
 from detectiveboard.extensions import limiter, socketio
-from detectiveboard.realtime import register_realtime_handlers
+from detectiveboard.realtime import (
+    configure_realtime_store,
+    register_realtime_handlers,
+)
 
 
 def create_app() -> Flask:
@@ -44,10 +47,12 @@ def create_app() -> Flask:
     # Flask-Limiter), request.scheme, and request.host reflect the client.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxy_hops, x_proto=1, x_host=1)
     limiter.init_app(app)
+    redis_url = (os.getenv("REDIS_URL") or "").strip() or None
+    app.config["REALTIME_STATE_BACKEND"] = configure_realtime_store(redis_url)
     socketio.init_app(
         app,
         cors_allowed_origins=app.config["CORS_ALLOWED_ORIGINS"],
-        message_queue=os.getenv("REDIS_URL") or None,
+        message_queue=redis_url,
     )
     register_realtime_handlers()
     os.makedirs(cast("str", app.config["UPLOAD_FOLDER"]), exist_ok=True)

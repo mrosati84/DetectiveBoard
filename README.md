@@ -122,6 +122,7 @@ Optional settings:
 | `UPLOAD_FOLDER` | `static/uploads` | Filesystem location for uploaded card images |
 | `RATE_LIMIT_AUTH` | `5 per minute` | Per-IP limit applied to login and registration |
 | `RATE_LIMIT_STORAGE_URI` | `memory://` | Flask-Limiter backend; use a shared backend for multiple workers |
+| `REDIS_URL` | _(unset)_ | Optional Redis URL enabling both the Socket.IO message queue and Redis-backed realtime session/presence state (requires `redis` package) |
 
 Never commit `.env`; it is already excluded by `.gitignore`.
 
@@ -181,7 +182,7 @@ Review every generated migration in `migrations/versions/` before committing it,
 
 ## Container deployment
 
-The `Dockerfile` builds the application and starts it on port `8080`. At container startup, `entrypoint.sh` applies pending migrations and launches two Gunicorn workers. A deployment must provide:
+The `Dockerfile` builds the application and starts it on port `8080`. At container startup, `entrypoint.sh` applies pending migrations and launches a single Gunicorn `GeventWebSocketWorker` (`--workers 1`). A deployment must provide:
 
 - all required `DATABASE_*` variables and `SECRET_KEY`;
 - a reachable PostgreSQL database; and
@@ -195,6 +196,18 @@ docker run --rm -p 8080:8080 --env-file .env detectiveboard
 ```
 
 When the database runs on the host, remember that `DATABASE_HOST=localhost` inside a container refers to the container itself. Use a container-accessible database hostname instead.
+
+### Realtime & horizontal scaling
+
+By default, `entrypoint.sh` runs a **single** Gunicorn gevent-websocket worker (`--workers 1`). In this mode, realtime session/presence state (`InMemoryRealtimeStore`) and rate-limit counters (`memory://`) live in process-local memory, which handles many concurrent WebSocket connections on one process without needing Redis.
+
+To scale horizontally across multiple workers or instances:
+
+1. Add the Redis Python client: `uv add redis`.
+2. Set `REDIS_URL` (for example `redis://redis:6379/0`). At startup, `create_app()` automatically configures both Flask-SocketIO's Redis message queue and `RedisRealtimeStore` so active sessions, board presence, and collaborator evictions are shared across workers. If `REDIS_URL` is set without `redis` installed, startup fails fast with an explicit error.
+3. Set `RATE_LIMIT_STORAGE_URI` to Redis so Flask-Limiter shares counters across workers.
+4. Enable sticky sessions (or WebSocket-only transport) at your reverse proxy / load balancer before increasing `--workers` or replica count.
+5. Ensure uploaded images use shared durable storage (such as a mounted volume or object storage) across all instances.
 
 ## Security notes
 
