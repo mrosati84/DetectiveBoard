@@ -1,6 +1,14 @@
 #!/bin/sh
 set -e
 
+UPLOAD_DIR="${UPLOAD_FOLDER:-/app/static/uploads}"
+if [ ! -d "$UPLOAD_DIR" ]; then
+  mkdir -p "$UPLOAD_DIR" 2>/dev/null || true
+fi
+if [ ! -w "$UPLOAD_DIR" ]; then
+  echo "Warning: upload directory '$UPLOAD_DIR' is not writable by $(id -un) ($(id -u):$(id -g)); card image uploads may fail until volume ownership is updated." >&2
+fi
+
 echo "Running database migrations..."
 alembic upgrade head
 
