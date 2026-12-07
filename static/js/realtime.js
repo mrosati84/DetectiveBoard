@@ -18,6 +18,8 @@
         'board:renamed',
         'card:drag',
         'note:drag',
+        'items:drag',
+        'items:positions',
         'presence:update',
         'cursor:move',
         'cursor:remove',
@@ -40,6 +42,10 @@
     let lastNoteDragEmit = 0;
     let pendingNoteDrag = null;
     let noteDragTimer = null;
+
+    let lastItemsDragEmit = 0;
+    let pendingItemsDrag = null;
+    let itemsDragTimer = null;
 
     let lastCursorEmit = 0;
     let pendingCursorMove = null;
@@ -89,6 +95,11 @@
             noteDragTimer = null;
         }
         pendingNoteDrag = null;
+        if (itemsDragTimer) {
+            clearTimeout(itemsDragTimer);
+            itemsDragTimer = null;
+        }
+        pendingItemsDrag = null;
         clearCursorTimer();
     }
 
@@ -241,6 +252,41 @@
         }
     }
 
+    function emitItemsDrag(boardId, cardsList, notesList) {
+        if (!socket || !socket.connected || boardId == null) return;
+        const cardsPayload = Array.isArray(cardsList) ? cardsList : [];
+        const notesPayload = Array.isArray(notesList) ? notesList : [];
+        if (cardsPayload.length === 0 && notesPayload.length === 0) return;
+        const payload = {
+            board_id: boardId,
+            cards: cardsPayload,
+            notes: notesPayload,
+        };
+        const now = Date.now();
+        const elapsed = now - lastItemsDragEmit;
+        if (elapsed >= DRAG_THROTTLE_MS) {
+            lastItemsDragEmit = now;
+            pendingItemsDrag = null;
+            if (itemsDragTimer) {
+                clearTimeout(itemsDragTimer);
+                itemsDragTimer = null;
+            }
+            socket.emit('items:drag', payload);
+        } else {
+            pendingItemsDrag = payload;
+            if (!itemsDragTimer) {
+                itemsDragTimer = setTimeout(function () {
+                    itemsDragTimer = null;
+                    if (pendingItemsDrag && socket && socket.connected) {
+                        lastItemsDragEmit = Date.now();
+                        socket.emit('items:drag', pendingItemsDrag);
+                        pendingItemsDrag = null;
+                    }
+                }, DRAG_THROTTLE_MS - elapsed);
+            }
+        }
+    }
+
     function emitCursorMove(boardId, x, y) {
         if (!socket || !socket.connected || boardId == null) return;
         if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
@@ -284,6 +330,7 @@
         getSocketId: getSocketId,
         emitCardDrag: emitCardDrag,
         emitNoteDrag: emitNoteDrag,
+        emitItemsDrag: emitItemsDrag,
         emitCursorMove: emitCursorMove,
         on: on,
         setHandlers: setHandlers,

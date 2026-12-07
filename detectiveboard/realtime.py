@@ -441,3 +441,56 @@ def register_realtime_handlers() -> None:
             to=board_room(board_id),
             skip_sid=sid,
         )
+
+    @socketio.on("items:drag")
+    def handle_items_drag(data: object = None) -> None:
+        if not isinstance(data, dict):
+            return
+        sid = _current_sid()
+        client = _sessions.get(sid)
+        if client is None:
+            return
+
+        board_id = _as_int(data.get("board_id"))
+        if board_id is None or client.board_id != board_id:
+            return
+
+        def _sanitize_items(raw_list: object) -> list[dict[str, object]]:
+            if not isinstance(raw_list, list):
+                return []
+            cleaned: list[dict[str, object]] = []
+            for entry in raw_list:
+                if not isinstance(entry, dict):
+                    continue
+                item_id = _as_int(entry.get("id"))
+                pos_x = _as_float(entry.get("pos_x"))
+                pos_y = _as_float(entry.get("pos_y"))
+                if item_id is None or pos_x is None or pos_y is None:
+                    continue
+                item_payload: dict[str, object] = {
+                    "id": item_id,
+                    "pos_x": pos_x,
+                    "pos_y": pos_y,
+                }
+                z_index = _as_int(entry.get("z_index"))
+                if z_index is not None:
+                    item_payload["z_index"] = z_index
+                cleaned.append(item_payload)
+            return cleaned
+
+        cards_payload = _sanitize_items(data.get("cards"))
+        notes_payload = _sanitize_items(data.get("notes"))
+        if not cards_payload and not notes_payload:
+            return
+
+        socketio.emit(
+            "items:drag",
+            {
+                "board_id": board_id,
+                "cards": cards_payload,
+                "notes": notes_payload,
+                "user_id": client.user_id,
+            },
+            to=board_room(board_id),
+            skip_sid=sid,
+        )
