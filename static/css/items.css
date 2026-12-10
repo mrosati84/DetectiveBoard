@@ -164,8 +164,9 @@
 }
 
 .card.has-custom-height .card-image {
-    flex: 1 1 auto;
-    min-height: 120px;
+    flex: 1 1 0;
+    height: 0;
+    min-height: 80px;
     max-height: none;
 }
 

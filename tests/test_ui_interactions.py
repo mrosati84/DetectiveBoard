@@ -2074,3 +2074,96 @@ def test_minimal_card_resize_does_not_jump(
         assert after_nw["top"] + after_nw["height"] == pytest.approx(bottom_before_nw, abs=1.5)
     finally:
         page.context.close()
+
+
+def test_tall_image_card_resize_does_not_explode(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    import io
+    import struct
+    import zlib
+
+    def _make_png(width: int, height: int) -> bytes:
+        raw = b"".join(b"\x00" + b"\x88\x44\x22" * width for _ in range(height))
+
+        def _chunk(tag: bytes, data: bytes) -> bytes:
+            return (
+                struct.pack("!I", len(data))
+                + tag
+                + data
+                + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+            )
+
+        ihdr = struct.pack("!IIBBBBB", width, height, 8, 2, 0, 0, 0)
+        return (
+            b"\x89PNG\r\n\x1a\n"
+            + _chunk(b"IHDR", ihdr)
+            + _chunk(b"IDAT", zlib.compress(raw))
+            + _chunk(b"IEND", b"")
+        )
+
+    seed = _seed_board_data(client)
+    headers = auth_cookie_header(seed["token"])
+    png_bytes = _make_png(80, 1000)
+    resp = client.post(
+        f"/api/boards/{seed['board_id']}/cards",
+        data={
+            "title": "Tall Photo",
+            "description": "",
+            "pos_x": "300",
+            "pos_y": "200",
+            "image": (io.BytesIO(png_bytes), "tall.png"),
+        },
+        content_type="multipart/form-data",
+        headers=headers,
+    )
+    assert resp.status_code == 201
+    tall_card_id = resp.get_json()["id"]
+
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        _close_menu_if_open(page)
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = 120;
+                vp.viewport.panY = 80;
+                vp.viewport.zoom = 1;
+                vp.updateTransform();
+            }"""
+        )
+
+        selector = f".card[data-id='{tall_card_id}']"
+        endpoint = f"/api/cards/{tall_card_id}"
+        page.wait_for_function(
+            """sel => {
+                const img = document.querySelector(`${sel} .card-image`);
+                return img && img.complete && img.naturalHeight === 1000;
+            }""",
+            arg=selector,
+            timeout=5000,
+        )
+
+        before = _read_item_geometry(page, selector)
+        before_img_h = page.locator(f"{selector} .card-image").evaluate("el => el.offsetHeight")
+        assert before_img_h == 180
+        assert before["height"] < 300
+
+        # 1. Purely horizontal resize must NOT explode card/image height to intrinsic 1000px
+        with page.expect_response(lambda r: endpoint in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, selector, "se", 40, 0)
+        after_w = _read_item_geometry(page, selector)
+        after_w_img_h = page.locator(f"{selector} .card-image").evaluate("el => el.offsetHeight")
+        assert after_w["width"] == before["width"] + 40
+        assert after_w["height"] == pytest.approx(before["height"], abs=2)
+        assert after_w_img_h == pytest.approx(before_img_h, abs=2)
+
+        # 2. Stretching vertically by +80px expands both the card and image smoothly by ~80px
+        with page.expect_response(lambda r: endpoint in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, selector, "se", 0, 80)
+        after_h = _read_item_geometry(page, selector)
+        after_h_img_h = page.locator(f"{selector} .card-image").evaluate("el => el.offsetHeight")
+        assert after_h["height"] == pytest.approx(after_w["height"] + 80, abs=2)
+        assert after_h_img_h == pytest.approx(after_w_img_h + 80, abs=3)
+    finally:
+        page.context.close()
