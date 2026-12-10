@@ -12,9 +12,19 @@ from detectiveboard.services.stacking import compact_if_needed, next_z_index
 from detectiveboard.validation import QuotaExceededError
 
 # Returned/selected column order matches the previous raw-SQL NOTE_FIELDS.
-NOTE_RETURNING = (Note.id, Note.content, Note.pos_x, Note.pos_y, Note.z_index)
+NOTE_RETURNING = (
+    Note.id,
+    Note.content,
+    Note.pos_x,
+    Note.pos_y,
+    Note.z_index,
+    Note.width,
+    Note.height,
+)
 
-_UPDATABLE_NOTE_FIELDS = frozenset({"content", "pos_x", "pos_y", "z_index"})
+_UPDATABLE_NOTE_FIELDS = frozenset(
+    {"content", "pos_x", "pos_y", "z_index", "width", "height"}
+)
 
 
 def note_is_owned(session: Session, note_id: int, user_id: int) -> bool:

@@ -297,6 +297,8 @@ function stripUiState(root) {
     root.querySelectorAll('.spotlight-connected').forEach(el => el.classList.remove('spotlight-connected'));
     root.querySelectorAll('.yarn-hovered').forEach(el => el.classList.remove('yarn-hovered'));
     root.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+    root.querySelectorAll('.resizing').forEach(el => el.classList.remove('resizing'));
+    root.querySelectorAll('.resize-handle').forEach(el => el.remove());
     root.querySelectorAll('.yarn-hit').forEach(el => el.remove());
     root.querySelectorAll('#cursors-layer, .cursors-layer').forEach(el => el.remove());
     // Hide (not remove) the on-card color buttons so card heights match the board.

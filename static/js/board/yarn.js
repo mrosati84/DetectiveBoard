@@ -11,7 +11,7 @@ let hoveredYarnGroup = null;
 
 export function isSpotlightSuppressed() {
     const board = document.getElementById('board');
-    return state.isDraggingItem || state.isPanning || (board && board.classList.contains('panning'));
+    return state.isDraggingItem || state.isResizingItem || state.isPanning || (board && board.classList.contains('panning'));
 }
 
 export function clearYarnSpotlight() {
@@ -97,10 +97,11 @@ export function renderConnections() {
     const PIN_Y_OFFSET = 4;
 
     function pinCenterX(card) {
+        const cardWidth = (card.el && card.el.offsetWidth) || card.width || CARD_WIDTH;
         const pos = card.pin_position || 'center';
         if (pos === 'left') return card.pos_x + 32;
-        if (pos === 'right') return card.pos_x + CARD_WIDTH - 32;
-        return card.pos_x + CARD_WIDTH / 2;
+        if (pos === 'right') return card.pos_x + cardWidth - 32;
+        return card.pos_x + cardWidth / 2;
     }
 
     state.connections.forEach(conn => {

@@ -4,6 +4,7 @@ import { state, authHeaders } from './state.js';
 import { computeNewItemPosition, updateFitButtonState } from '../viewport.js';
 import { getItemZIndex, insertCanvasItemInOrder } from './stacking.js';
 import { makeNoteDraggable } from './drag.js';
+import { applyItemDimensions, makeResizable } from './resize.js';
 import { handleUnauthorized } from './modals.js';
 import { updateExportButton } from '../export.js';
 
@@ -29,11 +30,14 @@ export function createNoteElement(note) {
     el.appendChild(textEl);
 
     el.addEventListener('dblclick', (e) => {
+        if (e.target.closest('.resize-handle')) return;
         e.stopPropagation();
         startNoteEdit(note, el);
     });
 
+    applyItemDimensions(el, note);
     makeNoteDraggable(el, note);
+    makeResizable(el, note, 'note');
     return el;
 }
 

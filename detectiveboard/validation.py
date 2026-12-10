@@ -179,3 +179,25 @@ def validate_pin_position(raw: object) -> str:
     if not isinstance(raw, str) or raw not in ALLOWED_PIN_POSITIONS:
         raise InvalidRequestError("pin_position must be 'left', 'center', or 'right'")
     return raw
+
+
+def validate_dimension(
+    raw: object,
+    field: str,
+    *,
+    min_value: float,
+    max_value: float,
+) -> float | None:
+    """Validate a card/note dimension (width or height).
+
+    ``None`` resets the dimension to its default CSS size. Any other value must
+    be a finite number within ``[min_value, max_value]``.
+    """
+    if raw is None:
+        return None
+    value = parse_finite_float(raw, field)
+    if value < min_value or value > max_value:
+        raise InvalidRequestError(
+            f"{field} must be between {min_value:g} and {max_value:g}"
+        )
+    return value

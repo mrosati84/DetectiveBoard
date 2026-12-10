@@ -148,6 +148,7 @@ export function attachItemDragHandlers(el, item, kind, options = {}) {
 
     el.addEventListener('mousedown', (downEvent) => {
         if (downEvent.button !== 0) return;
+        if (downEvent.target.closest('.resize-handle')) return;
         if (ignoreTextarea && downEvent.target.tagName === 'TEXTAREA') return;
         downEvent.preventDefault();
         downEvent.stopPropagation();
@@ -193,6 +194,7 @@ export function attachItemDragHandlers(el, item, kind, options = {}) {
 
     el.addEventListener('touchstart', (downEvent) => {
         if (downEvent.touches.length !== 1) return;
+        if (downEvent.target.closest('.resize-handle')) return;
         if (ignoreTextarea && downEvent.target.tagName === 'TEXTAREA') return;
         downEvent.stopPropagation();
         downEvent.preventDefault();

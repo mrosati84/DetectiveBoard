@@ -1562,3 +1562,467 @@ def test_new_item_placement_centered_and_cascading(
         assert positions["n1"]["rect"]["top"] >= positions["headerBottom"]
     finally:
         page.context.close()
+
+
+def _close_menu_if_open(page: Page) -> None:
+    if page.evaluate("document.getElementById('menu').classList.contains('open')"):
+        page.click("#menu-toggle")
+
+
+def _drag_resize_handle(
+    page: Page,
+    item_selector: str,
+    corner: str,
+    dx: float,
+    dy: float,
+    *,
+    release: bool = True,
+) -> None:
+    handle = page.locator(f"{item_selector} > .resize-handle.resize-{corner}")
+    box = handle.bounding_box()
+    assert box is not None
+    hx = box["x"] + box["width"] / 2
+    hy = box["y"] + box["height"] / 2
+    page.mouse.move(hx, hy)
+    page.mouse.down(button="left")
+    page.mouse.move(hx + dx, hy + dy)
+    if release:
+        page.mouse.up(button="left")
+
+
+def _read_item_geometry(page: Page, item_selector: str) -> dict[str, Any]:
+    return page.evaluate(
+        """selector => {
+            const el = document.querySelector(selector);
+            return {
+                left: parseFloat(el.style.left),
+                top: parseFloat(el.style.top),
+                width: el.offsetWidth,
+                height: el.offsetHeight,
+                styleWidth: el.style.width,
+                styleMinHeight: el.style.minHeight,
+                hasCustomHeight: el.classList.contains('has-custom-height'),
+                isResizing: el.classList.contains('resizing'),
+            };
+        }""",
+        item_selector,
+    )
+
+
+@pytest.mark.parametrize("kind", ["card", "note"])
+def test_corner_resize_anchoring_and_selection_indicators(
+    browser: Browser, live_server: str, client: Any, kind: str
+) -> None:
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        _close_menu_if_open(page)
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = 160;
+                vp.viewport.panY = 80;
+                vp.viewport.zoom = 1;
+                vp.updateTransform();
+            }"""
+        )
+
+        item_id = seed["cards"][0]["id"] if kind == "card" else seed["note"]["id"]
+        item_selector = f".{kind}[data-id='{item_id}']"
+        endpoint = f"/api/{kind}s/{item_id}"
+
+        # 1. Visual corner indicators are hidden by default and become visible when .selected is applied
+        unselected_opacities = page.evaluate(
+            """selector => [...document.querySelectorAll(`${selector} > .resize-handle`)].map(
+                h => parseFloat(getComputedStyle(h, '::after').opacity)
+            )""",
+            item_selector,
+        )
+        assert len(unselected_opacities) == 4
+        assert all(op == pytest.approx(0.0) for op in unselected_opacities)
+
+        item_box = page.locator(item_selector).bounding_box()
+        assert item_box is not None
+        page.mouse.click(item_box["x"] + item_box["width"] / 2, item_box["y"] + item_box["height"] / 2)
+        assert page.locator(item_selector).evaluate("el => el.classList.contains('selected')") is True
+        page.wait_for_function(
+            """selector => [...document.querySelectorAll(`${selector} > .resize-handle`)].every(
+                h => parseFloat(getComputedStyle(h, '::after').opacity) >= 0.99
+            )""",
+            arg=item_selector,
+            timeout=1000,
+        )
+
+        # 2. Dragging .resize-se increases width & height while keeping pos_x/pos_y anchored
+        before_se = _read_item_geometry(page, item_selector)
+        with page.expect_response(lambda r: endpoint in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, item_selector, "se", 60, 50)
+        after_se = _read_item_geometry(page, item_selector)
+
+        assert after_se["left"] == pytest.approx(before_se["left"], abs=0.5)
+        assert after_se["top"] == pytest.approx(before_se["top"], abs=0.5)
+        assert after_se["width"] == before_se["width"] + 60
+        assert after_se["height"] == before_se["height"] + 50
+        assert after_se["hasCustomHeight"] is True
+        assert after_se["isResizing"] is False
+
+        # 3. Dragging .resize-nw changes width/height AND updates pos_x/pos_y so bottom-right stays anchored
+        before_nw = _read_item_geometry(page, item_selector)
+        bottom_right_x = before_nw["left"] + before_nw["width"]
+        bottom_right_y = before_nw["top"] + before_nw["height"]
+
+        with page.expect_response(lambda r: endpoint in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, item_selector, "nw", -30, -25)
+        after_nw = _read_item_geometry(page, item_selector)
+
+        assert after_nw["width"] == before_nw["width"] + 30
+        assert after_nw["height"] == before_nw["height"] + 25
+        assert after_nw["left"] == pytest.approx(before_nw["left"] - 30, abs=0.5)
+        assert after_nw["top"] == pytest.approx(before_nw["top"] - 25, abs=0.5)
+        assert after_nw["left"] + after_nw["width"] == pytest.approx(bottom_right_x, abs=0.5)
+        assert after_nw["top"] + after_nw["height"] == pytest.approx(bottom_right_y, abs=0.5)
+    finally:
+        page.context.close()
+
+
+def test_corner_resize_zoom_awareness(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        _close_menu_if_open(page)
+        zoom = 0.5
+        page.evaluate(
+            """async zoom => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = 120;
+                vp.viewport.panY = 80;
+                vp.viewport.zoom = zoom;
+                vp.updateTransform();
+            }""",
+            zoom,
+        )
+
+        card_id = seed["cards"][0]["id"]
+        card_selector = f".card[data-id='{card_id}']"
+        before = _read_item_geometry(page, card_selector)
+
+        # Drag 40px right and 30px down in screen coordinates -> +80px width and +60px height in canvas coords
+        with page.expect_response(lambda r: f"/api/cards/{card_id}" in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, card_selector, "se", 40, 30)
+
+        after = _read_item_geometry(page, card_selector)
+        assert after["width"] == before["width"] + round(40 / zoom)
+        assert after["height"] == before["height"] + round(30 / zoom)
+        assert after["left"] == pytest.approx(before["left"], abs=0.5)
+        assert after["top"] == pytest.approx(before["top"], abs=0.5)
+    finally:
+        page.context.close()
+
+
+def test_card_resize_keeps_yarn_pins_aligned(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "detective_yarn_resize", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    token = extract_auth_cookie(reg)
+    headers = auth_cookie_header(token)
+
+    board_id = client.post(
+        "/api/boards", json={"name": "Yarn Pin Alignment"}, headers=headers
+    ).get_json()["id"]
+
+    c_center = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Center Pin", "pos_x": "120", "pos_y": "120", "pin_position": "center"},
+        headers=headers,
+    ).get_json()
+    c_right = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Right Pin", "pos_x": "120", "pos_y": "300", "pin_position": "right"},
+        headers=headers,
+    ).get_json()
+    c_left = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Left Pin", "pos_x": "120", "pos_y": "480", "pin_position": "left"},
+        headers=headers,
+    ).get_json()
+    anchor = client.post(
+        f"/api/boards/{board_id}/cards",
+        data={"title": "Anchor", "pos_x": "680", "pos_y": "260", "pin_position": "center"},
+        headers=headers,
+    ).get_json()
+    client.post(
+        f"/api/boards/{board_id}/notes",
+        json={"content": "Spacer note", "pos_x": 920, "pos_y": 120},
+        headers=headers,
+    )
+
+    for card in (c_center, c_right, c_left):
+        client.post(
+            "/api/connections",
+            json={"card_id_1": card["id"], "card_id_2": anchor["id"]},
+            headers=headers,
+        )
+
+    def _yarn_start_x(page: Page, index: int) -> float:
+        return page.evaluate(
+            """idx => {
+                const line = document.querySelectorAll('#connections-svg .yarn-line')[idx];
+                const match = /^M\\s+([-0-9.]+)\\s+([-0-9.]+)/.exec(line.getAttribute('d'));
+                return parseFloat(match[1]);
+            }""",
+            index,
+        )
+
+    seed = {"token": token, "board_id": board_id}
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        _close_menu_if_open(page)
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = 160;
+                vp.viewport.panY = 80;
+                vp.viewport.zoom = 1;
+                vp.updateTransform();
+            }"""
+        )
+
+        # 1. Center pin: resizing wider by +80px shifts pin x by +40px (checked during & after drag)
+        center_sel = f".card[data-id='{c_center['id']}']"
+        center_before = _read_item_geometry(page, center_sel)
+        assert _yarn_start_x(page, 0) == pytest.approx(center_before["left"] + center_before["width"] / 2, abs=0.5)
+
+        _drag_resize_handle(page, center_sel, "se", 80, 0, release=False)
+        during_center = _read_item_geometry(page, center_sel)
+        assert _yarn_start_x(page, 0) == pytest.approx(during_center["left"] + during_center["width"] / 2, abs=0.5)
+        with page.expect_response(lambda r: f"/api/cards/{c_center['id']}" in r.url and r.request.method == "PUT"):
+            page.mouse.up(button="left")
+        assert _yarn_start_x(page, 0) == pytest.approx(
+            center_before["left"] + (center_before["width"] + 80) / 2, abs=0.5
+        )
+
+        # 2. Right pin: resizing wider by +80px shifts pin x by +80px (pos_x + width - 32)
+        right_sel = f".card[data-id='{c_right['id']}']"
+        right_before = _read_item_geometry(page, right_sel)
+        assert _yarn_start_x(page, 1) == pytest.approx(right_before["left"] + right_before["width"] - 32, abs=0.5)
+
+        with page.expect_response(lambda r: f"/api/cards/{c_right['id']}" in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, right_sel, "se", 80, 0)
+        assert _yarn_start_x(page, 1) == pytest.approx(
+            right_before["left"] + right_before["width"] + 80 - 32, abs=0.5
+        )
+
+        # 3. Left pin: resizing SE keeps pin at pos_x + 32; resizing NW by -40px shifts pin x by -40px
+        left_sel = f".card[data-id='{c_left['id']}']"
+        left_before = _read_item_geometry(page, left_sel)
+        assert _yarn_start_x(page, 2) == pytest.approx(left_before["left"] + 32, abs=0.5)
+
+        with page.expect_response(lambda r: f"/api/cards/{c_left['id']}" in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, left_sel, "se", 80, 0)
+        assert _yarn_start_x(page, 2) == pytest.approx(left_before["left"] + 32, abs=0.5)
+
+        with page.expect_response(lambda r: f"/api/cards/{c_left['id']}" in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, left_sel, "nw", -40, 0)
+        assert _yarn_start_x(page, 2) == pytest.approx(left_before["left"] - 40 + 32, abs=0.5)
+    finally:
+        page.context.close()
+
+
+def test_resize_handle_double_click_resets_without_opening_editor(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    card_id = seed["cards"][0]["id"]
+    note_id = seed["note"]["id"]
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        _close_menu_if_open(page)
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = 160;
+                vp.viewport.panY = 80;
+                vp.viewport.zoom = 1;
+                vp.updateTransform();
+            }"""
+        )
+
+        card_sel = f".card[data-id='{card_id}']"
+        note_sel = f".note[data-id='{note_id}']"
+
+        # Resize both card and note first
+        with page.expect_response(lambda r: f"/api/cards/{card_id}" in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, card_sel, "se", 70, 50)
+        with page.expect_response(lambda r: f"/api/notes/{note_id}" in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, note_sel, "se", 60, 40)
+
+        assert _read_item_geometry(page, card_sel)["styleWidth"] != ""
+        assert _read_item_geometry(page, note_sel)["styleWidth"] != ""
+
+        # Double-click card resize handle -> resets dimensions, does NOT open #edit-panel
+        with page.expect_response(lambda r: f"/api/cards/{card_id}" in r.url and r.request.method == "PUT"):
+            page.locator(f"{card_sel} > .resize-handle.resize-se").dblclick()
+
+        card_after = _read_item_geometry(page, card_sel)
+        assert card_after["styleWidth"] == ""
+        assert card_after["styleMinHeight"] == ""
+        assert card_after["hasCustomHeight"] is False
+        assert page.evaluate("document.getElementById('edit-panel').classList.contains('open')") is False
+
+        # Double-click note resize handle -> resets dimensions, does NOT open .note-edit-area
+        with page.expect_response(lambda r: f"/api/notes/{note_id}" in r.url and r.request.method == "PUT"):
+            page.locator(f"{note_sel} > .resize-handle.resize-se").dblclick()
+
+        note_after = _read_item_geometry(page, note_sel)
+        assert note_after["styleWidth"] == ""
+        assert note_after["styleMinHeight"] == ""
+        assert note_after["hasCustomHeight"] is False
+        assert page.locator(f"{note_sel} .note-edit-area").count() == 0
+    finally:
+        page.context.close()
+
+
+def test_resize_persistence_across_reload(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    card_id = seed["cards"][0]["id"]
+    note_id = seed["note"]["id"]
+    card_sel = f".card[data-id='{card_id}']"
+    note_sel = f".note[data-id='{note_id}']"
+
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        _close_menu_if_open(page)
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = 160;
+                vp.viewport.panY = 80;
+                vp.viewport.zoom = 1;
+                vp.updateTransform();
+            }"""
+        )
+
+        with page.expect_response(lambda r: f"/api/cards/{card_id}" in r.url and r.request.method == "PUT") as c_res:
+            _drag_resize_handle(page, card_sel, "se", 90, 70)
+        assert c_res.value.status == 200
+
+        with page.expect_response(lambda r: f"/api/notes/{note_id}" in r.url and r.request.method == "PUT") as n_res:
+            _drag_resize_handle(page, note_sel, "nw", -25, -20)
+        assert n_res.value.status == 200
+
+        saved_card = _read_item_geometry(page, card_sel)
+        saved_note = _read_item_geometry(page, note_sel)
+    finally:
+        page.context.close()
+
+    reloaded = _open_editor_page(browser, live_server, seed)
+    try:
+        reloaded_card = _read_item_geometry(reloaded, card_sel)
+        reloaded_note = _read_item_geometry(reloaded, note_sel)
+
+        assert reloaded_card["styleWidth"] == saved_card["styleWidth"]
+        assert reloaded_card["styleMinHeight"] == saved_card["styleMinHeight"]
+        assert reloaded_card["width"] == saved_card["width"]
+        assert reloaded_card["height"] == saved_card["height"]
+        assert reloaded_card["hasCustomHeight"] is True
+
+        assert reloaded_note["styleWidth"] == saved_note["styleWidth"]
+        assert reloaded_note["styleMinHeight"] == saved_note["styleMinHeight"]
+        assert reloaded_note["left"] == pytest.approx(saved_note["left"], abs=0.5)
+        assert reloaded_note["top"] == pytest.approx(saved_note["top"], abs=0.5)
+        assert reloaded_note["hasCustomHeight"] is True
+    finally:
+        reloaded.context.close()
+
+
+def test_shared_board_and_export_preserve_dimensions_without_handles(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    headers = auth_cookie_header(seed["token"])
+    card_id = seed["cards"][0]["id"]
+    note_id = seed["note"]["id"]
+
+    assert (
+        client.put(
+            f"/api/cards/{card_id}",
+            json={"width": 320, "height": 210},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.put(
+            f"/api/notes/{note_id}",
+            json={"width": 240, "height": 190},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+
+    # 1. Shared board renders custom dimensions and zero .resize-handle elements
+    shared_page = _open_shared_page(browser, live_server, seed)
+    try:
+        shared_info = shared_page.evaluate(
+            """({ cardId, noteId }) => {
+                const card = document.querySelector(`.card[data-id='${cardId}']`);
+                const note = document.querySelector(`.note[data-id='${noteId}']`);
+                return {
+                    handleCount: document.querySelectorAll('.resize-handle').length,
+                    cardWidth: card.style.width,
+                    cardMinHeight: card.style.minHeight,
+                    cardHasCustomHeight: card.classList.contains('has-custom-height'),
+                    noteWidth: note.style.width,
+                    noteMinHeight: note.style.minHeight,
+                    noteHasCustomHeight: note.classList.contains('has-custom-height'),
+                };
+            }""",
+            {"cardId": card_id, "noteId": note_id},
+        )
+        assert shared_info["handleCount"] == 0
+        assert shared_info["cardWidth"] == "320px"
+        assert shared_info["cardMinHeight"] == "210px"
+        assert shared_info["cardHasCustomHeight"] is True
+        assert shared_info["noteWidth"] == "240px"
+        assert shared_info["noteMinHeight"] == "190px"
+        assert shared_info["noteHasCustomHeight"] is True
+    finally:
+        shared_page.context.close()
+
+    # 2. Export stage preserves custom dimensions and strips all .resize-handle / .resizing state
+    editor_page = _open_editor_page(browser, live_server, seed)
+    try:
+        export_info = editor_page.evaluate(
+            """async ({ cardId, noteId }) => {
+                const { buildExportStage, computeExportBounds } = await import('/static/js/export.js');
+                document.querySelector(`.card[data-id='${cardId}']`).classList.add('resizing');
+                const stage = buildExportStage(computeExportBounds(), false, 1);
+                const card = stage.querySelector(`.card[data-id='${cardId}']`);
+                const note = stage.querySelector(`.note[data-id='${noteId}']`);
+                return {
+                    handleCount: stage.querySelectorAll('.resize-handle').length,
+                    resizingCount: stage.querySelectorAll('.resizing').length,
+                    cardWidth: card.style.width,
+                    cardMinHeight: card.style.minHeight,
+                    noteWidth: note.style.width,
+                    noteMinHeight: note.style.minHeight,
+                };
+            }""",
+            {"cardId": card_id, "noteId": note_id},
+        )
+        assert export_info["handleCount"] == 0
+        assert export_info["resizingCount"] == 0
+        assert export_info["cardWidth"] == "320px"
+        assert export_info["cardMinHeight"] == "210px"
+        assert export_info["noteWidth"] == "240px"
+        assert export_info["noteMinHeight"] == "190px"
+    finally:
+        editor_page.context.close()

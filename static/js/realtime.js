@@ -16,6 +16,8 @@ const BOARD_EVENTS = [
     'board:renamed',
     'card:drag',
     'note:drag',
+    'card:resize',
+    'note:resize',
     'items:drag',
     'items:positions',
     'presence:update',
@@ -43,6 +45,14 @@ let noteDragTimer = null;
 let lastItemsDragEmit = 0;
 let pendingItemsDrag = null;
 let itemsDragTimer = null;
+
+let lastCardResizeEmit = 0;
+let pendingCardResize = null;
+let cardResizeTimer = null;
+
+let lastNoteResizeEmit = 0;
+let pendingNoteResize = null;
+let noteResizeTimer = null;
 
 let lastCursorEmit = 0;
 let pendingCursorMove = null;
@@ -97,6 +107,16 @@ function clearDragTimers() {
         itemsDragTimer = null;
     }
     pendingItemsDrag = null;
+    if (cardResizeTimer) {
+        clearTimeout(cardResizeTimer);
+        cardResizeTimer = null;
+    }
+    pendingCardResize = null;
+    if (noteResizeTimer) {
+        clearTimeout(noteResizeTimer);
+        noteResizeTimer = null;
+    }
+    pendingNoteResize = null;
     clearCursorTimer();
 }
 
@@ -314,6 +334,76 @@ export function emitCursorMove(boardId, x, y) {
     }
 }
 
+export function emitCardResize(boardId, cardId, posX, posY, width, height) {
+    if (!socket || !socket.connected || boardId == null) return;
+    const payload = {
+        board_id: boardId,
+        card_id: cardId,
+        pos_x: posX,
+        pos_y: posY,
+        width,
+        height,
+    };
+    const now = Date.now();
+    const elapsed = now - lastCardResizeEmit;
+    if (elapsed >= DRAG_THROTTLE_MS) {
+        lastCardResizeEmit = now;
+        pendingCardResize = null;
+        if (cardResizeTimer) {
+            clearTimeout(cardResizeTimer);
+            cardResizeTimer = null;
+        }
+        socket.emit('card:resize', payload);
+    } else {
+        pendingCardResize = payload;
+        if (!cardResizeTimer) {
+            cardResizeTimer = setTimeout(() => {
+                cardResizeTimer = null;
+                if (pendingCardResize && socket && socket.connected) {
+                    lastCardResizeEmit = Date.now();
+                    socket.emit('card:resize', pendingCardResize);
+                    pendingCardResize = null;
+                }
+            }, DRAG_THROTTLE_MS - elapsed);
+        }
+    }
+}
+
+export function emitNoteResize(boardId, noteId, posX, posY, width, height) {
+    if (!socket || !socket.connected || boardId == null) return;
+    const payload = {
+        board_id: boardId,
+        note_id: noteId,
+        pos_x: posX,
+        pos_y: posY,
+        width,
+        height,
+    };
+    const now = Date.now();
+    const elapsed = now - lastNoteResizeEmit;
+    if (elapsed >= DRAG_THROTTLE_MS) {
+        lastNoteResizeEmit = now;
+        pendingNoteResize = null;
+        if (noteResizeTimer) {
+            clearTimeout(noteResizeTimer);
+            noteResizeTimer = null;
+        }
+        socket.emit('note:resize', payload);
+    } else {
+        pendingNoteResize = payload;
+        if (!noteResizeTimer) {
+            noteResizeTimer = setTimeout(() => {
+                noteResizeTimer = null;
+                if (pendingNoteResize && socket && socket.connected) {
+                    lastNoteResizeEmit = Date.now();
+                    socket.emit('note:resize', pendingNoteResize);
+                    pendingNoteResize = null;
+                }
+            }, DRAG_THROTTLE_MS - elapsed);
+        }
+    }
+}
+
 export const realtime = {
     connect,
     disconnect,
@@ -322,6 +412,8 @@ export const realtime = {
     getSocketId,
     emitCardDrag,
     emitNoteDrag,
+    emitCardResize,
+    emitNoteResize,
     emitItemsDrag,
     emitCursorMove,
     on,

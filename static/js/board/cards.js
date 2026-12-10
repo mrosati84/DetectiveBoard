@@ -15,6 +15,7 @@ import {
 import { computeNewItemPosition, updateFitButtonState } from '../viewport.js';
 import { getItemZIndex, insertCanvasItemInOrder } from './stacking.js';
 import { makeDraggable } from './drag.js';
+import { applyItemDimensions, makeResizable } from './resize.js';
 import { renderConnections } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
 import { updateExportButton } from '../export.js';
@@ -58,6 +59,7 @@ export function createCardElement(card) {
     `;
 
     el.addEventListener('dblclick', (e) => {
+        if (e.target.closest('.resize-handle')) return;
         e.stopPropagation();
         openEditPanel(card);
     });
@@ -78,7 +80,9 @@ export function createCardElement(card) {
         });
     });
 
+    applyItemDimensions(el, card);
     makeDraggable(el, card);
+    makeResizable(el, card, 'card');
     return el;
 }
 
@@ -230,6 +234,9 @@ export function updateCardElement(card) {
     card.el.classList.toggle('card-inactive', !!card.inactive);
 
     applyCardColor(card);
+    if (!card.el.classList.contains('resizing')) {
+        applyItemDimensions(card.el, card);
+    }
 
     const content = card.el.querySelector('.card-content');
     content.innerHTML = `

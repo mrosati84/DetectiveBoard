@@ -362,6 +362,8 @@ def test_create_card_multipart_full(client: FlaskClient) -> None:
         "inactive",
         "color",
         "z_index",
+        "width",
+        "height",
     }
     assert body["title"] == "Card"
     assert body["description"] == "Desc"
@@ -476,7 +478,15 @@ def test_create_note_success(client: FlaskClient) -> None:
     )
     assert resp.status_code == 201
     body = _json(resp)
-    assert set(body) == {"id", "content", "pos_x", "pos_y", "z_index"}
+    assert set(body) == {
+        "id",
+        "content",
+        "pos_x",
+        "pos_y",
+        "z_index",
+        "width",
+        "height",
+    }
     assert body["content"] == "Remember this"
 
 

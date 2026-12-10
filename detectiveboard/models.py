@@ -87,6 +87,8 @@ class Card(Base):
     z_index: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0")
     )
+    width: Mapped[float | None] = mapped_column(Float, nullable=True)
+    height: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class Connection(Base):
@@ -124,6 +126,8 @@ class Note(Base):
     z_index: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0")
     )
+    width: Mapped[float | None] = mapped_column(Float, nullable=True)
+    height: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class BoardCollaborator(Base):

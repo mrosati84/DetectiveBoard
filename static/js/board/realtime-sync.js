@@ -11,6 +11,7 @@ import {
 import { areConnected, renderConnections } from './yarn.js';
 import { addCard, updateCardElement, closeEditPanel } from './cards.js';
 import { addNote } from './notes.js';
+import { applyItemDimensions } from './resize.js';
 import { updateToolbar } from './selection.js';
 import {
     getCollaboratorsModalBoardId,
@@ -230,7 +231,7 @@ function applyRemoteBatchPositions(payload) {
         payload.cards.forEach(entry => {
             if (!entry || entry.id == null) return;
             const card = state.cards.find(c => c.id === entry.id);
-            if (!card || !card.el || card.el.classList.contains('dragging')) return;
+            if (!card || !card.el || card.el.classList.contains('dragging') || card.el.classList.contains('resizing')) return;
             if (typeof entry.pos_x === 'number' && typeof entry.pos_y === 'number') {
                 card.pos_x = entry.pos_x;
                 card.pos_y = entry.pos_y;
@@ -249,7 +250,7 @@ function applyRemoteBatchPositions(payload) {
         payload.notes.forEach(entry => {
             if (!entry || entry.id == null) return;
             const note = state.notes.find(n => n.id === entry.id);
-            if (!note || !note.el || note.el.classList.contains('dragging')) return;
+            if (!note || !note.el || note.el.classList.contains('dragging') || note.el.classList.contains('resizing')) return;
             if (typeof entry.pos_x === 'number' && typeof entry.pos_y === 'number') {
                 note.pos_x = entry.pos_x;
                 note.pos_y = entry.pos_y;
@@ -297,17 +298,21 @@ export function initRealtimeSync() {
             card.title = updated.title;
             card.description = updated.description;
             card.image_path = updated.image_path;
-            card.pos_x = updated.pos_x;
-            card.pos_y = updated.pos_y;
             card.pin_position = updated.pin_position;
             card.inactive = updated.inactive;
             card.color = updated.color || null;
             if (typeof updated.z_index === 'number') {
                 card.z_index = updated.z_index;
             }
-            if (!card.el.classList.contains('dragging')) {
+            const isBusy = card.el.classList.contains('dragging') || card.el.classList.contains('resizing');
+            if (!isBusy) {
+                card.pos_x = updated.pos_x;
+                card.pos_y = updated.pos_y;
+                if ('width' in updated) card.width = updated.width ?? null;
+                if ('height' in updated) card.height = updated.height ?? null;
                 card.el.style.left = card.pos_x + 'px';
                 card.el.style.top = card.pos_y + 'px';
+                applyItemDimensions(card.el, card);
                 if (typeof updated.z_index === 'number') {
                     insertCanvasItemInOrder(card.el, card, 'card');
                 }
@@ -346,14 +351,18 @@ export function initRealtimeSync() {
                 return;
             }
             note.content = updated.content;
-            note.pos_x = updated.pos_x;
-            note.pos_y = updated.pos_y;
             if (typeof updated.z_index === 'number') {
                 note.z_index = updated.z_index;
             }
-            if (!note.el.classList.contains('dragging')) {
+            const isBusy = note.el.classList.contains('dragging') || note.el.classList.contains('resizing');
+            if (!isBusy) {
+                note.pos_x = updated.pos_x;
+                note.pos_y = updated.pos_y;
+                if ('width' in updated) note.width = updated.width ?? null;
+                if ('height' in updated) note.height = updated.height ?? null;
                 note.el.style.left = note.pos_x + 'px';
                 note.el.style.top = note.pos_y + 'px';
+                applyItemDimensions(note.el, note);
                 if (typeof updated.z_index === 'number') {
                     insertCanvasItemInOrder(note.el, note, 'note');
                 }
@@ -414,7 +423,7 @@ export function initRealtimeSync() {
         'card:drag': (payload) => {
             if (!payload || payload.board_id !== state.currentBoardId) return;
             const card = state.cards.find(c => c.id === payload.card_id);
-            if (!card || !card.el || card.el.classList.contains('dragging')) return;
+            if (!card || !card.el || card.el.classList.contains('dragging') || card.el.classList.contains('resizing')) return;
             card.pos_x = payload.pos_x;
             card.pos_y = payload.pos_y;
             card.el.style.left = card.pos_x + 'px';
@@ -428,7 +437,7 @@ export function initRealtimeSync() {
         'note:drag': (payload) => {
             if (!payload || payload.board_id !== state.currentBoardId) return;
             const note = state.notes.find(n => n.id === payload.note_id);
-            if (!note || !note.el || note.el.classList.contains('dragging')) return;
+            if (!note || !note.el || note.el.classList.contains('dragging') || note.el.classList.contains('resizing')) return;
             note.pos_x = payload.pos_x;
             note.pos_y = payload.pos_y;
             note.el.style.left = note.pos_x + 'px';
@@ -437,6 +446,35 @@ export function initRealtimeSync() {
                 note.z_index = payload.z_index;
                 insertCanvasItemInOrder(note.el, note, 'note');
             }
+        },
+        'card:resize': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const card = state.cards.find(c => c.id === payload.card_id);
+            if (!card || !card.el || card.el.classList.contains('resizing')) return;
+            if (typeof payload.pos_x === 'number' && typeof payload.pos_y === 'number') {
+                card.pos_x = payload.pos_x;
+                card.pos_y = payload.pos_y;
+                card.el.style.left = card.pos_x + 'px';
+                card.el.style.top = card.pos_y + 'px';
+            }
+            if ('width' in payload) card.width = payload.width ?? null;
+            if ('height' in payload) card.height = payload.height ?? null;
+            applyItemDimensions(card.el, card);
+            renderConnections();
+        },
+        'note:resize': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const note = state.notes.find(n => n.id === payload.note_id);
+            if (!note || !note.el || note.el.classList.contains('resizing')) return;
+            if (typeof payload.pos_x === 'number' && typeof payload.pos_y === 'number') {
+                note.pos_x = payload.pos_x;
+                note.pos_y = payload.pos_y;
+                note.el.style.left = note.pos_x + 'px';
+                note.el.style.top = note.pos_y + 'px';
+            }
+            if ('width' in payload) note.width = payload.width ?? null;
+            if ('height' in payload) note.height = payload.height ?? null;
+            applyItemDimensions(note.el, note);
         },
         'items:drag': (payload) => {
             applyRemoteBatchPositions(payload);

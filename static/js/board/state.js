@@ -73,6 +73,7 @@ export const state = {
     pendingNoteCreatePos: null,
     isPanning: false,
     isDraggingItem: false,
+    isResizingItem: false,
 };
 
 // ---- Utilities ----

@@ -23,6 +23,8 @@ CARD_RETURNING = (
     Card.inactive,
     Card.color,
     Card.z_index,
+    Card.width,
+    Card.height,
 )
 
 _UPDATABLE_CARD_FIELDS = frozenset(
@@ -36,6 +38,8 @@ _UPDATABLE_CARD_FIELDS = frozenset(
         "color",
         "image_path",
         "z_index",
+        "width",
+        "height",
     }
 )
 

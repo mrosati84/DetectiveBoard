@@ -16,6 +16,16 @@ from flask import current_app, has_app_context, has_request_context, request
 from flask_socketio import join_room, leave_room
 
 from detectiveboard.auth import AUTH_COOKIE_NAME, decode_token
+from detectiveboard.config import (
+    CARD_MAX_HEIGHT,
+    CARD_MAX_WIDTH,
+    CARD_MIN_HEIGHT,
+    CARD_MIN_WIDTH,
+    NOTE_MAX_HEIGHT,
+    NOTE_MAX_WIDTH,
+    NOTE_MIN_HEIGHT,
+    NOTE_MIN_WIDTH,
+)
 from detectiveboard.database import db_session
 from detectiveboard.db import user_can_access_board
 from detectiveboard.extensions import socketio
@@ -630,6 +640,104 @@ def register_realtime_handlers() -> None:
                 "board_id": board_id,
                 "cards": cards_payload,
                 "notes": notes_payload,
+                "user_id": client.user_id,
+            },
+            to=board_room(board_id),
+            skip_sid=sid,
+        )
+
+    @socketio.on("card:resize")
+    def handle_card_resize(data: object = None) -> None:
+        if not isinstance(data, dict):
+            return
+        sid = _current_sid()
+        client = _store.get_session(sid)
+        if client is None:
+            return
+        if _is_throttled(
+            sid,
+            "card:resize",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
+            return
+
+        board_id = _as_int(data.get("board_id"))
+        card_id = _as_int(data.get("card_id"))
+        pos_x = _as_float(data.get("pos_x"))
+        pos_y = _as_float(data.get("pos_y"))
+        width = _as_float(data.get("width"))
+        height = _as_float(data.get("height"))
+        if (
+            board_id is None
+            or card_id is None
+            or pos_x is None
+            or pos_y is None
+            or width is None
+            or height is None
+            or client.board_id != board_id
+            or not (CARD_MIN_WIDTH <= width <= CARD_MAX_WIDTH)
+            or not (CARD_MIN_HEIGHT <= height <= CARD_MAX_HEIGHT)
+        ):
+            return
+
+        socketio.emit(
+            "card:resize",
+            {
+                "board_id": board_id,
+                "card_id": card_id,
+                "pos_x": pos_x,
+                "pos_y": pos_y,
+                "width": width,
+                "height": height,
+                "user_id": client.user_id,
+            },
+            to=board_room(board_id),
+            skip_sid=sid,
+        )
+
+    @socketio.on("note:resize")
+    def handle_note_resize(data: object = None) -> None:
+        if not isinstance(data, dict):
+            return
+        sid = _current_sid()
+        client = _store.get_session(sid)
+        if client is None:
+            return
+        if _is_throttled(
+            sid,
+            "note:resize",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
+            return
+
+        board_id = _as_int(data.get("board_id"))
+        note_id = _as_int(data.get("note_id"))
+        pos_x = _as_float(data.get("pos_x"))
+        pos_y = _as_float(data.get("pos_y"))
+        width = _as_float(data.get("width"))
+        height = _as_float(data.get("height"))
+        if (
+            board_id is None
+            or note_id is None
+            or pos_x is None
+            or pos_y is None
+            or width is None
+            or height is None
+            or client.board_id != board_id
+            or not (NOTE_MIN_WIDTH <= width <= NOTE_MAX_WIDTH)
+            or not (NOTE_MIN_HEIGHT <= height <= NOTE_MAX_HEIGHT)
+        ):
+            return
+
+        socketio.emit(
+            "note:resize",
+            {
+                "board_id": board_id,
+                "note_id": note_id,
+                "pos_x": pos_x,
+                "pos_y": pos_y,
+                "width": width,
+                "height": height,
                 "user_id": client.user_id,
             },
             to=board_room(board_id),

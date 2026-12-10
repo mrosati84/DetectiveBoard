@@ -82,6 +82,8 @@ CARD_COLUMNS = (
     "inactive",
     "color",
     "z_index",
+    "width",
+    "height",
 )
 
 

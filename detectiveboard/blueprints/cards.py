@@ -5,7 +5,14 @@ from typing import cast
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
-from detectiveboard.config import CARD_DESCRIPTION_MAX_LEN, CARD_TITLE_MAX_LEN
+from detectiveboard.config import (
+    CARD_DESCRIPTION_MAX_LEN,
+    CARD_MAX_HEIGHT,
+    CARD_MAX_WIDTH,
+    CARD_MIN_HEIGHT,
+    CARD_MIN_WIDTH,
+    CARD_TITLE_MAX_LEN,
+)
 from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
@@ -22,6 +29,7 @@ from detectiveboard.validation import (
     parse_int,
     require_str,
     validate_card_color,
+    validate_dimension,
     validate_pin_position,
 )
 
@@ -268,6 +276,20 @@ def update_card(card_id: int) -> Response | tuple[Response, int]:
                     updates["image_path"] = None
                 if "z_index" in data:
                     updates["z_index"] = parse_int(data["z_index"], "z_index")
+                if "width" in data:
+                    updates["width"] = validate_dimension(
+                        data["width"],
+                        "width",
+                        min_value=CARD_MIN_WIDTH,
+                        max_value=CARD_MAX_WIDTH,
+                    )
+                if "height" in data:
+                    updates["height"] = validate_dimension(
+                        data["height"],
+                        "height",
+                        min_value=CARD_MIN_HEIGHT,
+                        max_value=CARD_MAX_HEIGHT,
+                    )
                 if not updates:
                     return jsonify({"error": "Nothing to update"}), 400
 

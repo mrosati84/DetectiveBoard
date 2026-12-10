@@ -5,7 +5,13 @@ from typing import cast
 from flask import Blueprint, Response, current_app, jsonify
 
 from detectiveboard.auth import current_user_id, json_body, require_auth
-from detectiveboard.config import NOTE_CONTENT_MAX_LEN
+from detectiveboard.config import (
+    NOTE_CONTENT_MAX_LEN,
+    NOTE_MAX_HEIGHT,
+    NOTE_MAX_WIDTH,
+    NOTE_MIN_HEIGHT,
+    NOTE_MIN_WIDTH,
+)
 from detectiveboard.database import db_session
 from detectiveboard.realtime import emit_board_event
 from detectiveboard.services import boards as boards_service
@@ -15,6 +21,7 @@ from detectiveboard.validation import (
     optional_str,
     parse_finite_float,
     parse_int,
+    validate_dimension,
 )
 
 bp = Blueprint("notes", __name__)
@@ -77,6 +84,20 @@ def update_note(note_id: int) -> Response | tuple[Response, int]:
             updates["pos_y"] = parse_finite_float(data["pos_y"], "pos_y")
         if "z_index" in data:
             updates["z_index"] = parse_int(data["z_index"], "z_index")
+        if "width" in data:
+            updates["width"] = validate_dimension(
+                data["width"],
+                "width",
+                min_value=NOTE_MIN_WIDTH,
+                max_value=NOTE_MAX_WIDTH,
+            )
+        if "height" in data:
+            updates["height"] = validate_dimension(
+                data["height"],
+                "height",
+                min_value=NOTE_MIN_HEIGHT,
+                max_value=NOTE_MAX_HEIGHT,
+            )
         if not updates:
             return jsonify({"error": "Niente da aggiornare"}), 400
         board_id = notes_service.get_note_board_id(session, note_id)

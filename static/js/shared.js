@@ -170,6 +170,11 @@ function createSharedCardElement(card) {
     if (card.inactive) el.classList.add('card-inactive');
     el.style.left = card.pos_x + 'px';
     el.style.top = card.pos_y + 'px';
+    if (card.width != null) el.style.width = `${card.width}px`;
+    if (card.height != null) {
+        el.style.minHeight = `${card.height}px`;
+        el.classList.add('has-custom-height');
+    }
     el.dataset.id = card.id;
     el.dataset.zIndex = String(Number(card.z_index) || 0);
     const pinPos = card.pin_position || 'center';
@@ -193,6 +198,11 @@ function createSharedNoteElement(note) {
     el.className = 'note note-readonly';
     el.style.left = note.pos_x + 'px';
     el.style.top = note.pos_y + 'px';
+    if (note.width != null) el.style.width = `${note.width}px`;
+    if (note.height != null) {
+        el.style.minHeight = `${note.height}px`;
+        el.classList.add('has-custom-height');
+    }
     el.dataset.id = note.id;
     el.dataset.zIndex = String(Number(note.z_index) || 0);
     const textEl = document.createElement('div');
@@ -240,10 +250,11 @@ export function renderConnections(connections, cardsData = cards) {
     const PIN_Y_OFFSET = 4;
 
     function pinCenterX(card) {
+        const cardWidth = (card.el && card.el.offsetWidth) || card.width || CARD_WIDTH;
         const pos = card.pin_position || 'center';
         if (pos === 'left') return card.pos_x + 32;
-        if (pos === 'right') return card.pos_x + CARD_WIDTH - 32;
-        return card.pos_x + CARD_WIDTH / 2;
+        if (pos === 'right') return card.pos_x + cardWidth - 32;
+        return card.pos_x + cardWidth / 2;
     }
 
     connections.forEach(conn => {

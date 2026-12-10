@@ -2,6 +2,8 @@
 
 .card {
     position: absolute;
+    display: flex;
+    flex-direction: column;
     width: 210px;
     background: #fffef0;
     border-radius: 3px;
@@ -32,6 +34,12 @@
 
 .card.selected.dragging {
     box-shadow: 0 0 0 3px #cc2200, 6px 12px 24px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.card.resizing {
+    transition: none;
+    transform: none;
+    z-index: 40;
 }
 
 .card.card-inactive {
@@ -120,6 +128,9 @@
 }
 
 .card-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
     padding: 6px 10px 10px;
 }
 
@@ -128,6 +139,7 @@
     font-size: 13px;
     margin-bottom: 5px;
     word-break: break-word;
+    overflow-wrap: break-word;
     line-height: 1.4;
     color: #1a1a1a;
 }
@@ -136,6 +148,7 @@
     font-size: 11px;
     color: #444;
     word-break: break-word;
+    overflow-wrap: break-word;
     white-space: pre-wrap;
     line-height: 1.5;
     margin-top: 4px;
@@ -150,10 +163,18 @@
     object-fit: cover;
 }
 
+.card.has-custom-height .card-image {
+    flex: 1 1 auto;
+    min-height: 120px;
+    max-height: none;
+}
+
 /* ---- Notes (sticky post-it) ---- */
 
 .note {
     position: absolute;
+    display: flex;
+    flex-direction: column;
     width: 160px;
     min-height: 130px;
     background: #fef08a;
@@ -169,6 +190,7 @@
     line-height: 1.45;
     color: #2c2c2c;
     word-break: break-word;
+    overflow-wrap: break-word;
     transform: rotate(0deg) scale(1);
     filter: brightness(1);
     transition: box-shadow 0.15s ease, transform 130ms ease-out, filter 160ms ease;
@@ -195,13 +217,22 @@
                 inset 0 -3px 6px rgba(0, 0, 0, 0.07);
 }
 
+.note.resizing {
+    transition: none;
+    transform: none;
+    z-index: 40;
+}
+
 .note-text {
+    flex: 1 1 auto;
     white-space: pre-wrap;
+    overflow-wrap: break-word;
     pointer-events: none;
     min-height: 60px;
 }
 
 .note-edit-area {
+    flex: 1 1 auto;
     width: 100%;
     min-height: 100px;
     background: transparent;
@@ -214,7 +245,141 @@
     resize: none;
     padding: 0;
     word-break: break-word;
+    overflow-wrap: break-word;
     display: block;
+}
+
+/* ---- Corner resize handles ---- */
+
+.resize-handle {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    z-index: 5;
+    touch-action: none;
+}
+
+.resize-nw {
+    top: -4px;
+    left: -4px;
+    cursor: nwse-resize;
+}
+
+.resize-ne {
+    top: -4px;
+    right: -4px;
+    cursor: nesw-resize;
+}
+
+.resize-sw {
+    bottom: -4px;
+    left: -4px;
+    cursor: nesw-resize;
+}
+
+.resize-se {
+    bottom: -4px;
+    right: -4px;
+    cursor: nwse-resize;
+}
+
+.resize-handle::after {
+    content: '';
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+    border-color: #cc2200;
+    border-style: solid;
+    border-width: 0;
+}
+
+.resize-nw::after {
+    top: 3px;
+    left: 3px;
+    border-top-width: 2.5px;
+    border-left-width: 2.5px;
+    border-top-left-radius: 2px;
+}
+
+.resize-ne::after {
+    top: 3px;
+    right: 3px;
+    border-top-width: 2.5px;
+    border-right-width: 2.5px;
+    border-top-right-radius: 2px;
+}
+
+.resize-sw::after {
+    bottom: 3px;
+    left: 3px;
+    border-bottom-width: 2.5px;
+    border-left-width: 2.5px;
+    border-bottom-left-radius: 2px;
+}
+
+.resize-se::after {
+    bottom: 3px;
+    right: 3px;
+    border-bottom-width: 2.5px;
+    border-right-width: 2.5px;
+    border-bottom-right-radius: 2px;
+}
+
+.card.selected > .resize-handle::after,
+.note.selected > .resize-handle::after,
+.card.resizing > .resize-handle::after,
+.note.resizing > .resize-handle::after {
+    opacity: 1;
+}
+
+@media (pointer: coarse) {
+    .resize-handle {
+        width: 24px;
+        height: 24px;
+    }
+
+    .resize-nw {
+        top: -8px;
+        left: -8px;
+    }
+
+    .resize-ne {
+        top: -8px;
+        right: -8px;
+    }
+
+    .resize-sw {
+        bottom: -8px;
+        left: -8px;
+    }
+
+    .resize-se {
+        bottom: -8px;
+        right: -8px;
+    }
+
+    .resize-nw::after {
+        top: 7px;
+        left: 7px;
+    }
+
+    .resize-ne::after {
+        top: 7px;
+        right: 7px;
+    }
+
+    .resize-sw::after {
+        bottom: 7px;
+        left: 7px;
+    }
+
+    .resize-se::after {
+        bottom: 7px;
+        right: 7px;
+    }
 }
 
 
