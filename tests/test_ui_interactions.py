@@ -2026,3 +2026,51 @@ def test_shared_board_and_export_preserve_dimensions_without_handles(
         assert export_info["noteMinHeight"] == "190px"
     finally:
         editor_page.context.close()
+
+
+def test_minimal_card_resize_does_not_jump(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    seed = _seed_board_data(client)
+    headers = auth_cookie_header(seed["token"])
+    resp = client.post(
+        f"/api/boards/{seed['board_id']}/cards",
+        json={"title": "Clue", "description": "", "pos_x": 300, "pos_y": 240},
+        headers=headers,
+    )
+    assert resp.status_code == 201
+    minimal_card_id = resp.get_json()["id"]
+
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        _close_menu_if_open(page)
+        page.evaluate(
+            """async () => {
+                const vp = await import('/static/js/viewport.js');
+                vp.viewport.panX = 120;
+                vp.viewport.panY = 80;
+                vp.viewport.zoom = 1;
+                vp.updateTransform();
+            }"""
+        )
+
+        selector = f".card[data-id='{minimal_card_id}']"
+        endpoint = f"/api/cards/{minimal_card_id}"
+        before = _read_item_geometry(page, selector)
+        assert before["height"] < 100
+
+        # 1. Purely horizontal resize from SE must not cause a sudden vertical jump
+        with page.expect_response(lambda r: endpoint in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, selector, "se", 30, 0)
+        after_se = _read_item_geometry(page, selector)
+        assert after_se["width"] == before["width"] + 30
+        assert after_se["height"] == pytest.approx(before["height"], abs=2)
+
+        # 2. Dragging NW downward past natural content height must keep the bottom edge anchored
+        bottom_before_nw = after_se["top"] + after_se["height"]
+        with page.expect_response(lambda r: endpoint in r.url and r.request.method == "PUT"):
+            _drag_resize_handle(page, selector, "nw", -20, 30)
+        after_nw = _read_item_geometry(page, selector)
+        assert after_nw["top"] + after_nw["height"] == pytest.approx(bottom_before_nw, abs=1.5)
+    finally:
+        page.context.close()

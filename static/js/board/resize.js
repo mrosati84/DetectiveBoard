@@ -6,7 +6,7 @@ import { realtime } from '../realtime.js';
 import { clearYarnSpotlight, renderConnections } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
 
-export const CARD_BOUNDS = { minWidth: 150, maxWidth: 800, minHeight: 100, maxHeight: 800 };
+export const CARD_BOUNDS = { minWidth: 150, maxWidth: 800, minHeight: 40, maxHeight: 800 };
 export const NOTE_BOUNDS = { minWidth: 120, maxWidth: 600, minHeight: 100, maxHeight: 600 };
 
 const CORNERS = ['nw', 'ne', 'sw', 'se'];
@@ -85,17 +85,23 @@ export function makeResizable(el, item, kind) {
             const rawHeight = hasS ? startHeight + dy : hasN ? startHeight - dy : startHeight;
             const newWidth = Math.round(clamp(rawWidth, bounds.minWidth, bounds.maxWidth));
             const newHeight = Math.round(clamp(rawHeight, bounds.minHeight, bounds.maxHeight));
-            const newPosX = hasW ? Math.round((startPosX + (startWidth - newWidth)) * 10) / 10 : startPosX;
-            const newPosY = hasN ? Math.round((startPosY + (startHeight - newHeight)) * 10) / 10 : startPosY;
+
+            item.width = newWidth;
+            item.height = newHeight;
+            applyItemDimensions(el, item);
+
+            // Anchor the opposite corner using the actual rendered box so content
+            // that prevents shrinking past its natural height never causes sliding.
+            const actualWidth = el.offsetWidth;
+            const actualHeight = el.offsetHeight;
+            const newPosX = hasW ? Math.round((startPosX + (startWidth - actualWidth)) * 10) / 10 : startPosX;
+            const newPosY = hasN ? Math.round((startPosY + (startHeight - actualHeight)) * 10) / 10 : startPosY;
 
             item.pos_x = newPosX;
             item.pos_y = newPosY;
-            item.width = newWidth;
-            item.height = newHeight;
 
             el.style.left = `${item.pos_x}px`;
             el.style.top = `${item.pos_y}px`;
-            applyItemDimensions(el, item);
 
             if (kind === 'card') {
                 renderConnections();
