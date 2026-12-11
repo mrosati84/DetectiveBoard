@@ -257,7 +257,7 @@ def test_get_board_shape(client: FlaskClient) -> None:
     resp = client.get(f"/api/boards/{board_id}", headers=_auth(token))
     assert resp.status_code == 200
     body = _json(resp)
-    assert set(body) == {"board", "cards", "connections", "notes"}
+    assert set(body) == {"board", "cards", "connections", "notes", "symbols"}
     board = cast("dict[str, object]", body["board"])
     assert set(board) == {
         "id",
@@ -631,7 +631,7 @@ def test_get_shared_board_payload(client: FlaskClient) -> None:
     resp = client.get(f"/api/share/{share_token}")
     assert resp.status_code == 200
     body = _json(resp)
-    assert set(body) == {"board", "cards", "connections", "notes"}
+    assert set(body) == {"board", "cards", "connections", "notes", "symbols"}
     assert len(cast("list[object]", body["cards"])) == 2
     assert len(cast("list[object]", body["connections"])) == 1
     assert len(cast("list[object]", body["notes"])) == 1
@@ -731,6 +731,7 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     (("OPTIONS", "PATCH"), "/api/boards/<int:board_id>/positions"),
     (("DELETE", "OPTIONS"), "/api/boards/<int:board_id>/share"),
     (("OPTIONS", "POST"), "/api/boards/<int:board_id>/share"),
+    (("OPTIONS", "POST"), "/api/boards/<int:board_id>/symbols"),
     (("DELETE", "OPTIONS"), "/api/cards/<int:card_id>"),
     (("OPTIONS", "PUT"), "/api/cards/<int:card_id>"),
     (("DELETE", "OPTIONS"), "/api/connections"),
@@ -742,6 +743,8 @@ _EXPECTED_ROUTES: set[tuple[tuple[str, ...], str]] = {
     (("OPTIONS", "PATCH"), "/api/notifications/<int:notification_id>/read"),
     (("OPTIONS", "POST"), "/api/notifications/read-all"),
     (("GET", "HEAD", "OPTIONS"), "/api/share/<token>"),
+    (("DELETE", "OPTIONS"), "/api/symbols/<int:symbol_id>"),
+    (("OPTIONS", "PATCH", "PUT"), "/api/symbols/<int:symbol_id>"),
     (("GET", "HEAD", "OPTIONS"), "/apple-touch-icon.png"),
     (("GET", "HEAD", "OPTIONS"), "/assets/<path:filename>"),
     (("GET", "HEAD", "OPTIONS"), "/board"),

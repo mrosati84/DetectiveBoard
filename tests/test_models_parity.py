@@ -44,6 +44,7 @@ from detectiveboard.models import (
     Note,
     Notification,
     RevokedToken,
+    Symbol,
     User,
 )
 
@@ -56,6 +57,7 @@ MAPPED_TABLES = (
     "notes",
     "notifications",
     "revoked_tokens",
+    "symbols",
     "users",
 )
 MAPPED_MODELS: tuple[type[Base], ...] = (
@@ -68,6 +70,7 @@ MAPPED_MODELS: tuple[type[Base], ...] = (
     Note,
     Notification,
     RevokedToken,
+    Symbol,
 )
 
 CARD_COLUMNS = (
@@ -244,6 +247,7 @@ def test_foreign_key_indexes_exist() -> None:
         "boards": ("ix_boards_user_id", ("user_id",)),
         "cards": ("ix_cards_board_id", ("board_id",)),
         "notes": ("ix_notes_board_id", ("board_id",)),
+        "symbols": ("ix_symbols_board_id", ("board_id",)),
     }
     inspector = _inspector()
     for table_name, (index_name, columns) in expected.items():

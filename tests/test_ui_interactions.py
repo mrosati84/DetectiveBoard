@@ -1193,9 +1193,13 @@ def test_compact_creation_dock_and_contextual_selection_pill(
                 };
             }"""
         )
-        assert dock_info["buttonIds"] == ["add-card-btn", "add-note-btn"]
+        assert dock_info["buttonIds"] == [
+            "add-card-btn",
+            "add-note-btn",
+            "add-symbol-btn",
+        ]
         assert dock_info["allHaveSvg"] is True
-        assert dock_info["labels"] == ["Card", "Note"]
+        assert dock_info["labels"] == ["Card", "Note", "Symbol"]
         assert dock_info["opacity"] == pytest.approx(1.0)
         assert dock_info["filter"] == "none"
         assert dock_info["zIndex"] >= 200
@@ -1203,7 +1207,7 @@ def test_compact_creation_dock_and_contextual_selection_pill(
 
         box_0 = page.locator("#toolbar").bounding_box()
         assert box_0 is not None
-        assert 175 <= box_0["width"] <= 215
+        assert 260 <= box_0["width"] <= 320
 
         def _sel_state() -> dict[str, Any]:
             return page.evaluate(
