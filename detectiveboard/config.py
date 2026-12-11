@@ -13,6 +13,32 @@ UPLOAD_TOO_LARGE_MESSAGE = "File too large. Maximum image size is 1 MB."
 TOKEN_EXPIRY_DAYS = 30
 AUTH_COOKIE_NAME = "detectiveboard_session"
 ALLOWED_CARD_COLORS: set[str] = {"#f5e6c8", "#f5d0c8", "#d5e8d0", "#2a1e14"}
+ALLOWED_SYMBOL_TYPES: set[str] = {
+    "x",
+    "circle",
+    "square",
+    "triangle",
+    "arrow",
+    "question",
+    "exclamation",
+    "check",
+    "house",
+    "person",
+    "star",
+    "skull",
+    "magnifier",
+    "key",
+    "pin",
+    "eye",
+}
+ALLOWED_SYMBOL_COLORS: set[str] = {
+    "#d9412e",
+    "#2a1e14",
+    "#f5e6c8",
+    "#2e8b57",
+    "#e8b931",
+}
+DEFAULT_SYMBOL_COLOR = "#d9412e"
 DEFAULT_SITE_URL = "https://detectiveboard.it.com"
 DEFAULT_GITHUB_REPO = "mrosati84/DetectiveBoard"
 DEFAULT_TRUSTED_PROXY_HOPS = 1
@@ -35,10 +61,17 @@ NOTE_MIN_WIDTH = 120
 NOTE_MAX_WIDTH = 600
 NOTE_MIN_HEIGHT = 100
 NOTE_MAX_HEIGHT = 600
+SYMBOL_MIN_WIDTH = 40.0
+SYMBOL_MAX_WIDTH = 1200.0
+SYMBOL_MIN_HEIGHT = 40.0
+SYMBOL_MAX_HEIGHT = 1200.0
+SYMBOL_MIN_ROTATION = -360.0
+SYMBOL_MAX_ROTATION = 360.0
 
 DEFAULT_MAX_BOARDS_PER_USER = 50
 DEFAULT_MAX_CARDS_PER_BOARD = 200
 DEFAULT_MAX_NOTES_PER_BOARD = 200
+DEFAULT_MAX_SYMBOLS_PER_BOARD = 200
 
 
 def parse_cors_origins(
@@ -169,6 +202,11 @@ def load_config(app: Flask) -> None:
         os.getenv("MAX_NOTES_PER_BOARD"),
         name="MAX_NOTES_PER_BOARD",
         default=DEFAULT_MAX_NOTES_PER_BOARD,
+    )
+    app.config["MAX_SYMBOLS_PER_BOARD"] = parse_positive_int(
+        os.getenv("MAX_SYMBOLS_PER_BOARD"),
+        name="MAX_SYMBOLS_PER_BOARD",
+        default=DEFAULT_MAX_SYMBOLS_PER_BOARD,
     )
     app.config["COOKIE_SECURE"] = parse_optional_bool(
         os.getenv("COOKIE_SECURE"),

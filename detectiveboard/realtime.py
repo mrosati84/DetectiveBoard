@@ -25,6 +25,12 @@ from detectiveboard.config import (
     NOTE_MAX_WIDTH,
     NOTE_MIN_HEIGHT,
     NOTE_MIN_WIDTH,
+    SYMBOL_MAX_HEIGHT,
+    SYMBOL_MAX_ROTATION,
+    SYMBOL_MAX_WIDTH,
+    SYMBOL_MIN_HEIGHT,
+    SYMBOL_MIN_ROTATION,
+    SYMBOL_MIN_WIDTH,
 )
 from detectiveboard.database import db_session
 from detectiveboard.db import user_can_access_board
@@ -601,9 +607,11 @@ def register_realtime_handlers() -> None:
 
         raw_cards = data.get("cards")
         raw_notes = data.get("notes")
+        raw_symbols = data.get("symbols")
         cards_count = len(raw_cards) if isinstance(raw_cards, list) else 0
         notes_count = len(raw_notes) if isinstance(raw_notes, list) else 0
-        if cards_count + notes_count > _max_drag_items():
+        symbols_count = len(raw_symbols) if isinstance(raw_symbols, list) else 0
+        if cards_count + notes_count + symbols_count > _max_drag_items():
             return
 
         def _sanitize_items(raw_list: object) -> list[dict[str, object]]:
@@ -631,7 +639,8 @@ def register_realtime_handlers() -> None:
 
         cards_payload = _sanitize_items(raw_cards)
         notes_payload = _sanitize_items(raw_notes)
-        if not cards_payload and not notes_payload:
+        symbols_payload = _sanitize_items(raw_symbols)
+        if not cards_payload and not notes_payload and not symbols_payload:
             return
 
         socketio.emit(
@@ -640,6 +649,7 @@ def register_realtime_handlers() -> None:
                 "board_id": board_id,
                 "cards": cards_payload,
                 "notes": notes_payload,
+                "symbols": symbols_payload,
                 "user_id": client.user_id,
             },
             to=board_room(board_id),
@@ -738,6 +748,140 @@ def register_realtime_handlers() -> None:
                 "pos_y": pos_y,
                 "width": width,
                 "height": height,
+                "user_id": client.user_id,
+            },
+            to=board_room(board_id),
+            skip_sid=sid,
+        )
+
+    @socketio.on("symbol:drag")
+    def handle_symbol_drag(data: object = None) -> None:
+        if not isinstance(data, dict):
+            return
+        sid = _current_sid()
+        client = _store.get_session(sid)
+        if client is None:
+            return
+        if _is_throttled(
+            sid,
+            "symbol:drag",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
+            return
+
+        board_id = _as_int(data.get("board_id"))
+        symbol_id = _as_int(data.get("symbol_id"))
+        pos_x = _as_float(data.get("pos_x"))
+        pos_y = _as_float(data.get("pos_y"))
+        if (
+            board_id is None
+            or symbol_id is None
+            or pos_x is None
+            or pos_y is None
+            or client.board_id != board_id
+        ):
+            return
+
+        z_index = _as_int(data.get("z_index"))
+        payload: dict[str, object] = {
+            "board_id": board_id,
+            "symbol_id": symbol_id,
+            "pos_x": pos_x,
+            "pos_y": pos_y,
+            "user_id": client.user_id,
+        }
+        if z_index is not None:
+            payload["z_index"] = z_index
+
+        socketio.emit(
+            "symbol:drag",
+            payload,
+            to=board_room(board_id),
+            skip_sid=sid,
+        )
+
+    @socketio.on("symbol:resize")
+    def handle_symbol_resize(data: object = None) -> None:
+        if not isinstance(data, dict):
+            return
+        sid = _current_sid()
+        client = _store.get_session(sid)
+        if client is None:
+            return
+        if _is_throttled(
+            sid,
+            "symbol:resize",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
+            return
+
+        board_id = _as_int(data.get("board_id"))
+        symbol_id = _as_int(data.get("symbol_id"))
+        pos_x = _as_float(data.get("pos_x"))
+        pos_y = _as_float(data.get("pos_y"))
+        width = _as_float(data.get("width"))
+        height = _as_float(data.get("height"))
+        if (
+            board_id is None
+            or symbol_id is None
+            or pos_x is None
+            or pos_y is None
+            or width is None
+            or height is None
+            or client.board_id != board_id
+            or not (SYMBOL_MIN_WIDTH <= width <= SYMBOL_MAX_WIDTH)
+            or not (SYMBOL_MIN_HEIGHT <= height <= SYMBOL_MAX_HEIGHT)
+        ):
+            return
+
+        socketio.emit(
+            "symbol:resize",
+            {
+                "board_id": board_id,
+                "symbol_id": symbol_id,
+                "pos_x": pos_x,
+                "pos_y": pos_y,
+                "width": width,
+                "height": height,
+                "user_id": client.user_id,
+            },
+            to=board_room(board_id),
+            skip_sid=sid,
+        )
+
+    @socketio.on("symbol:rotate")
+    def handle_symbol_rotate(data: object = None) -> None:
+        if not isinstance(data, dict):
+            return
+        sid = _current_sid()
+        client = _store.get_session(sid)
+        if client is None:
+            return
+        if _is_throttled(
+            sid,
+            "symbol:rotate",
+            _min_event_interval("REALTIME_DRAG_MIN_INTERVAL", DEFAULT_DRAG_MIN_INTERVAL),
+        ):
+            return
+
+        board_id = _as_int(data.get("board_id"))
+        symbol_id = _as_int(data.get("symbol_id"))
+        rotation = _as_float(data.get("rotation"))
+        if (
+            board_id is None
+            or symbol_id is None
+            or rotation is None
+            or client.board_id != board_id
+            or not (SYMBOL_MIN_ROTATION <= rotation <= SYMBOL_MAX_ROTATION)
+        ):
+            return
+
+        socketio.emit(
+            "symbol:rotate",
+            {
+                "board_id": board_id,
+                "symbol_id": symbol_id,
+                "rotation": rotation,
                 "user_id": client.user_id,
             },
             to=board_room(board_id),

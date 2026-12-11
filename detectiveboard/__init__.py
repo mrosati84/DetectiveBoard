@@ -26,6 +26,7 @@ from detectiveboard.blueprints.notifications import (
 )
 from detectiveboard.blueprints.pages import bp as pages_blueprint
 from detectiveboard.blueprints.share import bp as share_blueprint
+from detectiveboard.blueprints.symbols import bp as symbols_blueprint
 from detectiveboard.config import BASE_DIR, load_config
 from detectiveboard.errors import register_error_handlers
 from detectiveboard.extensions import limiter, socketio
@@ -147,6 +148,7 @@ def create_app() -> Flask:
     app.register_blueprint(boards_blueprint)
     app.register_blueprint(cards_blueprint)
     app.register_blueprint(notes_blueprint)
+    app.register_blueprint(symbols_blueprint)
     app.register_blueprint(connections_blueprint)
     app.register_blueprint(share_blueprint)
     app.register_blueprint(collaborators_blueprint)

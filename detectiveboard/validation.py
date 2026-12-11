@@ -7,7 +7,13 @@ from typing import cast
 from flask import request
 from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
-from detectiveboard.config import ALLOWED_CARD_COLORS
+from detectiveboard.config import (
+    ALLOWED_CARD_COLORS,
+    ALLOWED_SYMBOL_COLORS,
+    ALLOWED_SYMBOL_TYPES,
+    SYMBOL_MAX_ROTATION,
+    SYMBOL_MIN_ROTATION,
+)
 
 ALLOWED_PIN_POSITIONS: frozenset[str] = frozenset({"left", "center", "right"})
 
@@ -199,5 +205,35 @@ def validate_dimension(
     if value < min_value or value > max_value:
         raise InvalidRequestError(
             f"{field} must be between {min_value:g} and {max_value:g}"
+        )
+    return value
+
+
+def validate_symbol_type(raw: object) -> str:
+    """Validate a symbol ``symbol_type`` value against :data:`ALLOWED_SYMBOL_TYPES`."""
+    if not isinstance(raw, str):
+        raise InvalidRequestError("Invalid symbol type")
+    value = raw.strip().lower()
+    if not value or value not in ALLOWED_SYMBOL_TYPES:
+        raise InvalidRequestError("Invalid symbol type")
+    return value
+
+
+def validate_symbol_color(raw: object) -> str:
+    """Validate a symbol ``color`` value against :data:`ALLOWED_SYMBOL_COLORS`."""
+    if not isinstance(raw, str):
+        raise InvalidRequestError("Invalid symbol color")
+    value = raw.strip().lower()
+    if not value or value not in ALLOWED_SYMBOL_COLORS:
+        raise InvalidRequestError("Invalid symbol color")
+    return value
+
+
+def validate_symbol_rotation(raw: object) -> float:
+    """Validate a symbol ``rotation`` angle in degrees."""
+    value = parse_finite_float(raw, "rotation")
+    if value < SYMBOL_MIN_ROTATION or value > SYMBOL_MAX_ROTATION:
+        raise InvalidRequestError(
+            f"rotation must be between {SYMBOL_MIN_ROTATION:g} and {SYMBOL_MAX_ROTATION:g}"
         )
     return value

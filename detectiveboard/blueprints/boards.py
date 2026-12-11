@@ -163,9 +163,10 @@ def update_board_positions(board_id: int) -> Response | tuple[Response, int]:
     data = json_body()
     raw_cards = _extract_position_list(data.get("cards"), "cards")
     raw_notes = _extract_position_list(data.get("notes"), "notes")
-    if not raw_cards and not raw_notes:
+    raw_symbols = _extract_position_list(data.get("symbols"), "symbols")
+    if not raw_cards and not raw_notes and not raw_symbols:
         return jsonify({"error": "Nothing to update"}), 400
-    if len(raw_cards) + len(raw_notes) > MAX_BATCH_POSITION_ITEMS:
+    if len(raw_cards) + len(raw_notes) + len(raw_symbols) > MAX_BATCH_POSITION_ITEMS:
         return jsonify(
             {
                 "error": (
@@ -177,16 +178,17 @@ def update_board_positions(board_id: int) -> Response | tuple[Response, int]:
 
     card_updates = _parse_position_entries(raw_cards, "cards")
     note_updates = _parse_position_entries(raw_notes, "notes")
+    symbol_updates = _parse_position_entries(raw_symbols, "symbols")
 
     with db_session() as session:
         if not boards_service.board_is_accessible(session, board_id, current_user_id()):
             return jsonify({"error": "Board not found"}), 404
         result = boards_service.update_item_positions(
-            session, board_id, card_updates, note_updates
+            session, board_id, card_updates, note_updates, symbol_updates
         )
         session.commit()
 
-    if result["cards"] or result["notes"]:
+    if result["cards"] or result["notes"] or result["symbols"]:
         emit_board_event(
             board_id,
             "items:positions",
@@ -194,6 +196,7 @@ def update_board_positions(board_id: int) -> Response | tuple[Response, int]:
                 "board_id": board_id,
                 "cards": result["cards"],
                 "notes": result["notes"],
+                "symbols": result["symbols"],
             },
         )
     return jsonify(result)

@@ -3,7 +3,7 @@
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
-from detectiveboard.models import Board, BoardCollaborator, Card, Note
+from detectiveboard.models import Board, BoardCollaborator, Card, Note, Symbol
 
 
 def board_belongs_to_user(session: Session, board_id: int, user_id: int) -> bool:
@@ -32,6 +32,17 @@ def note_belongs_to_user(session: Session, note_id: int, user_id: int) -> bool:
             select(Note.id)
             .join(Board, Board.id == Note.board_id)
             .where(Note.id == note_id, Board.user_id == user_id)
+        ).first()
+        is not None
+    )
+
+
+def symbol_belongs_to_user(session: Session, symbol_id: int, user_id: int) -> bool:
+    return (
+        session.execute(
+            select(Symbol.id)
+            .join(Board, Board.id == Symbol.board_id)
+            .where(Symbol.id == symbol_id, Board.user_id == user_id)
         ).first()
         is not None
     )
@@ -79,6 +90,20 @@ def note_accessible_by_user(session: Session, note_id: int, user_id: int) -> boo
             .join(Board, Board.id == Note.board_id)
             .where(
                 Note.id == note_id,
+                or_(Board.user_id == user_id, _collaborator_exists(user_id)),
+            )
+        ).first()
+        is not None
+    )
+
+
+def symbol_accessible_by_user(session: Session, symbol_id: int, user_id: int) -> bool:
+    return (
+        session.execute(
+            select(Symbol.id)
+            .join(Board, Board.id == Symbol.board_id)
+            .where(
+                Symbol.id == symbol_id,
                 or_(Board.user_id == user_id, _collaborator_exists(user_id)),
             )
         ).first()

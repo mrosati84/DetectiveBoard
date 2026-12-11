@@ -7,10 +7,19 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
 from detectiveboard.database import row_to_dict
 from detectiveboard.db import board_belongs_to_user, user_can_access_board
-from detectiveboard.models import Board, BoardCollaborator, Card, Connection, Note, User
+from detectiveboard.models import (
+    Board,
+    BoardCollaborator,
+    Card,
+    Connection,
+    Note,
+    Symbol,
+    User,
+)
 from detectiveboard.services.cards import CARD_RETURNING
 from detectiveboard.services.notes import NOTE_RETURNING
 from detectiveboard.services.stacking import compact_if_needed
+from detectiveboard.services.symbols import SYMBOL_RETURNING
 from detectiveboard.validation import QuotaExceededError
 
 
@@ -127,7 +136,19 @@ def board_contents(session: Session, board_id: int) -> dict[str, object]:
     ).all()
     notes = [row_to_dict(row) for row in note_rows]
 
-    return {"cards": cards, "connections": connections, "notes": notes}
+    symbol_rows = session.execute(
+        select(*SYMBOL_RETURNING)
+        .where(Symbol.board_id == board_id)
+        .order_by(Symbol.z_index.asc(), Symbol.id.asc())
+    ).all()
+    symbols = [row_to_dict(row) for row in symbol_rows]
+
+    return {
+        "cards": cards,
+        "connections": connections,
+        "notes": notes,
+        "symbols": symbols,
+    }
 
 
 def get_board(
@@ -221,7 +242,7 @@ def _dedupe_position_entries(
 
 def _batch_update_positions(
     session: Session,
-    model: type[Card] | type[Note],
+    model: type[Card] | type[Note] | type[Symbol],
     returning_cols: tuple[InstrumentedAttribute[Any], ...],
     board_id: int,
     entries: list[dict[str, object]],
@@ -261,8 +282,9 @@ def update_item_positions(
     board_id: int,
     card_updates: list[dict[str, object]],
     note_updates: list[dict[str, object]],
+    symbol_updates: list[dict[str, object]] | None = None,
 ) -> dict[str, list[dict[str, object]]]:
-    """Atomically update positions (and optional z_index) for cards and notes on a board.
+    """Atomically update positions (and optional z_index) for cards, notes, and symbols on a board.
 
     Uses a single batched ``UPDATE ... SET col = CASE id ...`` statement per
     item type. Items that no longer exist or do not belong to ``board_id`` are
@@ -274,7 +296,10 @@ def update_item_positions(
     updated_notes, notes_z_touched = _batch_update_positions(
         session, Note, NOTE_RETURNING, board_id, note_updates
     )
-    z_index_touched = cards_z_touched or notes_z_touched
+    updated_symbols, symbols_z_touched = _batch_update_positions(
+        session, Symbol, SYMBOL_RETURNING, board_id, symbol_updates or []
+    )
+    z_index_touched = cards_z_touched or notes_z_touched or symbols_z_touched
 
     if z_index_touched and compact_if_needed(session, board_id):
         if updated_cards:
@@ -295,5 +320,18 @@ def update_item_positions(
             ).all()
             by_id = {cast("int", r[0]): row_to_dict(r) for r in rows}
             updated_notes = [by_id[nid] for nid in note_ids if nid in by_id]
+        if updated_symbols:
+            symbol_ids = [cast("int", s["id"]) for s in updated_symbols]
+            rows = session.execute(
+                select(*SYMBOL_RETURNING).where(
+                    Symbol.board_id == board_id, Symbol.id.in_(symbol_ids)
+                )
+            ).all()
+            by_id = {cast("int", r[0]): row_to_dict(r) for r in rows}
+            updated_symbols = [by_id[sid] for sid in symbol_ids if sid in by_id]
 
-    return {"cards": updated_cards, "notes": updated_notes}
+    return {
+        "cards": updated_cards,
+        "notes": updated_notes,
+        "symbols": updated_symbols,
+    }

@@ -130,6 +130,34 @@ class Note(Base):
     height: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
+class Symbol(Base):
+    __tablename__: str = "symbols"
+    __table_args__: tuple[Index, ...] = (Index("ix_symbols_board_id", "board_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    board_id: Mapped[int] = mapped_column(
+        ForeignKey("boards.id", ondelete="CASCADE"), nullable=False
+    )
+    symbol_type: Mapped[str] = mapped_column(Text, nullable=False)
+    color: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'#d9412e'")
+    )
+    pos_x: Mapped[float] = mapped_column(
+        Float, nullable=False, server_default=text("100")
+    )
+    pos_y: Mapped[float] = mapped_column(
+        Float, nullable=False, server_default=text("100")
+    )
+    width: Mapped[float | None] = mapped_column(Float, nullable=True)
+    height: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rotation: Mapped[float] = mapped_column(
+        Float, nullable=False, server_default=text("0")
+    )
+    z_index: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+
+
 class BoardCollaborator(Base):
     __tablename__: str = "board_collaborators"
     __table_args__: tuple[object, ...] = (
