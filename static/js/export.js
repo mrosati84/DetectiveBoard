@@ -38,7 +38,11 @@ export function initExport() {
 // ---- Toolbar button / modal ----
 
 function boardHasContent() {
-    return Boolean(state.currentBoardId) && (state.cards.length > 0 || state.notes.length > 0);
+    return Boolean(state.currentBoardId) && (
+        state.cards.length > 0 ||
+        state.notes.length > 0 ||
+        state.symbols.length > 0
+    );
 }
 
 export function updateExportButton() {
@@ -48,7 +52,7 @@ export function updateExportButton() {
     if (!state.currentBoardId) {
         btn.title = 'Load a board to export it';
     } else if (btn.disabled) {
-        btn.title = 'Add a card or a note to export this board';
+        btn.title = 'Add a card, note, or symbol to export this board';
     } else {
         btn.title = 'Export board';
     }
@@ -99,7 +103,7 @@ async function onExportSubmit(e) {
         return;
     }
     if (!boardHasContent()) {
-        setFormError('export-form-error', 'This board is empty: add a card or a note first.');
+        setFormError('export-form-error', 'This board is empty: add a card, note, or symbol first.');
         return;
     }
 
@@ -149,6 +153,19 @@ export function computeExportBounds() {
     // The pin sticks out ~12px above the top edge of a card.
     state.cards.forEach(c => extend(c.pos_x, c.pos_y - 12, c.pos_x + c.el.offsetWidth, c.pos_y + c.el.offsetHeight));
     state.notes.forEach(n => extend(n.pos_x, n.pos_y, n.pos_x + n.el.offsetWidth, n.pos_y + n.el.offsetHeight));
+    state.symbols.forEach(s => {
+        if (!s.el) return;
+        const w = s.el.offsetWidth || s.width || 120;
+        const h = s.el.offsetHeight || s.height || 120;
+        const rad = ((Number(s.rotation) || 0) * Math.PI) / 180;
+        const cos = Math.abs(Math.cos(rad));
+        const sin = Math.abs(Math.sin(rad));
+        const cx = s.pos_x + w / 2;
+        const cy = s.pos_y + h / 2;
+        const halfW = (w / 2) * cos + (h / 2) * sin + 6;
+        const halfH = (w / 2) * sin + (h / 2) * cos + 6;
+        extend(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+    });
 
     // getBBox() returns the exact curve bounds in SVG user units (= canvas px).
     document.querySelectorAll('#connections-svg path:not(.yarn-hit)').forEach(path => {
@@ -298,7 +315,10 @@ function stripUiState(root) {
     root.querySelectorAll('.yarn-hovered').forEach(el => el.classList.remove('yarn-hovered'));
     root.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
     root.querySelectorAll('.resizing').forEach(el => el.classList.remove('resizing'));
+    root.querySelectorAll('.rotating').forEach(el => el.classList.remove('rotating'));
     root.querySelectorAll('.resize-handle').forEach(el => el.remove());
+    root.querySelectorAll('.rotate-handle').forEach(el => el.remove());
+    root.querySelectorAll('.symbol-hit-layer').forEach(el => el.remove());
     root.querySelectorAll('.yarn-hit').forEach(el => el.remove());
     root.querySelectorAll('#cursors-layer, .cursors-layer').forEach(el => el.remove());
     // Hide (not remove) the on-card color buttons so card heights match the board.

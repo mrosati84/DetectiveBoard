@@ -5,14 +5,16 @@ import { viewport, setActiveTouchDragCanceller } from '../viewport.js';
 import { realtime } from '../realtime.js';
 import { getItemZIndex, insertCanvasItemInOrder, bringItemsToFront } from './stacking.js';
 import { clearYarnSpotlight, renderConnections } from './yarn.js';
-import { toggleSelection, toggleNoteSelection, deselectAll } from './selection.js';
+import { toggleSelection, toggleNoteSelection, toggleSymbolSelection, deselectAll } from './selection.js';
 import { handleUnauthorized } from './modals.js';
 
 function resolveDragTargets(targetItem, targetKind) {
     const isTargetSelected = targetKind === 'card'
         ? state.selectedCardIds.has(targetItem.id)
-        : state.selectedNoteIds.has(targetItem.id);
-    const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size;
+        : (targetKind === 'note'
+            ? state.selectedNoteIds.has(targetItem.id)
+            : state.selectedSymbolIds.has(targetItem.id));
+    const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size + state.selectedSymbolIds.size;
 
     if (isTargetSelected && totalSelected > 1) {
         const targets = [];
@@ -24,6 +26,11 @@ function resolveDragTargets(targetItem, targetKind) {
         state.notes.forEach(n => {
             if (state.selectedNoteIds.has(n.id) && n.el) {
                 targets.push({ item: n, kind: 'note', el: n.el, startPosX: n.pos_x, startPosY: n.pos_y });
+            }
+        });
+        state.symbols.forEach(s => {
+            if (state.selectedSymbolIds.has(s.id) && s.el) {
+                targets.push({ item: s, kind: 'symbol', el: s.el, startPosX: s.pos_x, startPosY: s.pos_y });
             }
         });
         if (targets.length > 0) return targets;
@@ -46,13 +53,17 @@ function isDragTargetAlive(target) {
     if (target.kind === 'card') {
         return state.cards.some(c => c.id === target.item.id);
     }
-    return state.notes.some(n => n.id === target.item.id);
+    if (target.kind === 'note') {
+        return state.notes.some(n => n.id === target.item.id);
+    }
+    return state.symbols.some(s => s.id === target.item.id);
 }
 
 function applyDragTargetsDelta(dragTargets, deltaX, deltaY) {
     let movedAnyCard = false;
     const cardPayloads = [];
     const notePayloads = [];
+    const symbolPayloads = [];
 
     for (let i = 0; i < dragTargets.length; i++) {
         const t = dragTargets[i];
@@ -61,21 +72,19 @@ function applyDragTargetsDelta(dragTargets, deltaX, deltaY) {
         t.item.pos_y = t.startPosY + deltaY;
         t.el.style.left = t.item.pos_x + 'px';
         t.el.style.top = t.item.pos_y + 'px';
+        const entry = {
+            id: t.item.id,
+            pos_x: t.item.pos_x,
+            pos_y: t.item.pos_y,
+            z_index: t.item.z_index,
+        };
         if (t.kind === 'card') {
             movedAnyCard = true;
-            cardPayloads.push({
-                id: t.item.id,
-                pos_x: t.item.pos_x,
-                pos_y: t.item.pos_y,
-                z_index: t.item.z_index,
-            });
+            cardPayloads.push(entry);
+        } else if (t.kind === 'note') {
+            notePayloads.push(entry);
         } else {
-            notePayloads.push({
-                id: t.item.id,
-                pos_x: t.item.pos_x,
-                pos_y: t.item.pos_y,
-                z_index: t.item.z_index,
-            });
+            symbolPayloads.push(entry);
         }
     }
 
@@ -91,9 +100,12 @@ function applyDragTargetsDelta(dragTargets, deltaX, deltaY) {
             } else if (notePayloads.length === 1) {
                 const n = notePayloads[0];
                 realtime.emitNoteDrag(state.currentBoardId, n.id, n.pos_x, n.pos_y, n.z_index);
+            } else if (symbolPayloads.length === 1) {
+                const s = symbolPayloads[0];
+                realtime.emitSymbolDrag(state.currentBoardId, s.id, s.pos_x, s.pos_y, s.z_index);
             }
-        } else if (cardPayloads.length > 0 || notePayloads.length > 0) {
-            realtime.emitItemsDrag(state.currentBoardId, cardPayloads, notePayloads);
+        } else if (cardPayloads.length > 0 || notePayloads.length > 0 || symbolPayloads.length > 0) {
+            realtime.emitItemsDrag(state.currentBoardId, cardPayloads, notePayloads, symbolPayloads);
         }
     }
 }
@@ -132,8 +144,10 @@ function persistDragTargets(dragTargets, zIndexChanged) {
         const only = alive[0];
         if (only.kind === 'card') {
             saveCardPosition(only.item, zIndexChanged);
-        } else {
+        } else if (only.kind === 'note') {
             saveNotePosition(only.item, zIndexChanged);
+        } else {
+            saveSymbolPosition(only.item, zIndexChanged);
         }
     } else {
         saveBatchPositions(alive, zIndexChanged);
@@ -144,11 +158,13 @@ export function attachItemDragHandlers(el, item, kind, options = {}) {
     const ignoreTextarea = Boolean(options.ignoreTextarea);
     const onSelect = kind === 'card'
         ? (additive) => toggleSelection(item.id, additive)
-        : (additive) => toggleNoteSelection(item.id, additive);
+        : (kind === 'note'
+            ? (additive) => toggleNoteSelection(item.id, additive)
+            : (additive) => toggleSymbolSelection(item.id, additive));
 
     el.addEventListener('mousedown', (downEvent) => {
         if (downEvent.button !== 0) return;
-        if (downEvent.target.closest('.resize-handle')) return;
+        if (downEvent.target.closest('.resize-handle') || downEvent.target.closest('.rotate-handle')) return;
         if (ignoreTextarea && downEvent.target.tagName === 'TEXTAREA') return;
         downEvent.preventDefault();
         downEvent.stopPropagation();
@@ -194,7 +210,7 @@ export function attachItemDragHandlers(el, item, kind, options = {}) {
 
     el.addEventListener('touchstart', (downEvent) => {
         if (downEvent.touches.length !== 1) return;
-        if (downEvent.target.closest('.resize-handle')) return;
+        if (downEvent.target.closest('.resize-handle') || downEvent.target.closest('.rotate-handle')) return;
         if (ignoreTextarea && downEvent.target.tagName === 'TEXTAREA') return;
         downEvent.stopPropagation();
         downEvent.preventDefault();
@@ -276,6 +292,10 @@ export function makeNoteDraggable(el, note) {
     attachItemDragHandlers(el, note, 'note', { ignoreTextarea: true });
 }
 
+export function makeSymbolDraggable(el, symbol) {
+    attachItemDragHandlers(el, symbol, 'symbol');
+}
+
 export async function saveCardPosition(card, includeZIndex = false) {
     const body = { pos_x: card.pos_x, pos_y: card.pos_y };
     if (includeZIndex) {
@@ -322,10 +342,34 @@ export async function saveNotePosition(note, includeZIndex = false) {
     }
 }
 
+export async function saveSymbolPosition(symbol, includeZIndex = false) {
+    const body = { pos_x: symbol.pos_x, pos_y: symbol.pos_y };
+    if (includeZIndex) {
+        body.z_index = getItemZIndex(symbol);
+    }
+    const res = await fetch(`/api/symbols/${symbol.id}`, {
+        method: 'PUT',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body),
+    });
+    if (res.status === 401) {
+        handleUnauthorized();
+        return;
+    }
+    if (res.ok) {
+        const updated = await res.json();
+        if (typeof updated.z_index === 'number') {
+            symbol.z_index = updated.z_index;
+            if (symbol.el) symbol.el.dataset.zIndex = String(updated.z_index);
+        }
+    }
+}
+
 export async function saveBatchPositions(dragTargets, includeZIndex = false) {
     if (!state.currentBoardId || !dragTargets || dragTargets.length === 0) return;
     const cardUpdates = [];
     const noteUpdates = [];
+    const symbolUpdates = [];
 
     dragTargets.forEach(t => {
         if (!isDragTargetAlive(t)) return;
@@ -334,15 +378,16 @@ export async function saveBatchPositions(dragTargets, includeZIndex = false) {
             entry.z_index = getItemZIndex(t.item);
         }
         if (t.kind === 'card') cardUpdates.push(entry);
-        else noteUpdates.push(entry);
+        else if (t.kind === 'note') noteUpdates.push(entry);
+        else symbolUpdates.push(entry);
     });
 
-    if (cardUpdates.length === 0 && noteUpdates.length === 0) return;
+    if (cardUpdates.length === 0 && noteUpdates.length === 0 && symbolUpdates.length === 0) return;
 
     const res = await fetch(`/api/boards/${state.currentBoardId}/positions`, {
         method: 'PATCH',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ cards: cardUpdates, notes: noteUpdates }),
+        body: JSON.stringify({ cards: cardUpdates, notes: noteUpdates, symbols: symbolUpdates }),
     });
     if (res.status === 401) {
         handleUnauthorized();
@@ -372,6 +417,19 @@ export async function saveBatchPositions(dragTargets, includeZIndex = false) {
                     if (note.el) {
                         note.el.dataset.zIndex = String(updated.z_index);
                         if (changed) insertCanvasItemInOrder(note.el, note, 'note');
+                    }
+                }
+            });
+        }
+        if (Array.isArray(result.symbols)) {
+            result.symbols.forEach(updated => {
+                const sym = state.symbols.find(s => s.id === updated.id);
+                if (sym && typeof updated.z_index === 'number') {
+                    const changed = sym.z_index !== updated.z_index;
+                    sym.z_index = updated.z_index;
+                    if (sym.el) {
+                        sym.el.dataset.zIndex = String(updated.z_index);
+                        if (changed) insertCanvasItemInOrder(sym.el, sym, 'symbol');
                     }
                 }
             });

@@ -145,6 +145,10 @@
     cursor: grabbing !important;
 }
 
+#board.panning .symbol .symbol-hit-layer path {
+    cursor: grabbing !important;
+}
+
 #no-board-msg {
     position: absolute;
     top: 50%;

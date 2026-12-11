@@ -65,15 +65,19 @@ export const state = {
     currentBoardIsOwner: false,
     cards: [],                  // [{id, title, description, image_path, pos_x, pos_y, el}]
     notes: [],                  // [{id, content, pos_x, pos_y, el}]
+    symbols: [],                // [{id, symbol_type, color, pos_x, pos_y, width, height, rotation, z_index, el}]
     connections: [],            // [{id, card_id_1, card_id_2}]
     selectedCardIds: new Set(),
     selectedNoteIds: new Set(),
+    selectedSymbolIds: new Set(),
+    activeSymbolColor: '#d9412e',
     editingCardId: null,
     pendingCreatePos: null,
     pendingNoteCreatePos: null,
     isPanning: false,
     isDraggingItem: false,
     isResizingItem: false,
+    isRotatingItem: false,
 };
 
 // ---- Utilities ----

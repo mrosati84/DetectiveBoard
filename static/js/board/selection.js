@@ -6,23 +6,32 @@ import { openEditPanel, closeEditPanel } from './cards.js';
 import { handleUnauthorized } from './modals.js';
 import { updateExportButton } from '../export.js';
 
+function clearAllSelectedClasses() {
+    state.selectedCardIds.forEach(id => {
+        const c = state.cards.find(x => x.id === id);
+        if (c && c.el) c.el.classList.remove('selected');
+    });
+    state.selectedNoteIds.forEach(id => {
+        const n = state.notes.find(x => x.id === id);
+        if (n && n.el) n.el.classList.remove('selected');
+    });
+    state.selectedSymbolIds.forEach(id => {
+        const s = state.symbols.find(x => x.id === id);
+        if (s && s.el) s.el.classList.remove('selected');
+    });
+    state.selectedCardIds.clear();
+    state.selectedNoteIds.clear();
+    state.selectedSymbolIds.clear();
+}
+
 export function toggleSelection(cardId, additive) {
     const card = state.cards.find(c => c.id === cardId);
     if (!card) return;
 
     if (!additive) {
-        const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size;
+        const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size + state.selectedSymbolIds.size;
         const wasOnlySelected = state.selectedCardIds.has(cardId) && totalSelected === 1;
-        state.selectedCardIds.forEach(id => {
-            const c = state.cards.find(x => x.id === id);
-            if (c) c.el.classList.remove('selected');
-        });
-        state.selectedNoteIds.forEach(id => {
-            const n = state.notes.find(x => x.id === id);
-            if (n) n.el.classList.remove('selected');
-        });
-        state.selectedNoteIds.clear();
-        state.selectedCardIds.clear();
+        clearAllSelectedClasses();
         if (!wasOnlySelected) {
             state.selectedCardIds.add(cardId);
             card.el.classList.add('selected');
@@ -45,18 +54,9 @@ export function toggleNoteSelection(noteId, additive) {
     if (!note) return;
 
     if (!additive) {
-        const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size;
+        const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size + state.selectedSymbolIds.size;
         const wasOnlySelected = state.selectedNoteIds.has(noteId) && totalSelected === 1;
-        state.selectedCardIds.forEach(id => {
-            const c = state.cards.find(x => x.id === id);
-            if (c) c.el.classList.remove('selected');
-        });
-        state.selectedCardIds.clear();
-        state.selectedNoteIds.forEach(id => {
-            const n = state.notes.find(x => x.id === id);
-            if (n) n.el.classList.remove('selected');
-        });
-        state.selectedNoteIds.clear();
+        clearAllSelectedClasses();
         if (!wasOnlySelected) {
             state.selectedNoteIds.add(noteId);
             note.el.classList.add('selected');
@@ -74,17 +74,33 @@ export function toggleNoteSelection(noteId, additive) {
     updateToolbar();
 }
 
+export function toggleSymbolSelection(symbolId, additive) {
+    const symbol = state.symbols.find(s => s.id === symbolId);
+    if (!symbol) return;
+
+    if (!additive) {
+        const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size + state.selectedSymbolIds.size;
+        const wasOnlySelected = state.selectedSymbolIds.has(symbolId) && totalSelected === 1;
+        clearAllSelectedClasses();
+        if (!wasOnlySelected) {
+            state.selectedSymbolIds.add(symbolId);
+            symbol.el.classList.add('selected');
+        }
+    } else {
+        if (state.selectedSymbolIds.has(symbolId)) {
+            state.selectedSymbolIds.delete(symbolId);
+            symbol.el.classList.remove('selected');
+        } else {
+            state.selectedSymbolIds.add(symbolId);
+            symbol.el.classList.add('selected');
+        }
+    }
+
+    updateToolbar();
+}
+
 export function deselectAll() {
-    state.selectedCardIds.forEach(id => {
-        const c = state.cards.find(x => x.id === id);
-        if (c) c.el.classList.remove('selected');
-    });
-    state.selectedCardIds.clear();
-    state.selectedNoteIds.forEach(id => {
-        const n = state.notes.find(x => x.id === id);
-        if (n) n.el.classList.remove('selected');
-    });
-    state.selectedNoteIds.clear();
+    clearAllSelectedClasses();
     updateToolbar();
 }
 
@@ -95,8 +111,9 @@ export function updateToolbar() {
     const disconnectBtn = document.getElementById('disconnect-btn');
     const deleteBtn = document.getElementById('delete-selected-btn');
     const editBtn = document.getElementById('edit-selected-btn');
+    const symbolColorsEl = document.getElementById('selection-symbol-colors');
 
-    const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size;
+    const totalSelected = state.selectedCardIds.size + state.selectedNoteIds.size + state.selectedSymbolIds.size;
     const hasSelection = Boolean(state.currentBoardId) && totalSelected > 0;
 
     if (selectionBar) {
@@ -107,18 +124,43 @@ export function updateToolbar() {
         selectionCount.textContent = `${totalSelected} selected`;
     }
 
+    if (symbolColorsEl) {
+        const showSymbolColors = hasSelection && state.selectedSymbolIds.size > 0;
+        symbolColorsEl.style.display = showSymbolColors ? 'inline-flex' : 'none';
+        if (showSymbolColors) {
+            const selectedColors = new Set();
+            state.selectedSymbolIds.forEach(id => {
+                const sym = state.symbols.find(s => s.id === id);
+                if (sym && sym.color) selectedColors.add(sym.color.toLowerCase());
+            });
+            const sharedColor = selectedColors.size === 1 ? [...selectedColors][0] : null;
+            symbolColorsEl.querySelectorAll('.symbol-color-dot').forEach(dot => {
+                const dotColor = (dot.dataset.color || '').toLowerCase();
+                dot.classList.toggle('active', Boolean(sharedColor) && dotColor === sharedColor);
+            });
+        }
+    }
+
     if (deleteBtn) {
         deleteBtn.style.display = hasSelection ? 'inline-flex' : 'none';
     }
 
     if (editBtn) {
-        editBtn.style.display = (hasSelection && state.selectedCardIds.size === 1 && state.selectedNoteIds.size === 0)
-            ? 'inline-flex'
-            : 'none';
+        editBtn.style.display = (
+            hasSelection &&
+            state.selectedCardIds.size === 1 &&
+            state.selectedNoteIds.size === 0 &&
+            state.selectedSymbolIds.size === 0
+        ) ? 'inline-flex' : 'none';
     }
 
     if (connectBtn && disconnectBtn) {
-        if (hasSelection && state.selectedCardIds.size === 2 && state.selectedNoteIds.size === 0) {
+        if (
+            hasSelection &&
+            state.selectedCardIds.size === 2 &&
+            state.selectedNoteIds.size === 0 &&
+            state.selectedSymbolIds.size === 0
+        ) {
             const [id1, id2] = [...state.selectedCardIds];
             if (areConnected(id1, id2)) {
                 connectBtn.style.display = 'none';
@@ -137,7 +179,7 @@ export function updateToolbar() {
 }
 
 export function editSelectedCard() {
-    if (state.selectedCardIds.size !== 1 || state.selectedNoteIds.size !== 0) return;
+    if (state.selectedCardIds.size !== 1 || state.selectedNoteIds.size !== 0 || state.selectedSymbolIds.size !== 0) return;
     const [id] = [...state.selectedCardIds];
     const card = state.cards.find(c => c.id === id);
     if (card) openEditPanel(card);
@@ -146,10 +188,14 @@ export function editSelectedCard() {
 export async function deleteSelected() {
     const cardCount = state.selectedCardIds.size;
     const noteCount = state.selectedNoteIds.size;
-    const total = cardCount + noteCount;
+    const symbolCount = state.selectedSymbolIds.size;
+    const total = cardCount + noteCount + symbolCount;
+    if (total === 0) return;
     let msg;
     if (total === 1) {
-        msg = cardCount === 1 ? 'Delete this card?' : 'Delete this note?';
+        if (cardCount === 1) msg = 'Delete this card?';
+        else if (noteCount === 1) msg = 'Delete this note?';
+        else msg = 'Delete this symbol?';
     } else {
         msg = `Delete these ${total} items?`;
     }
@@ -186,6 +232,21 @@ export async function deleteSelected() {
         }
     }
 
+    const symbolIdsToDelete = [...state.selectedSymbolIds];
+    for (const id of symbolIdsToDelete) {
+        const res = await fetch(`/api/symbols/${id}`, {
+            method: 'DELETE',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (res.ok) {
+            const sym = state.symbols.find(s => s.id === id);
+            if (sym && sym.el) sym.el.remove();
+            state.symbols = state.symbols.filter(s => s.id !== id);
+            state.selectedSymbolIds.delete(id);
+        }
+    }
+
     renderConnections();
     updateToolbar();
     closeEditPanel();
@@ -196,5 +257,6 @@ export async function deleteEditingCard() {
     state.selectedCardIds.clear();
     state.selectedCardIds.add(state.editingCardId);
     state.selectedNoteIds.clear();
+    state.selectedSymbolIds.clear();
     await deleteSelected();
 }

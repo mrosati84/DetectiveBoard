@@ -208,6 +208,18 @@
         </svg>
         <span class="btn-label">Disconnect</span>
     </button>
+    <div id="selection-symbol-colors" class="selection-symbol-colors" role="group" aria-label="Symbol color" style="display:none;">
+        <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#d9412e"
+            style="background-color:#d9412e;" title="Crimson Red" aria-label="Crimson Red"></button>
+        <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#2a1e14"
+            style="background-color:#2a1e14;" title="Dark Ink" aria-label="Dark Ink"></button>
+        <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#f5e6c8"
+            style="background-color:#f5e6c8;" title="Cream / Chalk" aria-label="Cream / Chalk"></button>
+        <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#2e8b57"
+            style="background-color:#2e8b57;" title="Forest Green" aria-label="Forest Green"></button>
+        <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#e8b931"
+            style="background-color:#e8b931;" title="Ochre Yellow" aria-label="Ochre Yellow"></button>
+    </div>
     <button type="button" id="delete-selected-btn" class="selection-btn selection-btn-crimson" data-action="delete-selected" style="display:none;">
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -228,6 +240,26 @@
     </button>
 </div>
 
+<!-- Symbol picker popover (floats above #toolbar) -->
+<div id="symbol-picker-popover" role="dialog" aria-label="Add symbol" aria-hidden="true">
+    <div class="symbol-picker-header">
+        <span class="symbol-picker-title">Symbol</span>
+        <div id="symbol-picker-colors" class="symbol-picker-colors" role="group" aria-label="Symbol color">
+            <button type="button" class="symbol-color-dot active" data-action="select-symbol-color" data-color="#d9412e"
+                style="background-color:#d9412e;" title="Crimson Red" aria-label="Crimson Red" aria-pressed="true"></button>
+            <button type="button" class="symbol-color-dot" data-action="select-symbol-color" data-color="#2a1e14"
+                style="background-color:#2a1e14;" title="Dark Ink" aria-label="Dark Ink" aria-pressed="false"></button>
+            <button type="button" class="symbol-color-dot" data-action="select-symbol-color" data-color="#f5e6c8"
+                style="background-color:#f5e6c8;" title="Cream / Chalk" aria-label="Cream / Chalk" aria-pressed="false"></button>
+            <button type="button" class="symbol-color-dot" data-action="select-symbol-color" data-color="#2e8b57"
+                style="background-color:#2e8b57;" title="Forest Green" aria-label="Forest Green" aria-pressed="false"></button>
+            <button type="button" class="symbol-color-dot" data-action="select-symbol-color" data-color="#e8b931"
+                style="background-color:#e8b931;" title="Ochre Yellow" aria-label="Ochre Yellow" aria-pressed="false"></button>
+        </div>
+    </div>
+    <div id="symbol-picker-grid" class="symbol-picker-grid"></div>
+</div>
+
 <!-- Bottom creation dock -->
 <div id="toolbar" style="display:none;">
     <button type="button" id="add-card-btn" class="toolbar-btn" data-action="open-card-modal" title="Add card">
@@ -246,6 +278,14 @@
             <polyline points="15 3 15 9 21 9"></polyline>
         </svg>
         <span class="btn-label">Note</span>
+    </button>
+    <button type="button" id="add-symbol-btn" class="toolbar-btn" data-action="toggle-symbol-popover"
+        title="Add symbol" aria-haspopup="true" aria-expanded="false" aria-controls="symbol-picker-popover">
+        <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"></path>
+        </svg>
+        <span class="btn-label">Symbol</span>
     </button>
 </div>
 

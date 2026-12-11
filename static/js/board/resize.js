@@ -1,6 +1,7 @@
-// Four-corner resizing for cards and sticky notes.
+// Four-corner resizing for cards, sticky notes, and hand-drawn symbols.
 
 import { state, authHeaders } from './state.js';
+import { SYMBOL_DEFAULT_SIZE } from './symbol-catalog.js';
 import { viewport, setActiveTouchDragCanceller } from '../viewport.js';
 import { realtime } from '../realtime.js';
 import { clearYarnSpotlight, renderConnections } from './yarn.js';
@@ -8,6 +9,7 @@ import { handleUnauthorized } from './modals.js';
 
 export const CARD_BOUNDS = { minWidth: 150, maxWidth: 800, minHeight: 40, maxHeight: 800 };
 export const NOTE_BOUNDS = { minWidth: 120, maxWidth: 600, minHeight: 100, maxHeight: 600 };
+export const SYMBOL_BOUNDS = { minWidth: 40, maxWidth: 1200, minHeight: 40, maxHeight: 1200 };
 
 const CORNERS = ['nw', 'ne', 'sw', 'se'];
 
@@ -20,11 +22,22 @@ function isItemAlive(item, kind) {
     if (kind === 'card') {
         return state.cards.some(c => c.id === item.id);
     }
-    return state.notes.some(n => n.id === item.id);
+    if (kind === 'note') {
+        return state.notes.some(n => n.id === item.id);
+    }
+    return state.symbols.some(s => s.id === item.id);
 }
 
-export function applyItemDimensions(el, item) {
+export function applyItemDimensions(el, item, kind) {
     if (!el || !item) return;
+    const isSymbol = kind === 'symbol' || el.classList.contains('symbol');
+    if (isSymbol) {
+        const w = item.width != null ? item.width : SYMBOL_DEFAULT_SIZE;
+        const h = item.height != null ? item.height : SYMBOL_DEFAULT_SIZE;
+        el.style.width = `${w}px`;
+        el.style.height = `${h}px`;
+        return;
+    }
     if (item.width != null) {
         el.style.width = `${item.width}px`;
     } else {
@@ -40,7 +53,9 @@ export function applyItemDimensions(el, item) {
 
 async function persistItemResize(item, kind, body) {
     if (!isItemAlive(item, kind)) return;
-    const url = kind === 'card' ? `/api/cards/${item.id}` : `/api/notes/${item.id}`;
+    const url = kind === 'card'
+        ? `/api/cards/${item.id}`
+        : (kind === 'note' ? `/api/notes/${item.id}` : `/api/symbols/${item.id}`);
     const res = await fetch(url, {
         method: 'PUT',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -52,7 +67,9 @@ async function persistItemResize(item, kind, body) {
 }
 
 export function makeResizable(el, item, kind) {
-    const bounds = kind === 'card' ? CARD_BOUNDS : NOTE_BOUNDS;
+    const bounds = kind === 'card'
+        ? CARD_BOUNDS
+        : (kind === 'note' ? NOTE_BOUNDS : SYMBOL_BOUNDS);
 
     CORNERS.forEach((corner) => {
         const handle = document.createElement('div');
@@ -71,16 +88,91 @@ export function makeResizable(el, item, kind) {
         handle.addEventListener('dblclick', (e) => {
             e.stopPropagation();
             e.preventDefault();
+            if (kind === 'symbol') {
+                item.width = SYMBOL_DEFAULT_SIZE;
+                item.height = SYMBOL_DEFAULT_SIZE;
+                applyItemDimensions(el, item, kind);
+                if (state.currentBoardId) {
+                    realtime.emitSymbolResize(
+                        state.currentBoardId,
+                        item.id,
+                        item.pos_x,
+                        item.pos_y,
+                        item.width,
+                        item.height,
+                    );
+                }
+                persistItemResize(item, kind, { width: SYMBOL_DEFAULT_SIZE, height: SYMBOL_DEFAULT_SIZE });
+                return;
+            }
             item.width = null;
             item.height = null;
-            applyItemDimensions(el, item);
+            applyItemDimensions(el, item, kind);
             if (kind === 'card') {
                 renderConnections();
             }
             persistItemResize(item, kind, { width: null, height: null });
         });
 
-        function applyResizeDelta(startPosX, startPosY, startWidth, startHeight, dx, dy) {
+        function applyResizeDelta(startPosX, startPosY, startWidth, startHeight, dx, dy, shiftKey = false) {
+            if (kind === 'symbol') {
+                const rad = ((Number(item.rotation) || 0) * Math.PI) / 180;
+                const cos = Math.cos(rad);
+                const sin = Math.sin(rad);
+                const localDx = dx * cos + dy * sin;
+                const localDy = -dx * sin + dy * cos;
+                const sx = hasE ? 1 : -1;
+                const sy = hasS ? 1 : -1;
+                const rawWidth = startWidth + sx * localDx;
+                const rawHeight = startHeight + sy * localDy;
+
+                let newWidth;
+                let newHeight;
+                if (!shiftKey) {
+                    const scaleW = rawWidth / Math.max(1, startWidth);
+                    const scaleH = rawHeight / Math.max(1, startHeight);
+                    const scale = Math.abs(scaleW - 1) >= Math.abs(scaleH - 1) ? scaleW : scaleH;
+                    const minScale = Math.max(bounds.minWidth / startWidth, bounds.minHeight / startHeight);
+                    const maxScale = Math.min(bounds.maxWidth / startWidth, bounds.maxHeight / startHeight);
+                    const clampedScale = clamp(scale, minScale, maxScale);
+                    newWidth = Math.round(clamp(startWidth * clampedScale, bounds.minWidth, bounds.maxWidth));
+                    newHeight = Math.round(clamp(startHeight * clampedScale, bounds.minHeight, bounds.maxHeight));
+                } else {
+                    newWidth = Math.round(clamp(rawWidth, bounds.minWidth, bounds.maxWidth));
+                    newHeight = Math.round(clamp(rawHeight, bounds.minHeight, bounds.maxHeight));
+                }
+
+                item.width = newWidth;
+                item.height = newHeight;
+                applyItemDimensions(el, item, kind);
+
+                const dW = newWidth - startWidth;
+                const dH = newHeight - startHeight;
+                const shiftLocalX = (sx * dW) / 2;
+                const shiftLocalY = (sy * dH) / 2;
+                const startCx = startPosX + startWidth / 2;
+                const startCy = startPosY + startHeight / 2;
+                const newCx = startCx + shiftLocalX * cos - shiftLocalY * sin;
+                const newCy = startCy + shiftLocalX * sin + shiftLocalY * cos;
+
+                item.pos_x = Math.round((newCx - newWidth / 2) * 10) / 10;
+                item.pos_y = Math.round((newCy - newHeight / 2) * 10) / 10;
+                el.style.left = `${item.pos_x}px`;
+                el.style.top = `${item.pos_y}px`;
+
+                if (state.currentBoardId) {
+                    realtime.emitSymbolResize(
+                        state.currentBoardId,
+                        item.id,
+                        item.pos_x,
+                        item.pos_y,
+                        item.width,
+                        item.height,
+                    );
+                }
+                return;
+            }
+
             const rawWidth = hasE ? startWidth + dx : hasW ? startWidth - dx : startWidth;
             const rawHeight = hasS ? startHeight + dy : hasN ? startHeight - dy : startHeight;
             const newWidth = Math.round(clamp(rawWidth, bounds.minWidth, bounds.maxWidth));
@@ -88,7 +180,7 @@ export function makeResizable(el, item, kind) {
 
             item.width = newWidth;
             item.height = newHeight;
-            applyItemDimensions(el, item);
+            applyItemDimensions(el, item, kind);
 
             // Anchor the opposite corner using the actual rendered box so content
             // that prevents shrinking past its natural height never causes sliding.
@@ -153,7 +245,7 @@ export function makeResizable(el, item, kind) {
                 const dy = (e.clientY - startClientY) / viewport.zoom;
                 if (!moved && dx === 0 && dy === 0) return;
                 moved = true;
-                applyResizeDelta(startPosX, startPosY, startWidth, startHeight, dx, dy);
+                applyResizeDelta(startPosX, startPosY, startWidth, startHeight, dx, dy, e.shiftKey);
             }
 
             function onMouseUp() {
@@ -214,7 +306,7 @@ export function makeResizable(el, item, kind) {
                 item.height = origHeight;
                 el.style.left = `${item.pos_x}px`;
                 el.style.top = `${item.pos_y}px`;
-                applyItemDimensions(el, item);
+                applyItemDimensions(el, item, kind);
                 if (kind === 'card') {
                     renderConnections();
                 }
@@ -232,7 +324,7 @@ export function makeResizable(el, item, kind) {
                 const dy = (t.clientY - startClientY) / viewport.zoom;
                 if (!moved && dx === 0 && dy === 0) return;
                 moved = true;
-                applyResizeDelta(startPosX, startPosY, startWidth, startHeight, dx, dy);
+                applyResizeDelta(startPosX, startPosY, startWidth, startHeight, dx, dy, e.shiftKey);
             }
 
             function onTouchEnd() {

@@ -94,6 +94,25 @@ export function computeContentBounds() {
         }
     });
 
+    canvas.querySelectorAll('.symbol').forEach(el => {
+        const x = parseFloat(el.style.left);
+        const y = parseFloat(el.style.top);
+        const w = el.offsetWidth || 120;
+        const h = el.offsetHeight || 120;
+        if (Number.isFinite(x) && Number.isFinite(y)) {
+            const rotDeg = parseFloat(el.style.getPropertyValue('--symbol-rotation')) || 0;
+            const rad = (rotDeg * Math.PI) / 180;
+            const cos = Math.abs(Math.cos(rad));
+            const sin = Math.abs(Math.sin(rad));
+            const cx = x + w / 2;
+            const cy = y + h / 2;
+            const halfW = (w / 2) * cos + (h / 2) * sin + 4;
+            const halfH = (w / 2) * sin + (h / 2) * cos + 4;
+            extend(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+            count++;
+        }
+    });
+
     if (count === 0) return null;
 
     // Include sagging yarn curves if rendered.
@@ -177,7 +196,7 @@ export function isAnyContentVisible() {
     const canvas = document.getElementById('canvas');
     if (!board || !canvas) return true;
 
-    const items = canvas.querySelectorAll('.card, .note');
+    const items = canvas.querySelectorAll('.card, .note, .symbol');
     if (items.length === 0) return true;
 
     const rect = board.getBoundingClientRect();
@@ -301,7 +320,7 @@ export function computeNewItemPosition(itemWidth, itemHeight) {
 
     const existing = [];
     if (canvas) {
-        canvas.querySelectorAll('.card, .note').forEach(el => {
+        canvas.querySelectorAll('.card, .note, .symbol').forEach(el => {
             const ex = parseFloat(el.style.left);
             const ey = parseFloat(el.style.top);
             if (Number.isFinite(ex) && Number.isFinite(ey)) {
@@ -420,7 +439,10 @@ export function initViewportInteractions(options) {
         }
 
         if (e.touches.length === 1) {
-            if (!allowSingleFingerOnItems && (e.target.closest('.card') || e.target.closest('.note'))) {
+            if (
+                !allowSingleFingerOnItems &&
+                (e.target.closest('.card') || e.target.closest('.note') || e.target.closest('.symbol'))
+            ) {
                 return;
             }
             e.preventDefault();

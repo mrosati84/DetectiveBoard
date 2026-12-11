@@ -7,10 +7,16 @@ export function getItemZIndex(item) {
     return Number.isFinite(z) ? z : 0;
 }
 
+function kindRank(kind) {
+    if (kind === 'note') return 0;
+    if (kind === 'card') return 1;
+    return 2;
+}
+
 export function compareStackEntries(zA, kindA, idA, zB, kindB, idB) {
     if (zA !== zB) return zA - zB;
-    const rankA = kindA === 'note' ? 0 : 1;
-    const rankB = kindB === 'note' ? 0 : 1;
+    const rankA = kindRank(kindA);
+    const rankB = kindRank(kindB);
     if (rankA !== rankB) return rankA - rankB;
     return (Number(idA) || 0) - (Number(idB) || 0);
 }
@@ -30,9 +36,12 @@ export function insertCanvasItemInOrder(el, item, kind) {
 
     for (let child = canvas.firstElementChild; child; child = child.nextElementSibling) {
         if (child === el) continue;
-        if (!child.classList.contains('card') && !child.classList.contains('note')) continue;
+        if (!child.classList.contains('card') && !child.classList.contains('note') && !child.classList.contains('symbol')) continue;
         const childZ = Number(child.dataset.zIndex) || 0;
-        const childKind = child.dataset.stackKind || (child.classList.contains('note') ? 'note' : 'card');
+        const childKind = child.dataset.stackKind || (
+            child.classList.contains('note') ? 'note'
+                : (child.classList.contains('symbol') ? 'symbol' : 'card')
+        );
         const childId = Number(child.dataset.id) || 0;
         if (compareStackEntries(childZ, childKind, childId, itemZ, kind, item.id) > 0) {
             anchor = child;
@@ -63,6 +72,7 @@ export function getBoardStackSummary() {
     };
     state.cards.forEach(inspect);
     state.notes.forEach(inspect);
+    state.symbols.forEach(inspect);
     return { maxZ, topCount };
 }
 
@@ -87,9 +97,11 @@ export function bringItemsToFront(entries) {
 
     const groupCardIds = new Set();
     const groupNoteIds = new Set();
+    const groupSymbolIds = new Set();
     entries.forEach(entry => {
         if (entry.kind === 'card') groupCardIds.add(entry.item.id);
-        else groupNoteIds.add(entry.item.id);
+        else if (entry.kind === 'note') groupNoteIds.add(entry.item.id);
+        else groupSymbolIds.add(entry.item.id);
     });
 
     const sorted = entries.slice().sort((a, b) => compareStackEntries(
@@ -110,6 +122,13 @@ export function bringItemsToFront(entries) {
         if (!groupNoteIds.has(n.id)) {
             nonGroupCount += 1;
             const z = getItemZIndex(n);
+            if (z > maxNonGroupZ) maxNonGroupZ = z;
+        }
+    });
+    state.symbols.forEach(s => {
+        if (!groupSymbolIds.has(s.id)) {
+            nonGroupCount += 1;
+            const z = getItemZIndex(s);
             if (z > maxNonGroupZ) maxNonGroupZ = z;
         }
     });

@@ -11,7 +11,7 @@ let hoveredYarnGroup = null;
 
 export function isSpotlightSuppressed() {
     const board = document.getElementById('board');
-    return state.isDraggingItem || state.isResizingItem || state.isPanning || (board && board.classList.contains('panning'));
+    return state.isDraggingItem || state.isResizingItem || state.isRotatingItem || state.isPanning || (board && board.classList.contains('panning'));
 }
 
 export function clearYarnSpotlight() {

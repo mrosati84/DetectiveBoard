@@ -11,6 +11,7 @@ import {
 import { areConnected, renderConnections } from './yarn.js';
 import { addCard, updateCardElement, closeEditPanel } from './cards.js';
 import { addNote } from './notes.js';
+import { addSymbol, applySymbolAppearance, normalizeRotation } from './symbols.js';
 import { applyItemDimensions } from './resize.js';
 import { updateToolbar } from './selection.js';
 import {
@@ -264,6 +265,24 @@ function applyRemoteBatchPositions(payload) {
         });
     }
 
+    if (Array.isArray(payload.symbols)) {
+        payload.symbols.forEach(entry => {
+            if (!entry || entry.id == null) return;
+            const sym = state.symbols.find(s => s.id === entry.id);
+            if (!sym || !sym.el || sym.el.classList.contains('dragging') || sym.el.classList.contains('resizing') || sym.el.classList.contains('rotating')) return;
+            if (typeof entry.pos_x === 'number' && typeof entry.pos_y === 'number') {
+                sym.pos_x = entry.pos_x;
+                sym.pos_y = entry.pos_y;
+                sym.el.style.left = sym.pos_x + 'px';
+                sym.el.style.top = sym.pos_y + 'px';
+            }
+            if (typeof entry.z_index === 'number') {
+                sym.z_index = entry.z_index;
+                toReorder.push({ el: sym.el, item: sym, kind: 'symbol' });
+            }
+        });
+    }
+
     if (toReorder.length > 0) {
         toReorder.sort((a, b) => compareStackEntries(
             getItemZIndex(a.item), a.kind, a.item.id,
@@ -382,6 +401,54 @@ export function initRealtimeSync() {
             updateToolbar();
             updateExportButton();
         },
+        'symbol:created': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId || !payload.symbol) return;
+            if (state.symbols.some(s => s.id === payload.symbol.id)) return;
+            addSymbol(payload.symbol);
+        },
+        'symbol:updated': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId || !payload.symbol) return;
+            const updated = payload.symbol;
+            const sym = state.symbols.find(s => s.id === updated.id);
+            if (!sym) {
+                addSymbol(updated);
+                return;
+            }
+            if (updated.symbol_type) sym.symbol_type = updated.symbol_type;
+            if (updated.color) sym.color = updated.color;
+            if (typeof updated.z_index === 'number') {
+                sym.z_index = updated.z_index;
+            }
+            const isBusy = sym.el.classList.contains('dragging') ||
+                sym.el.classList.contains('resizing') ||
+                sym.el.classList.contains('rotating');
+            if (!isBusy) {
+                if (typeof updated.pos_x === 'number') sym.pos_x = updated.pos_x;
+                if (typeof updated.pos_y === 'number') sym.pos_y = updated.pos_y;
+                if ('width' in updated) sym.width = updated.width ?? null;
+                if ('height' in updated) sym.height = updated.height ?? null;
+                if (typeof updated.rotation === 'number') sym.rotation = normalizeRotation(updated.rotation);
+                sym.el.style.left = sym.pos_x + 'px';
+                sym.el.style.top = sym.pos_y + 'px';
+                if (typeof updated.z_index === 'number') {
+                    insertCanvasItemInOrder(sym.el, sym, 'symbol');
+                }
+            }
+            applySymbolAppearance(sym);
+            if (state.selectedSymbolIds.has(sym.id)) {
+                updateToolbar();
+            }
+        },
+        'symbol:deleted': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const id = payload.symbol_id;
+            const sym = state.symbols.find(s => s.id === id);
+            if (sym && sym.el) sym.el.remove();
+            state.symbols = state.symbols.filter(s => s.id !== id);
+            state.selectedSymbolIds.delete(id);
+            updateToolbar();
+            updateExportButton();
+        },
         'connection:created': (payload) => {
             if (!payload || payload.board_id !== state.currentBoardId || !payload.connection) return;
             const conn = payload.connection;
@@ -475,6 +542,42 @@ export function initRealtimeSync() {
             if ('width' in payload) note.width = payload.width ?? null;
             if ('height' in payload) note.height = payload.height ?? null;
             applyItemDimensions(note.el, note);
+        },
+        'symbol:drag': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const sym = state.symbols.find(s => s.id === payload.symbol_id);
+            if (!sym || !sym.el || sym.el.classList.contains('dragging') || sym.el.classList.contains('resizing')) return;
+            sym.pos_x = payload.pos_x;
+            sym.pos_y = payload.pos_y;
+            sym.el.style.left = sym.pos_x + 'px';
+            sym.el.style.top = sym.pos_y + 'px';
+            if (typeof payload.z_index === 'number') {
+                sym.z_index = payload.z_index;
+                insertCanvasItemInOrder(sym.el, sym, 'symbol');
+            }
+        },
+        'symbol:resize': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const sym = state.symbols.find(s => s.id === payload.symbol_id);
+            if (!sym || !sym.el || sym.el.classList.contains('resizing')) return;
+            if (typeof payload.pos_x === 'number' && typeof payload.pos_y === 'number') {
+                sym.pos_x = payload.pos_x;
+                sym.pos_y = payload.pos_y;
+                sym.el.style.left = sym.pos_x + 'px';
+                sym.el.style.top = sym.pos_y + 'px';
+            }
+            if ('width' in payload) sym.width = payload.width ?? null;
+            if ('height' in payload) sym.height = payload.height ?? null;
+            applyItemDimensions(sym.el, sym, 'symbol');
+        },
+        'symbol:rotate': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const sym = state.symbols.find(s => s.id === payload.symbol_id);
+            if (!sym || !sym.el || sym.el.classList.contains('rotating')) return;
+            if (typeof payload.rotation === 'number') {
+                sym.rotation = normalizeRotation(payload.rotation);
+                sym.el.style.setProperty('--symbol-rotation', `${sym.rotation}deg`);
+            }
         },
         'items:drag': (payload) => {
             applyRemoteBatchPositions(payload);

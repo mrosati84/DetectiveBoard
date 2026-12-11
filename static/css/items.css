@@ -48,7 +48,8 @@
 }
 
 #board.yarn-spotlight .card:not(.spotlight-connected),
-#board.yarn-spotlight .note {
+#board.yarn-spotlight .note,
+#board.yarn-spotlight .symbol {
     filter: brightness(0.48);
 }
 
@@ -331,9 +332,124 @@
 
 .card.selected > .resize-handle::after,
 .note.selected > .resize-handle::after,
+.symbol.selected > .resize-handle::after,
 .card.resizing > .resize-handle::after,
-.note.resizing > .resize-handle::after {
+.note.resizing > .resize-handle::after,
+.symbol.resizing > .resize-handle::after {
     opacity: 1;
+}
+
+/* ---- Hand-drawn symbols ---- */
+
+.symbol {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    pointer-events: none;
+    user-select: none;
+    z-index: 10;
+    transform-origin: center center;
+    transform: rotate(var(--symbol-rotation, 0deg));
+    filter: brightness(1);
+    transition: filter 160ms ease;
+}
+
+.symbol-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.symbol .symbol-hit-layer path {
+    cursor: grab;
+    pointer-events: visibleStroke;
+}
+
+.symbol.dragging .symbol-hit-layer path {
+    cursor: grabbing;
+}
+
+.symbol.symbol-readonly,
+.symbol.symbol-readonly .symbol-hit-layer path {
+    cursor: default !important;
+    pointer-events: none;
+}
+
+.symbol.selected {
+    outline: 1.5px dashed rgba(217, 65, 46, 0.78);
+    outline-offset: 2px;
+}
+
+.symbol.dragging {
+    z-index: 40;
+    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
+}
+
+.symbol.resizing,
+.symbol.rotating {
+    transition: none;
+    z-index: 40;
+}
+
+.symbol > .resize-handle {
+    pointer-events: auto;
+}
+
+.rotate-handle {
+    position: absolute;
+    top: -28px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--hud-bg-solid);
+    border: 2px solid #d9412e;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    cursor: grab;
+    opacity: 0;
+    z-index: 6;
+    touch-action: none;
+    transition: opacity 0.15s ease, background 0.12s ease;
+}
+
+.rotate-handle::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%);
+    width: 2px;
+    height: 10px;
+    background: rgba(217, 65, 46, 0.85);
+    pointer-events: none;
+}
+
+.rotate-handle::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #f5e6c8;
+    pointer-events: none;
+}
+
+.symbol.selected > .rotate-handle,
+.symbol.rotating > .rotate-handle {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.symbol.rotating > .rotate-handle {
+    cursor: grabbing;
+    background: #d9412e;
 }
 
 @media (pointer: coarse) {
@@ -380,6 +496,12 @@
     .resize-se::after {
         bottom: 7px;
         right: 7px;
+    }
+
+    .rotate-handle {
+        width: 26px;
+        height: 26px;
+        top: -34px;
     }
 }
 

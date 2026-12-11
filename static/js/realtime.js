@@ -11,13 +11,19 @@ const BOARD_EVENTS = [
     'note:created',
     'note:updated',
     'note:deleted',
+    'symbol:created',
+    'symbol:updated',
+    'symbol:deleted',
     'connection:created',
     'connection:deleted',
     'board:renamed',
     'card:drag',
     'note:drag',
+    'symbol:drag',
     'card:resize',
     'note:resize',
+    'symbol:resize',
+    'symbol:rotate',
     'items:drag',
     'items:positions',
     'presence:update',
@@ -53,6 +59,18 @@ let cardResizeTimer = null;
 let lastNoteResizeEmit = 0;
 let pendingNoteResize = null;
 let noteResizeTimer = null;
+
+let lastSymbolDragEmit = 0;
+let pendingSymbolDrag = null;
+let symbolDragTimer = null;
+
+let lastSymbolResizeEmit = 0;
+let pendingSymbolResize = null;
+let symbolResizeTimer = null;
+
+let lastSymbolRotateEmit = 0;
+let pendingSymbolRotate = null;
+let symbolRotateTimer = null;
 
 let lastCursorEmit = 0;
 let pendingCursorMove = null;
@@ -117,6 +135,21 @@ function clearDragTimers() {
         noteResizeTimer = null;
     }
     pendingNoteResize = null;
+    if (symbolDragTimer) {
+        clearTimeout(symbolDragTimer);
+        symbolDragTimer = null;
+    }
+    pendingSymbolDrag = null;
+    if (symbolResizeTimer) {
+        clearTimeout(symbolResizeTimer);
+        symbolResizeTimer = null;
+    }
+    pendingSymbolResize = null;
+    if (symbolRotateTimer) {
+        clearTimeout(symbolRotateTimer);
+        symbolRotateTimer = null;
+    }
+    pendingSymbolRotate = null;
     clearCursorTimer();
 }
 
@@ -264,15 +297,17 @@ export function emitNoteDrag(boardId, noteId, posX, posY, zIndex) {
     }
 }
 
-export function emitItemsDrag(boardId, cardsList, notesList) {
+export function emitItemsDrag(boardId, cardsList, notesList, symbolsList) {
     if (!socket || !socket.connected || boardId == null) return;
     const cardsPayload = Array.isArray(cardsList) ? cardsList : [];
     const notesPayload = Array.isArray(notesList) ? notesList : [];
-    if (cardsPayload.length === 0 && notesPayload.length === 0) return;
+    const symbolsPayload = Array.isArray(symbolsList) ? symbolsList : [];
+    if (cardsPayload.length === 0 && notesPayload.length === 0 && symbolsPayload.length === 0) return;
     const payload = {
         board_id: boardId,
         cards: cardsPayload,
         notes: notesPayload,
+        symbols: symbolsPayload,
     };
     const now = Date.now();
     const elapsed = now - lastItemsDragEmit;
@@ -404,6 +439,109 @@ export function emitNoteResize(boardId, noteId, posX, posY, width, height) {
     }
 }
 
+export function emitSymbolDrag(boardId, symbolId, posX, posY, zIndex) {
+    if (!socket || !socket.connected || boardId == null) return;
+    const payload = {
+        board_id: boardId,
+        symbol_id: symbolId,
+        pos_x: posX,
+        pos_y: posY,
+    };
+    if (typeof zIndex === 'number' && Number.isFinite(zIndex)) {
+        payload.z_index = zIndex;
+    }
+    const now = Date.now();
+    const elapsed = now - lastSymbolDragEmit;
+    if (elapsed >= DRAG_THROTTLE_MS) {
+        lastSymbolDragEmit = now;
+        pendingSymbolDrag = null;
+        if (symbolDragTimer) {
+            clearTimeout(symbolDragTimer);
+            symbolDragTimer = null;
+        }
+        socket.emit('symbol:drag', payload);
+    } else {
+        pendingSymbolDrag = payload;
+        if (!symbolDragTimer) {
+            symbolDragTimer = setTimeout(() => {
+                symbolDragTimer = null;
+                if (pendingSymbolDrag && socket && socket.connected) {
+                    lastSymbolDragEmit = Date.now();
+                    socket.emit('symbol:drag', pendingSymbolDrag);
+                    pendingSymbolDrag = null;
+                }
+            }, DRAG_THROTTLE_MS - elapsed);
+        }
+    }
+}
+
+export function emitSymbolResize(boardId, symbolId, posX, posY, width, height) {
+    if (!socket || !socket.connected || boardId == null) return;
+    const payload = {
+        board_id: boardId,
+        symbol_id: symbolId,
+        pos_x: posX,
+        pos_y: posY,
+        width,
+        height,
+    };
+    const now = Date.now();
+    const elapsed = now - lastSymbolResizeEmit;
+    if (elapsed >= DRAG_THROTTLE_MS) {
+        lastSymbolResizeEmit = now;
+        pendingSymbolResize = null;
+        if (symbolResizeTimer) {
+            clearTimeout(symbolResizeTimer);
+            symbolResizeTimer = null;
+        }
+        socket.emit('symbol:resize', payload);
+    } else {
+        pendingSymbolResize = payload;
+        if (!symbolResizeTimer) {
+            symbolResizeTimer = setTimeout(() => {
+                symbolResizeTimer = null;
+                if (pendingSymbolResize && socket && socket.connected) {
+                    lastSymbolResizeEmit = Date.now();
+                    socket.emit('symbol:resize', pendingSymbolResize);
+                    pendingSymbolResize = null;
+                }
+            }, DRAG_THROTTLE_MS - elapsed);
+        }
+    }
+}
+
+export function emitSymbolRotate(boardId, symbolId, rotation) {
+    if (!socket || !socket.connected || boardId == null) return;
+    const payload = {
+        board_id: boardId,
+        symbol_id: symbolId,
+        rotation,
+    };
+    const now = Date.now();
+    const elapsed = now - lastSymbolRotateEmit;
+    if (elapsed >= DRAG_THROTTLE_MS) {
+        lastSymbolRotateEmit = now;
+        pendingSymbolRotate = null;
+        if (symbolRotateTimer) {
+            clearTimeout(symbolRotateTimer);
+            symbolRotateTimer = null;
+        }
+        socket.emit('symbol:rotate', payload);
+    } else {
+        pendingSymbolRotate = payload;
+        if (!symbolRotateTimer) {
+            symbolRotateTimer = setTimeout(() => {
+                symbolRotateTimer = null;
+                if (pendingSymbolRotate && socket && socket.connected) {
+                    lastSymbolRotateEmit = Date.now();
+                    socket.emit('symbol:rotate', pendingSymbolRotate);
+                    pendingSymbolRotate = null;
+                }
+            }, DRAG_THROTTLE_MS - elapsed);
+        }
+    }
+}
+
 export const realtime = {
     connect,
     disconnect,
@@ -412,8 +550,11 @@ export const realtime = {
     getSocketId,
     emitCardDrag,
     emitNoteDrag,
+    emitSymbolDrag,
     emitCardResize,
     emitNoteResize,
+    emitSymbolResize,
+    emitSymbolRotate,
     emitItemsDrag,
     emitCursorMove,
     on,

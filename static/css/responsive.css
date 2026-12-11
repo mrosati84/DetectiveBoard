@@ -127,7 +127,8 @@
         flex-wrap: nowrap;
         justify-content: center;
         bottom: 12px;
-        width: 184px;
+        width: 274px;
+        max-width: calc(100vw - 20px);
         padding: 6px 8px;
         gap: 6px;
     }
@@ -135,6 +136,18 @@
     .toolbar-btn {
         padding: 6px 10px;
         font-size: 12.5px;
+    }
+
+    #symbol-picker-popover {
+        bottom: 64px;
+        width: 300px;
+        max-width: calc(100vw - 20px);
+        padding: 9px 10px 10px;
+    }
+
+    .symbol-picker-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
     }
 
     #selection-bar {
@@ -157,6 +170,9 @@
     #board::before,
     .card,
     .note,
+    .symbol,
+    .rotate-handle,
+    #symbol-picker-popover,
     #connections-svg .yarn-group,
     #connections-svg .yarn-line,
     .remote-cursor,

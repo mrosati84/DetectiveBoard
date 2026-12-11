@@ -5,6 +5,11 @@ import {
     fitToContent,
     initViewportInteractions,
 } from './viewport.js';
+import {
+    DEFAULT_SYMBOL_COLOR,
+    SYMBOL_DEFAULT_SIZE,
+    createSymbolSvg,
+} from './board/symbol-catalog.js';
 
 let cards = [];
 
@@ -142,7 +147,7 @@ async function initBoard() {
     }
     const data = await res.json();
     cards = data.cards;
-    renderBoardItems(data.cards || [], data.notes || []);
+    renderBoardItems(data.cards || [], data.notes || [], data.symbols || []);
     renderConnections(data.connections, data.cards);
     syncHeaderMetrics();
     fitToContent({ animate: false });
@@ -212,26 +217,55 @@ function createSharedNoteElement(note) {
     return el;
 }
 
-function renderBoardItems(cardsData, notesData) {
+function createSharedSymbolElement(symbol) {
+    const el = document.createElement('div');
+    el.className = 'symbol symbol-readonly';
+    el.style.left = symbol.pos_x + 'px';
+    el.style.top = symbol.pos_y + 'px';
+    const w = symbol.width != null ? symbol.width : SYMBOL_DEFAULT_SIZE;
+    const h = symbol.height != null ? symbol.height : SYMBOL_DEFAULT_SIZE;
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    el.style.color = symbol.color || DEFAULT_SYMBOL_COLOR;
+    const rot = Number.isFinite(Number(symbol.rotation)) ? Number(symbol.rotation) : 0;
+    el.style.setProperty('--symbol-rotation', `${rot}deg`);
+    el.dataset.id = String(symbol.id);
+    el.dataset.symbolType = symbol.symbol_type;
+    el.dataset.stackKind = 'symbol';
+    el.dataset.zIndex = String(Number(symbol.z_index) || 0);
+    el.appendChild(createSymbolSvg(symbol.symbol_type, { interactive: false }));
+    return el;
+}
+
+function sharedKindRank(kind) {
+    if (kind === 'note') return 0;
+    if (kind === 'card') return 1;
+    return 2;
+}
+
+function renderBoardItems(cardsData, notesData, symbolsData = []) {
     const canvas = document.getElementById('canvas');
     const svg = document.getElementById('connections-svg');
     const items = [
         ...cardsData.map(card => ({ kind: 'card', item: card })),
         ...notesData.map(note => ({ kind: 'note', item: note })),
+        ...symbolsData.map(symbol => ({ kind: 'symbol', item: symbol })),
     ];
     items.sort((a, b) => {
         const zA = Number(a.item.z_index) || 0;
         const zB = Number(b.item.z_index) || 0;
         if (zA !== zB) return zA - zB;
-        const rankA = a.kind === 'note' ? 0 : 1;
-        const rankB = b.kind === 'note' ? 0 : 1;
+        const rankA = sharedKindRank(a.kind);
+        const rankB = sharedKindRank(b.kind);
         if (rankA !== rankB) return rankA - rankB;
         return (Number(a.item.id) || 0) - (Number(b.item.id) || 0);
     });
     items.forEach(entry => {
         const el = entry.kind === 'card'
             ? createSharedCardElement(entry.item)
-            : createSharedNoteElement(entry.item);
+            : (entry.kind === 'note'
+                ? createSharedNoteElement(entry.item)
+                : createSharedSymbolElement(entry.item));
         if (svg && svg.parentNode === canvas) {
             canvas.insertBefore(el, svg);
         } else {

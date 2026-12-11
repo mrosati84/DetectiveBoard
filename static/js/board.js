@@ -31,6 +31,15 @@ import {
     onCreateNote,
 } from './board/notes.js';
 import {
+    initSymbolPicker,
+    toggleSymbolPopover,
+    closeSymbolPopover,
+    isSymbolPopoverOpen,
+    selectActiveSymbolColor,
+    recolorSelectedSymbols,
+    addSymbol,
+} from './board/symbols.js';
+import {
     deselectAll,
     updateToolbar,
     editSelectedCard,
@@ -110,8 +119,17 @@ const BOARD_ACTIONS = {
     'disconnect-cards': () => disconnectCards(),
     'delete-selected': () => deleteSelected(),
     'deselect-all': () => deselectAll(),
-    'open-card-modal': () => openModal(),
-    'open-note-modal': () => openNoteModal(),
+    'open-card-modal': () => { closeSymbolPopover(); openModal(); },
+    'open-note-modal': () => { closeSymbolPopover(); openNoteModal(); },
+    'toggle-symbol-popover': (e) => { e.stopPropagation(); toggleSymbolPopover(); },
+    'select-symbol-color': (e) => {
+        const btn = e.target.closest('[data-color]');
+        if (btn) selectActiveSymbolColor(btn.dataset.color);
+    },
+    'recolor-selected-symbols': (e) => {
+        const btn = e.target.closest('[data-color]');
+        if (btn) recolorSelectedSymbols(btn.dataset.color);
+    },
     'close-edit-panel': () => closeEditPanel(),
     'delete-editing-card': () => deleteEditingCard(),
     'close-card-modal': () => closeModal(),
@@ -130,6 +148,7 @@ const BOARD_ACTIONS = {
 document.addEventListener('DOMContentLoaded', () => {
     initRealtimeSync();
     initExport();
+    initSymbolPicker();
     checkAuth();
 
     document.addEventListener('click', (e) => {
@@ -245,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Delete' || e.key === 'Del') {
-            if (state.selectedCardIds.size > 0 || state.selectedNoteIds.size > 0) {
+            if (state.selectedCardIds.size > 0 || state.selectedNoteIds.size > 0 || state.selectedSymbolIds.size > 0) {
                 deleteSelected();
             }
         }
@@ -253,6 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
             closeMenu();
             closeModal();
             closeNoteModal();
+            closeSymbolPopover();
             closeEditPanel();
             closeLoginModal();
             closeRegisterModal();
@@ -276,6 +296,17 @@ document.addEventListener('DOMContentLoaded', () => {
             const actionsWrap = document.getElementById('header-board-actions');
             if (actionsWrap && !actionsWrap.contains(e.target)) {
                 closeBoardActionsOverflow();
+            }
+        }
+        if (isSymbolPopoverOpen()) {
+            const popover = document.getElementById('symbol-picker-popover');
+            const triggerBtn = document.getElementById('add-symbol-btn');
+            if (
+                popover &&
+                !popover.contains(e.target) &&
+                (!triggerBtn || !triggerBtn.contains(e.target))
+            ) {
+                closeSymbolPopover();
             }
         }
     });
@@ -522,6 +553,7 @@ export async function loadBoard(boardId) {
     const stackedItems = [
         ...(data.cards || []).map(card => ({ kind: 'card', item: card })),
         ...(data.notes || []).map(note => ({ kind: 'note', item: note })),
+        ...(data.symbols || []).map(symbol => ({ kind: 'symbol', item: symbol })),
     ];
     stackedItems.sort((a, b) => compareStackEntries(
         getItemZIndex(a.item), a.kind, a.item.id,
@@ -530,8 +562,10 @@ export async function loadBoard(boardId) {
     stackedItems.forEach(entry => {
         if (entry.kind === 'card') {
             addCard(entry.item);
-        } else {
+        } else if (entry.kind === 'note') {
             addNote(entry.item);
+        } else {
+            addSymbol(entry.item);
         }
     });
     renderConnections();
@@ -554,13 +588,17 @@ export function clearBoard() {
     clearYarnSpotlight();
     clearRemoteCursors();
     clearPresenceBar();
+    closeSymbolPopover();
     document.querySelectorAll('.card').forEach(el => el.remove());
     document.querySelectorAll('.note').forEach(el => el.remove());
+    document.querySelectorAll('.symbol').forEach(el => el.remove());
     document.getElementById('connections-svg').innerHTML = '';
     state.selectedCardIds.clear();
     state.selectedNoteIds.clear();
+    state.selectedSymbolIds.clear();
     state.cards = [];
     state.notes = [];
+    state.symbols = [];
     state.connections = [];
     state.currentBoardShareToken = null;
     state.currentBoardIsOwner = false;
