@@ -1,279 +1,50 @@
-/* ---- Note creation modal ---- */
+/* ---- Shared Modal Base ---- */
 
-#note-modal-overlay {
+.modal-overlay {
     display: none;
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    inset: 0;
     background: rgba(0, 0, 0, 0.55);
-    z-index: 300;
-    align-items: center;
-    justify-content: center;
-}
-
-#note-modal-overlay.open {
-    display: flex;
-}
-
-#note-modal {
-    background: #fef9c3;
-    border-radius: 8px;
-    padding: 26px 28px;
-    width: 320px;
-    max-width: 94vw;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-    border-top: 4px solid #d4a800;
-}
-
-#note-modal h2 {
-    margin-bottom: 18px;
-    font-size: 24px;
-    color: #2a1500;
-    font-family: 'Caveat', cursive;
-    font-weight: 600;
-}
-
-#note-content {
-    font-family: 'Caveat', cursive;
-    font-size: 17px;
-    height: 100px;
-    background: rgba(255, 255, 255, 0.5);
-}
-
-
-/* ---- Auth Modals ---- */
-
-#login-modal-overlay,
-#register-modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.6);
-    z-index: 500;
-    align-items: center;
-    justify-content: center;
-}
-
-#login-modal-overlay.open,
-#register-modal-overlay.open {
-    display: flex;
-}
-
-#login-modal,
-#register-modal {
-    background: #fffef5;
-    border-radius: 8px;
-    padding: 28px 30px 22px;
-    width: 360px;
-    max-width: 94vw;
-    box-shadow: 0 12px 44px rgba(0, 0, 0, 0.55);
-}
-
-#login-modal h2,
-#register-modal h2 {
-    margin-bottom: 20px;
-    font-size: 18px;
-    color: #2a1500;
-}
-
-.auth-error {
-    color: #cc2200;
-    font-size: 12px;
-    min-height: 16px;
-    margin-bottom: 4px;
-}
-
-.form-error {
-    color: #cc2200;
-    font-size: 12px;
-    min-height: 16px;
-    margin-top: 4px;
-}
-
-.auth-switch {
-    margin-top: 14px;
-    font-size: 12px;
-    color: #666;
-    text-align: center;
-}
-
-.auth-switch a {
-    color: #8b3a0a;
-    text-decoration: none;
-}
-
-.auth-switch a:hover {
-    text-decoration: underline;
-}
-
-
-/* ---- Help Modal ---- */
-
-#help-modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.6);
-    z-index: 400;
+    z-index: 600;
     align-items: center;
     justify-content: center;
     padding: 16px;
     box-sizing: border-box;
 }
 
-#help-modal-overlay.open {
+.modal-overlay.open {
     display: flex;
 }
 
-#help-modal {
-    background: #fffef5;
-    border-radius: 10px;
-    width: 520px;
-    max-width: 100%;
-    max-height: 88vh;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
-}
-
-#help-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 20px 24px 16px;
-    border-bottom: 1px solid #e8dfc8;
-    flex-shrink: 0;
-}
-
-#help-modal-header h2 {
-    font-size: 17px;
-    color: #2a1500;
-    margin: 0;
-}
-
-#help-modal-close {
-    background: none;
-    border: none;
-    font-size: 24px;
-    cursor: pointer;
-    color: #888;
-    line-height: 1;
-    padding: 0 4px;
-    border-radius: 3px;
-    transition: color 0.12s;
-    flex-shrink: 0;
-}
-
-#help-modal-close:hover {
-    color: #333;
-}
-
-#help-modal-body {
-    overflow-y: auto;
-    padding: 18px 24px 24px;
-    flex: 1;
-}
-
-.help-section {
-    margin-bottom: 20px;
-}
-
-.help-section:last-child {
-    margin-bottom: 0;
-}
-
-.help-section h3 {
-    font-size: 13px;
-    font-weight: bold;
-    color: #5a2d00;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin-bottom: 8px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid #e8dfc8;
-}
-
-.help-section ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.help-section li {
-    font-size: 13px;
-    color: #3a2000;
-    line-height: 1.5;
-    padding-left: 12px;
-    position: relative;
-}
-
-.help-section li::before {
-    content: "›";
-    position: absolute;
-    left: 0;
-    color: #8b3a0a;
-    font-weight: bold;
-}
-
-.help-section kbd {
-    display: inline-block;
-    padding: 1px 6px;
-    background: #f0ebe0;
-    border: 1px solid #c8b898;
-    border-bottom-width: 2px;
-    border-radius: 3px;
-    font-size: 11px;
-    font-family: monospace;
-    color: #3a2000;
-    white-space: nowrap;
-}
-
-/* ---- Edit Panel ---- */
-
-#edit-panel {
-    position: fixed;
-    top: calc(var(--top-bar-offset) + 57px);
-    right: -420px;
-    width: 340px;
-    max-width: calc(100vw - 40px);
+.modal {
     background: #fffef5;
     border-radius: 8px;
-    padding: 20px 22px 22px;
-    box-shadow: -3px 4px 24px rgba(0, 0, 0, 0.4);
-    z-index: 250;
-    transition: right 0.28s ease;
-    max-height: calc(100dvh - var(--top-bar-offset) - 73px);
-    overflow-y: auto;
+    padding: 26px 28px 24px;
+    width: 380px;
+    max-width: 94vw;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
-#edit-panel.open {
-    right: 20px;
-}
-
-#edit-panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+.modal h2 {
     margin-bottom: 18px;
-}
-
-#edit-panel-header h2 {
-    font-size: 17px;
+    font-size: 18px;
     color: #2a1500;
 }
 
-#edit-panel-close {
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.modal-header h2 {
+    font-size: 17px;
+    color: #2a1500;
+    margin: 0;
+}
+
+.modal-close {
     background: none;
     border: none;
     font-size: 22px;
@@ -283,45 +54,15 @@
     padding: 0 4px;
     border-radius: 3px;
     transition: color 0.12s;
+    flex-shrink: 0;
 }
 
-#edit-panel-close:hover {
+.modal-close:hover {
     color: #333;
 }
 
-/* ---- Modal ---- */
 
-#modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 300;
-    align-items: center;
-    justify-content: center;
-}
-
-#modal-overlay.open {
-    display: flex;
-}
-
-#modal {
-    background: #fffef5;
-    border-radius: 8px;
-    padding: 26px 28px;
-    width: 380px;
-    max-width: 94vw;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-}
-
-#modal h2 {
-    margin-bottom: 18px;
-    font-size: 18px;
-    color: #2a1500;
-}
+/* ---- Shared Form & Button Controls ---- */
 
 .form-group {
     margin-bottom: 14px;
@@ -433,49 +174,229 @@
     background: #a93226;
 }
 
-
-/* ---- Share modal ---- */
-
-#share-modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 300;
-    align-items: center;
-    justify-content: center;
+.btn-small {
+    padding: 4px 10px;
+    font-size: 12px;
 }
 
-#share-modal-overlay.open {
+.auth-error {
+    color: #cc2200;
+    font-size: 12px;
+    min-height: 16px;
+    margin-bottom: 4px;
+}
+
+.form-error {
+    color: #cc2200;
+    font-size: 12px;
+    min-height: 16px;
+    margin-top: 4px;
+}
+
+.form-success {
+    background: #e6f4ea;
+    border: 1px solid #a8d5b5;
+    color: #1e5631;
+    border-radius: 5px;
+    padding: 10px 12px;
+    font-size: 13px;
+    margin-bottom: 12px;
+    line-height: 1.4;
+}
+
+.form-success a {
+    color: #144224;
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+
+/* ---- Note creation modal ---- */
+
+#note-modal {
+    background: #fef9c3;
+    padding: 26px 28px;
+    width: 320px;
+    border-top: 4px solid #d4a800;
+}
+
+#note-modal h2 {
+    font-size: 24px;
+    font-family: 'Caveat', cursive;
+    font-weight: 600;
+}
+
+#note-content {
+    font-family: 'Caveat', cursive;
+    font-size: 17px;
+    height: 100px;
+    background: rgba(255, 255, 255, 0.5);
+}
+
+
+/* ---- Auth Modals ---- */
+
+#login-modal-overlay,
+#register-modal-overlay {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+#login-modal,
+#register-modal {
+    padding: 28px 30px 22px;
+    width: 360px;
+    box-shadow: 0 12px 44px rgba(0, 0, 0, 0.55);
+}
+
+#login-modal h2,
+#register-modal h2 {
+    margin-bottom: 20px;
+}
+
+.auth-switch {
+    margin-top: 14px;
+    font-size: 12px;
+    color: #666;
+    text-align: center;
+}
+
+.auth-switch a {
+    color: #8b3a0a;
+    text-decoration: none;
+}
+
+.auth-switch a:hover {
+    text-decoration: underline;
+}
+
+
+/* ---- Help Modal ---- */
+
+#help-modal-overlay {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+#help-modal {
+    border-radius: 10px;
+    padding: 0;
+    width: 520px;
+    max-width: 100%;
+    max-height: 88vh;
     display: flex;
+    flex-direction: column;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
 }
 
-#share-modal {
+#help-modal-header {
+    padding: 20px 24px 16px;
+    margin-bottom: 0;
+    border-bottom: 1px solid #e8dfc8;
+    flex-shrink: 0;
+}
+
+#help-modal-close {
+    font-size: 24px;
+}
+
+#help-modal-body {
+    overflow-y: auto;
+    padding: 18px 24px 24px;
+    flex: 1;
+}
+
+.help-section {
+    margin-bottom: 20px;
+}
+
+.help-section:last-child {
+    margin-bottom: 0;
+}
+
+.help-section h3 {
+    font-size: 13px;
+    font-weight: bold;
+    color: #5a2d00;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #e8dfc8;
+}
+
+.help-section ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.help-section li {
+    font-size: 13px;
+    color: #3a2000;
+    line-height: 1.5;
+    padding-left: 12px;
+    position: relative;
+}
+
+.help-section li::before {
+    content: "›";
+    position: absolute;
+    left: 0;
+    color: #8b3a0a;
+    font-weight: bold;
+}
+
+.help-section kbd {
+    display: inline-block;
+    padding: 1px 6px;
+    background: #f0ebe0;
+    border: 1px solid #c8b898;
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-family: monospace;
+    color: #3a2000;
+    white-space: nowrap;
+}
+
+
+/* ---- Edit Panel ---- */
+
+#edit-panel {
+    position: fixed;
+    top: calc(var(--top-bar-offset) + 57px);
+    right: -420px;
+    width: 340px;
+    max-width: calc(100vw - 40px);
     background: #fffef5;
     border-radius: 8px;
-    padding: 26px 28px 24px;
-    width: 420px;
-    max-width: 94vw;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    padding: 20px 22px 22px;
+    box-shadow: -3px 4px 24px rgba(0, 0, 0, 0.4);
+    z-index: 250;
+    transition: right 0.28s ease;
+    max-height: calc(100dvh - var(--top-bar-offset) - 73px);
+    overflow-y: auto;
 }
 
-#share-modal-header {
+#edit-panel.open {
+    right: 20px;
+}
+
+#edit-panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: 18px;
 }
 
-#share-modal-header h2 {
+#edit-panel-header h2 {
     font-size: 17px;
     color: #2a1500;
-    margin: 0;
 }
 
-#share-modal-close {
+#edit-panel-close {
     background: none;
     border: none;
     font-size: 22px;
@@ -487,8 +408,19 @@
     transition: color 0.12s;
 }
 
-#share-modal-close:hover {
+#edit-panel-close:hover {
     color: #333;
+}
+
+
+/* ---- Share modal ---- */
+
+#share-modal {
+    width: 420px;
+}
+
+#share-modal-header {
+    margin-bottom: 12px;
 }
 
 #share-modal-desc {
@@ -538,144 +470,9 @@
 }
 
 
-/* ---- Export modal ---- */
+/* ---- Export & Feedback modals ---- */
 
-#export-modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 300;
-    align-items: center;
-    justify-content: center;
-}
-
-#export-modal-overlay.open {
-    display: flex;
-}
-
-#export-modal {
-    background: #fffef5;
-    border-radius: 8px;
-    padding: 26px 28px 24px;
-    width: 380px;
-    max-width: 94vw;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-}
-
-#export-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 16px;
-}
-
-#export-modal-header h2 {
-    font-size: 17px;
-    color: #2a1500;
-    margin: 0;
-}
-
-#export-modal-close {
-    background: none;
-    border: none;
-    font-size: 22px;
-    cursor: pointer;
-    color: #888;
-    line-height: 1;
-    padding: 0 4px;
-    border-radius: 3px;
-    transition: color 0.12s;
-}
-
-#export-modal-close:hover {
-    color: #333;
-}
-
-.export-format-group {
-    display: flex;
-    gap: 18px;
-    align-items: center;
-    margin-top: 2px;
-}
-
-.export-format-group label {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 13px;
-    font-weight: normal;
-    text-transform: none;
-    letter-spacing: 0;
-    color: #3a2000;
-    cursor: pointer;
-}
-
-#export-download-btn:disabled {
-    opacity: 0.6;
-    cursor: progress;
-}
-
-/* ---- Feedback modal ---- */
-
-#feedback-modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 300;
-    align-items: center;
-    justify-content: center;
-}
-
-#feedback-modal-overlay.open {
-    display: flex;
-}
-
-#feedback-modal {
-    background: #fffef5;
-    border-radius: 8px;
-    padding: 26px 28px 24px;
-    width: 440px;
-    max-width: 94vw;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-}
-
-#feedback-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 16px;
-}
-
-#feedback-modal-header h2 {
-    font-size: 17px;
-    color: #2a1500;
-    margin: 0;
-}
-
-#feedback-modal-close {
-    background: none;
-    border: none;
-    font-size: 22px;
-    cursor: pointer;
-    color: #888;
-    line-height: 1;
-    padding: 0 4px;
-    border-radius: 3px;
-    transition: color 0.12s;
-}
-
-#feedback-modal-close:hover {
-    color: #333;
-}
-
+.export-format-group,
 .feedback-type-group {
     display: flex;
     gap: 18px;
@@ -683,6 +480,7 @@
     margin-top: 2px;
 }
 
+.export-format-group label,
 .feedback-type-group label {
     display: flex;
     align-items: center;
@@ -695,85 +493,27 @@
     cursor: pointer;
 }
 
-.form-success {
-    background: #e6f4ea;
-    border: 1px solid #a8d5b5;
-    color: #1e5631;
-    border-radius: 5px;
-    padding: 10px 12px;
-    font-size: 13px;
-    margin-bottom: 12px;
-    line-height: 1.4;
+#feedback-modal {
+    width: 440px;
 }
 
-.form-success a {
-    color: #144224;
-    font-weight: bold;
-    text-decoration: underline;
-}
-
+#export-download-btn:disabled,
 #feedback-submit-btn:disabled {
     opacity: 0.6;
     cursor: progress;
 }
 
+
 /* ---- Collaborators modal ---- */
 
-#collaborators-modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 300;
-    align-items: center;
-    justify-content: center;
-}
-
-#collaborators-modal-overlay.open {
-    display: flex;
-}
-
 #collaborators-modal {
-    background: #fffef5;
-    border-radius: 8px;
-    padding: 26px 28px 24px;
     width: 460px;
-    max-width: 94vw;
     max-height: 85vh;
     overflow-y: auto;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
 #collaborators-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     margin-bottom: 10px;
-}
-
-#collaborators-modal-header h2 {
-    font-size: 17px;
-    color: #2a1500;
-    margin: 0;
-}
-
-#collaborators-modal-close {
-    background: none;
-    border: none;
-    font-size: 22px;
-    cursor: pointer;
-    color: #888;
-    line-height: 1;
-    padding: 0 4px;
-    border-radius: 3px;
-    transition: color 0.12s;
-}
-
-#collaborators-modal-close:hover {
-    color: #333;
 }
 
 #collaborators-modal-desc {
@@ -878,11 +618,6 @@
     letter-spacing: 0.04em;
     color: #5c4028;
     margin: 0;
-}
-
-.btn-small {
-    padding: 4px 10px;
-    font-size: 12px;
 }
 
 #collaborators-list {
