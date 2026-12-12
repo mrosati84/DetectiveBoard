@@ -1,4 +1,5 @@
 {% extends 'site_base.html' %}
+{% from 'partials/_icons.html' import icon %}
 
 {% block title %}Detective Board Maker – Free Online Evidence Board with Red String | DetectiveBoard{% endblock %}
 
@@ -115,22 +116,22 @@
         <h2 class="section-heading">A detective board for anyone with a mystery to untangle</h2>
         <ul id="audience-grid">
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">&#128269;</span>
+                <span class="audience-icon" aria-hidden="true">{{ icon('search', 28) }}</span>
                 <h3>True crime fans</h3>
                 <p>Build a suspect board for the case you can&rsquo;t stop thinking about: suspects, timelines and theories in one place.</p>
             </li>
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">&#9997;&#65039;</span>
+                <span class="audience-icon" aria-hidden="true">{{ icon('pen', 28) }}</span>
                 <h3>Writers</h3>
                 <p>Plot twists, character arcs and red herrings &mdash; see how your story fits together.</p>
             </li>
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">&#127922;</span>
+                <span class="audience-icon" aria-hidden="true">{{ icon('dice', 28) }}</span>
                 <h3>Game masters</h3>
                 <p>An investigation board for NPCs, factions and secrets, kept straight across every session.</p>
             </li>
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">&#128218;</span>
+                <span class="audience-icon" aria-hidden="true">{{ icon('book-open', 28) }}</span>
                 <h3>Students</h3>
                 <p>Turn a messy topic into an evidence board of people, events and causes.</p>
             </li>

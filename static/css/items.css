@@ -509,6 +509,9 @@
 /* ---- Shared badge (view-only indicator) ---- */
 
 #shared-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 12px;
     color: #a0c8a8;
     background: rgba(26, 92, 42, 0.3);

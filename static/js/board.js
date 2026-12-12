@@ -1,6 +1,7 @@
 // Board lifecycle, left menu / board CRUD, UI action wiring, and DOMContentLoaded bootstrap.
 
 import { state, authHeaders, escHtml } from './board/state.js';
+import { iconMarkup } from './board/icons.js';
 import {
     viewport,
     syncHeaderMetrics,
@@ -360,13 +361,13 @@ function renderBoardsList(boardsData) {
             item.dataset.boardId = b.id;
             const collabCount = Number(b.collaborators_count || 0);
             const collabBadgeHtml = collabCount > 0
-                ? `<button type="button" class="board-collab-badge" title="Shared with ${collabCount} collaborator${collabCount === 1 ? '' : 's'} — click to manage">&#128101; ${collabCount}</button>`
+                ? `<button type="button" class="board-collab-badge" title="Shared with ${collabCount} collaborator${collabCount === 1 ? '' : 's'} — click to manage">${iconMarkup('users', 13)} ${collabCount}</button>`
                 : '';
             item.innerHTML = `
                 <span class="board-item-name">${escHtml(b.name)}</span>
                 ${collabBadgeHtml}
-                <button type="button" class="board-rename-btn" title="Rename board">✎</button>
-                <button type="button" class="board-delete-btn" title="Delete board">&times;</button>
+                <button type="button" class="board-rename-btn" title="Rename board" aria-label="Rename board">${iconMarkup('pen', 14)}</button>
+                <button type="button" class="board-delete-btn" title="Delete board" aria-label="Delete board">&times;</button>
             `;
             item.querySelector('.board-item-name').addEventListener('click', () => {
                 document.getElementById('menu').classList.remove('open');

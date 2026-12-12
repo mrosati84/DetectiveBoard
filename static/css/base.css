@@ -40,6 +40,12 @@ body {
     width: 100vw;
 }
 
+.ui-icon {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
 
 /* ---- 404 error page ---- */
 
@@ -68,8 +74,10 @@ body {
 }
 
 #error-icon {
-    font-size: 48px;
+    display: flex;
+    justify-content: center;
     margin-bottom: 16px;
+    color: #2a1500;
     opacity: 0.6;
 }
 

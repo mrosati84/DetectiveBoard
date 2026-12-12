@@ -1,16 +1,17 @@
+{% from 'partials/_icons.html' import icon %}
 <!-- Feedback modal (bug report / feature request) -->
 <div id="feedback-modal-overlay" class="modal-overlay">
     <div id="feedback-modal" class="modal" role="dialog" aria-labelledby="feedback-modal-title">
         <div id="feedback-modal-header" class="modal-header">
-            <h2 id="feedback-modal-title">&#128172; Send Feedback</h2>
+            <h2 id="feedback-modal-title">{{ icon('message', 18) }} Send Feedback</h2>
             <button id="feedback-modal-close" class="modal-close" type="button" data-action="close-feedback-modal" title="Close">&times;</button>
         </div>
         <form id="feedback-form">
             <div class="form-group">
                 <label>Type</label>
                 <div class="feedback-type-group">
-                    <label><input type="radio" name="feedback_type" value="bug" checked> &#128027; Bug report</label>
-                    <label><input type="radio" name="feedback_type" value="feature"> &#128161; Feature request</label>
+                    <label><input type="radio" name="feedback_type" value="bug" checked> {{ icon('bug', 15) }} Bug report</label>
+                    <label><input type="radio" name="feedback_type" value="feature"> {{ icon('lightbulb', 15) }} Feature request</label>
                 </div>
             </div>
             <div class="form-group">

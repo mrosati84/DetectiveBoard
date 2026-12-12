@@ -1,8 +1,9 @@
+{% from 'partials/_icons.html' import icon %}
 <!-- Share modal -->
 <div id="share-modal-overlay" class="modal-overlay">
     <div id="share-modal" class="modal">
         <div id="share-modal-header" class="modal-header">
-            <h2>&#128279; Share Board</h2>
+            <h2>{{ icon('link', 18) }} Share Board</h2>
             <button id="share-modal-close" class="modal-close" type="button" data-action="close-share-modal" title="Close">&times;</button>
         </div>
         <p id="share-modal-desc">Anyone with this link can view the board (read-only).</p>

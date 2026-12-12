@@ -1,11 +1,15 @@
 {% extends 'base.html' %}
+{% from 'partials/_icons.html' import icon %}
 
 {% block title %}DetectiveBoard{% endblock %}
 
 {% block content %}
 <!-- Auth header -->
 <header id="auth-header">
-    <a id="auth-logo" href="/">&#128269; DetectiveBoard</a>
+    <a id="auth-logo" href="/">
+        <img src="/assets/detectiveboard-logo.svg" alt="" width="24" height="24" class="auth-logo-img">
+        <span>DetectiveBoard</span>
+    </a>
     <div id="header-board-actions" class="header-board-actions" style="display:none;">
         <button type="button" id="board-actions-overflow-btn"
             class="header-action-btn header-action-icon-btn board-actions-overflow-btn"
@@ -127,7 +131,7 @@
 
 <!-- Share URL banner (shown when board is shared) -->
 <div id="share-url-banner" style="display:none;">
-    <span id="share-banner-label">&#128279; Shared</span>
+    <span id="share-banner-label">{{ icon('link', 14) }} Shared</span>
     <input type="text" id="share-banner-input" readonly>
     <button type="button" id="share-banner-copy-btn" data-action="copy-share-banner-url">Copy</button>
 </div>

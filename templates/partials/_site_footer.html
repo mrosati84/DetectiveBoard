@@ -1,3 +1,4 @@
+{% from 'partials/_icons.html' import icon %}
 <footer id="home-footer">
     <span>DetectiveBoard</span>
     <nav class="footer-nav" aria-label="Footer">
@@ -5,5 +6,5 @@
         <a href="{{ url_for('content.guides_index') }}">Guides</a>
         <a href="{{ url_for('content.updates_index') }}">Updates</a>
     </nav>
-    <span>Made with &#128269; in &#127470;&#127481; &middot; Free &middot; No ads &middot; No cookies</span>
+    <span>Made with {{ icon('search', 14) }} in Italy &middot; Free &middot; No ads &middot; No cookies</span>
 </footer>

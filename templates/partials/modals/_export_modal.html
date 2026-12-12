@@ -1,8 +1,9 @@
+{% from 'partials/_icons.html' import icon %}
 <!-- Export modal -->
 <div id="export-modal-overlay" class="modal-overlay">
     <div id="export-modal" class="modal" role="dialog" aria-labelledby="export-modal-title">
         <div id="export-modal-header" class="modal-header">
-            <h2 id="export-modal-title">&#128190; Export Board</h2>
+            <h2 id="export-modal-title">{{ icon('export', 18) }} Export Board</h2>
             <button id="export-modal-close" class="modal-close" type="button" data-action="close-export-modal" title="Close">&times;</button>
         </div>
         <form id="export-form">

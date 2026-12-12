@@ -149,12 +149,15 @@
 }
 
 .board-rename-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     background: none;
     border: none;
     color: #c8a86e;
     cursor: pointer;
     font-size: 13px;
-    padding: 2px 5px;
+    padding: 3px 5px;
     border-radius: 3px;
     opacity: 0.55;
     transition: opacity 0.12s;
@@ -223,6 +226,9 @@
 }
 
 .board-collab-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     background: rgba(200, 168, 110, 0.16);
     border: 1px solid rgba(200, 168, 110, 0.35);
     color: #f0d8a8;

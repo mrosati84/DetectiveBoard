@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/_icons.html' import icon %}
 
 {% block title %}{{ page_title|default('Page not found') }} — DetectiveBoard{% endblock %}
 
@@ -6,11 +7,14 @@
 
 {% block content %}
 <header id="auth-header">
-    <a id="auth-logo" href="/">&#128269; DetectiveBoard</a>
+    <a id="auth-logo" href="/">
+        <img src="/assets/detectiveboard-logo.svg" alt="" width="24" height="24" class="auth-logo-img">
+        <span>DetectiveBoard</span>
+    </a>
 </header>
 <div id="error-page">
     <div id="error-content">
-        <div id="error-icon">&#128269;</div>
+        <div id="error-icon">{{ icon('search', 48) }}</div>
         <h1>{{ page_title|default('Page not found') }}</h1>
         <p>{{ page_message|default('The page you are looking for does not exist.') }}</p>
         <a href="/" class="btn-primary">Go to home</a>

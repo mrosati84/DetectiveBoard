@@ -39,6 +39,9 @@
 }
 
 .modal-header h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     font-size: 17px;
     color: #2a1500;
     margin: 0;
@@ -313,6 +316,9 @@
 }
 
 .help-section h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 13px;
     font-weight: bold;
     color: #5a2d00;

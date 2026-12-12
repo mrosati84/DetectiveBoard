@@ -1,13 +1,17 @@
 {% extends 'base.html' %}
+{% from 'partials/_icons.html' import icon %}
 
 {% block title %}DetectiveBoard — Shared Board{% endblock %}
 
 {% block content %}
 <!-- Auth header (read-only) -->
 <header id="auth-header">
-    <a id="auth-logo" href="/">&#128269; DetectiveBoard</a>
+    <a id="auth-logo" href="/">
+        <img src="/assets/detectiveboard-logo.svg" alt="" width="24" height="24" class="auth-logo-img">
+        <span>DetectiveBoard</span>
+    </a>
     <div id="auth-controls">
-        <span id="shared-badge">&#128279; View only</span>
+        <span id="shared-badge">{{ icon('link', 14) }} View only</span>
         <div id="auth-logged-out">
             <button type="button" class="auth-btn" data-action="open-register-modal">Sign up</button>
             <button type="button" class="auth-btn auth-btn-primary" data-action="open-login-modal">Log in</button>

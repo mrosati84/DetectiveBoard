@@ -1,13 +1,14 @@
+{% from 'partials/_icons.html' import icon %}
 <!-- Help modal -->
 <div id="help-modal-overlay" class="modal-overlay">
     <div id="help-modal" class="modal">
         <div id="help-modal-header" class="modal-header">
-            <h2>&#128218; How to use DetectiveBoard</h2>
+            <h2>{{ icon('book-open', 18) }} How to use DetectiveBoard</h2>
             <button id="help-modal-close" class="modal-close" type="button" data-action="close-help-modal" title="Close">&times;</button>
         </div>
         <div id="help-modal-body">
             <section class="help-section">
-                <h3>&#128247; Board navigation</h3>
+                <h3>{{ icon('compass', 16) }} Board navigation</h3>
                 <ul>
                     <li><strong>Zoom:</strong> scroll the mouse wheel over the board</li>
                     <li><strong>Pan:</strong> hold the middle mouse button and drag</li>
@@ -15,7 +16,7 @@
                 </ul>
             </section>
             <section class="help-section">
-                <h3>&#128204; Cards</h3>
+                <h3>{{ icon('pin', 16) }} Cards</h3>
                 <ul>
                     <li><strong>Create:</strong> click <em>Card</em> in the bottom dock, or double-click an empty spot on
                         the board</li>
@@ -30,7 +31,7 @@
                 </ul>
             </section>
             <section class="help-section">
-                <h3>&#128203; Notes</h3>
+                <h3>{{ icon('note', 16) }} Notes</h3>
                 <ul>
                     <li><strong>Create:</strong> click <em>Note</em> in the bottom dock</li>
                     <li><strong>Move:</strong> drag the note to the desired position</li>
@@ -40,7 +41,7 @@
                 </ul>
             </section>
             <section class="help-section">
-                <h3>&#9998; Symbols</h3>
+                <h3>{{ icon('pen', 16) }} Symbols</h3>
                 <ul>
                     <li><strong>Place:</strong> click <em>Symbol</em> in the bottom dock, pick an ink color, and click any hand-drawn symbol to place it on the board</li>
                     <li><strong>Recolor:</strong> select one or more symbols and pick a new color swatch in the floating selection bar</li>
@@ -51,7 +52,7 @@
                 </ul>
             </section>
             <section class="help-section">
-                <h3>&#129513; Connections (red yarn)</h3>
+                <h3>{{ icon('connect', 16) }} Connections (red yarn)</h3>
                 <ul>
                     <li><strong>Connect:</strong> select two cards holding <kbd>Shift</kbd>, then click <em>Connect</em>
                         in the selection bar</li>
@@ -60,7 +61,7 @@
                 </ul>
             </section>
             <section class="help-section">
-                <h3>&#9000; Keyboard shortcuts</h3>
+                <h3>{{ icon('keyboard', 16) }} Keyboard shortcuts</h3>
                 <ul>
                     <li><kbd>Del</kbd> — delete the selected cards, notes, or symbols</li>
                     <li><kbd>Esc</kbd> — close any open panel, popover, or modal</li>
