@@ -697,6 +697,12 @@ def test_existing_asset_is_served(client: FlaskClient) -> None:
     assert resp.status_code == 200
 
 
+def test_cork_pattern_asset_is_served(client: FlaskClient) -> None:
+    resp = client.get("/assets/cork-patterns/cork-500.png")
+    assert resp.status_code == 200
+    assert resp.mimetype == "image/png"
+
+
 def test_unknown_page_is_html_404(client: FlaskClient) -> None:
     resp = client.get("/does-not-exist")
     assert resp.status_code == 404

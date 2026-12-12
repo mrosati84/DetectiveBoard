@@ -3,6 +3,7 @@
 
 export const MIN_ZOOM = 0.15;
 export const MAX_ZOOM = 4;
+export const CORK_TILE_SIZE = 500;
 
 export const viewport = {
     panX: 0,
@@ -260,6 +261,12 @@ export function updateTransform() {
     if (canvas) {
         canvas.style.transform = `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})`;
     }
+    const board = document.getElementById('board');
+    if (board) {
+        const tileSize = CORK_TILE_SIZE * viewport.zoom;
+        board.style.backgroundSize = `${tileSize}px ${tileSize}px`;
+        board.style.backgroundPosition = `${viewport.panX}px ${viewport.panY}px`;
+    }
     const cursorsLayer = document.getElementById('cursors-layer');
     if (cursorsLayer) {
         cursorsLayer.style.setProperty('--canvas-zoom', String(viewport.zoom));
@@ -270,6 +277,7 @@ export function updateTransform() {
 export function fitToContent(options) {
     const animate = Boolean(options && options.animate);
     const canvas = document.getElementById('canvas');
+    const board = document.getElementById('board');
     const prefersReducedMotion =
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -277,8 +285,10 @@ export function fitToContent(options) {
     if (canvas && animate && !prefersReducedMotion) {
         clearTimeout(fitAnimTimer);
         canvas.classList.add('canvas-animating');
+        if (board) board.classList.add('board-animating');
         fitAnimTimer = setTimeout(() => {
             canvas.classList.remove('canvas-animating');
+            if (board) board.classList.remove('board-animating');
         }, 210);
     }
 

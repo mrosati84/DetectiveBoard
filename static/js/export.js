@@ -5,6 +5,7 @@
 // Accesses the vendored libraries via window.htmlToImage and window.jspdf.
 
 import { state, setFormError } from './board/state.js';
+import { CORK_TILE_SIZE } from './viewport.js';
 
 const EXPORT_BG_KEY = 'db_export_include_bg';
 const EXPORT_MARGIN = 48;            // px of empty board around the content
@@ -13,7 +14,7 @@ const EXPORT_MAX_SIDE = 8192;        // px, longest side of the output canvas
 const EXPORT_MAX_AREA = 4096 * 4096; // px², safe canvas area across browsers (iOS Safari)
 const EXPORT_JPEG_QUALITY = 0.92;
 const EXPORT_PDF_MARGIN_MM = 10;
-const EXPORT_CORK_URL = '/assets/cork_background.jpg';
+const EXPORT_CORK_URL = '/assets/cork-patterns/cork-500.png';
 
 let exportInProgress = false;
 
@@ -263,10 +264,14 @@ export function buildExportStage(bounds, includeBg, domScale = 1) {
         backgroundColor: 'transparent',
     });
     if (includeBg) {
+        const tileSize = CORK_TILE_SIZE * domScale;
+        const offsetX = -bounds.x * domScale;
+        const offsetY = -bounds.y * domScale;
         Object.assign(stage.style, {
             backgroundImage: `url('${EXPORT_CORK_URL}')`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
+            backgroundRepeat: 'repeat',
+            backgroundSize: `${tileSize}px ${tileSize}px`,
+            backgroundPosition: `${offsetX}px ${offsetY}px`,
         });
     }
 

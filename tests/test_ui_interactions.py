@@ -2171,3 +2171,37 @@ def test_tall_image_card_resize_does_not_explode(
         assert after_h_img_h == pytest.approx(after_w_img_h + 80, abs=3)
     finally:
         page.context.close()
+
+
+def test_board_cork_pattern_moves_and_scales_with_viewport(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    """The board cork background tiles cork-500.png and tracks pan and zoom in lockstep."""
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        result = page.evaluate(
+            """async () => {
+                const { viewport, updateTransform, CORK_TILE_SIZE } = await import('/static/js/viewport.js');
+                const board = document.getElementById('board');
+                viewport.panX = -145;
+                viewport.panY = 230;
+                viewport.zoom = 1.5;
+                updateTransform();
+                const cs = getComputedStyle(board);
+                return {
+                    tileSize: CORK_TILE_SIZE,
+                    backgroundImage: cs.backgroundImage,
+                    backgroundRepeat: cs.backgroundRepeat,
+                    backgroundPosition: board.style.backgroundPosition,
+                    backgroundSize: board.style.backgroundSize,
+                };
+            }"""
+        )
+        assert "cork-patterns/cork-500.png" in result["backgroundImage"]
+        assert result["backgroundRepeat"] == "repeat"
+        assert result["backgroundPosition"] == "-145px 230px"
+        expected_tile = f"{int(result['tileSize'] * 1.5)}px {int(result['tileSize'] * 1.5)}px"
+        assert result["backgroundSize"] == expected_tile
+    finally:
+        page.context.close()
