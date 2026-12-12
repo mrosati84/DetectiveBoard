@@ -28,3 +28,4 @@ plans/
 .beads/proxieddb/
 *.gate.lock*
 .beads/issues.jsonl
+.beads/tree-state.json
