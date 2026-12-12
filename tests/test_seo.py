@@ -20,6 +20,10 @@ SITE_URL: str = cast("str", app.config["SITE_URL"])
 INDEXABLE_PATHS = [
     "/",
     "/detective-board-template",
+    "/compare",
+    "/ttrpg-detective-board",
+    "/detective-board-for-writers",
+    "/true-crime-detective-board",
     "/guides/",
     "/guides/how-to-make-a-detective-board",
 ]
@@ -164,6 +168,7 @@ def test_public_pages_share_footer_links_and_auth_modals(
     html = client.get(path).get_data(as_text=True)
     assert 'id="home-footer"' in html
     assert 'href="/detective-board-template">Templates</a>' in html
+    assert 'href="/compare">Compare</a>' in html
     assert 'href="/guides/">Guides</a>' in html
     assert 'href="/updates/">Updates</a>' in html
     assert 'id="login-modal-overlay"' in html
@@ -238,6 +243,10 @@ def test_home_faq_structured_data_mirrors_visible_faq(client: FlaskClient) -> No
 def test_home_links_to_content_pages(client: FlaskClient) -> None:
     main = client.get("/").get_data(as_text=True).split("<main>")[1].split("</main>")[0]
     assert 'href="/detective-board-template"' in main
+    assert 'href="/compare"' in main
+    assert 'href="/true-crime-detective-board"' in main
+    assert 'href="/detective-board-for-writers"' in main
+    assert 'href="/ttrpg-detective-board"' in main
     assert 'href="/guides/how-to-make-a-detective-board"' in main
 
 
@@ -434,3 +443,69 @@ def test_update_detail_declares_article_and_breadcrumbs(client: FlaskClient) -> 
         f"{SITE_URL}/updates/",
         f"{SITE_URL}{post.path}",
     ]
+
+
+def test_compare_page_renders_comparison_table_and_links(client: FlaskClient) -> None:
+    path = "/compare"
+    html = client.get(path).get_data(as_text=True)
+
+    webpage = _graph_node(html, "WebPage")
+    assert webpage["url"] == f"{SITE_URL}{path}"
+    breadcrumbs = _graph_node(html, "BreadcrumbList")
+    items = cast("list[dict[str, object]]", breadcrumbs["itemListElement"])
+    assert [item["item"] for item in items] == [f"{SITE_URL}/", f"{SITE_URL}{path}"]
+
+    table_match = re.search(
+        r'<div class="table-scroll">\s*<table>(.*?)</table>\s*</div>', html, re.DOTALL
+    )
+    assert table_match is not None, "expected a .table-scroll comparison table"
+    table_html = table_match.group(1)
+    for competitor in ("DetectiveBoard", "Miro", "Milanote", "Obsidian Canvas"):
+        assert competitor in table_html
+
+    for target in (
+        "/detective-board-template",
+        "/guides/how-to-make-a-detective-board",
+        "/ttrpg-detective-board",
+        "/detective-board-for-writers",
+        "/true-crime-detective-board",
+    ):
+        assert f'href="{target}"' in html
+
+
+@pytest.mark.parametrize(
+    ("path", "demo_slug"),
+    [
+        ("/ttrpg-detective-board", "rpg-campaign"),
+        ("/detective-board-for-writers", "novel-plot"),
+        ("/true-crime-detective-board", "true-crime"),
+    ],
+)
+def test_use_case_pages_declare_webpage_and_cross_link_to_demos(
+    client: FlaskClient, path: str, demo_slug: str
+) -> None:
+    html = client.get(path).get_data(as_text=True)
+
+    webpage = _graph_node(html, "WebPage")
+    assert webpage["url"] == f"{SITE_URL}{path}"
+    breadcrumbs = _graph_node(html, "BreadcrumbList")
+    items = cast("list[dict[str, object]]", breadcrumbs["itemListElement"])
+    assert [item["item"] for item in items] == [f"{SITE_URL}/", f"{SITE_URL}{path}"]
+
+    assert f'href="/demo/{demo_slug}"' in html
+    assert 'href="/detective-board-template"' in html
+    assert 'href="/compare"' in html
+    assert 'href="/guides/how-to-make-a-detective-board"' in html
+
+
+def test_template_page_cross_links_to_use_cases_and_compare(
+    client: FlaskClient,
+) -> None:
+    html = client.get("/detective-board-template").get_data(as_text=True)
+    for target in (
+        "/true-crime-detective-board",
+        "/detective-board-for-writers",
+        "/ttrpg-detective-board",
+        "/compare",
+    ):
+        assert f'href="{target}"' in html

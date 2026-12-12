@@ -1,0 +1,102 @@
+{% extends 'content/_layout.html' %}
+
+{% block title %}Detective Board for Writers – Plot Mysteries, Clues &amp; Twists Online | DetectiveBoard{% endblock %}
+
+{% block meta_description %}Use a free online detective board for writers to plot mystery, thriller and crime fiction. Map character motives, clue placement, red herrings and chapter timelines with red string.{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "{{ site_url }}{{ page.path }}#webpage",
+      "url": "{{ site_url }}{{ page.path }}",
+      "name": {{ self.title() | tojson }},
+      "description": {{ self.meta_description() | tojson }},
+      "datePublished": "{{ page.published.isoformat() }}",
+      "dateModified": "{{ page.updated.isoformat() }}",
+      "inLanguage": "en",
+      "isPartOf": { "@id": "{{ site_url }}/#website" },
+      "breadcrumb": { "@id": "{{ site_url }}{{ page.path }}#breadcrumb" }
+    },
+    {% include 'partials/_breadcrumb_ld.html' %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block eyebrow %}Fiction &amp; Mystery Writing{% endblock %}
+{% block heading %}A detective board for mystery and fiction writers{% endblock %}
+{% block lead %}
+Plot whodunits, thrillers and crime novels on a virtual cork board. Pin characters, motives,
+clues and red herrings, then follow the red string to make sure every twist is earned before
+you draft.
+{% endblock %}
+{% block intro_extra %}
+<div class="template-actions">
+    <button class="hero-btn hero-btn-primary" data-action="open-register-modal"
+        data-goatcounter-click="cta-writers-hero" data-goatcounter-title="CTA: writers hero">Start plotting &mdash; it&rsquo;s free</button>
+    <a class="hero-btn hero-btn-secondary" href="{{ url_for('content.demo_board', slug='novel-plot') }}"
+        data-goatcounter-click="demo-novel-plot-landing" data-goatcounter-title="Demo: novel-plot from writers page">Explore live novel demo</a>
+</div>
+{% endblock %}
+
+{% block body %}
+<article class="paper-section">
+    <div class="home-container home-container-narrow prose">
+        <h2 id="spot-plot-holes">Spot plot holes before chapter fourteen</h2>
+        <p>Outlines are great for sequence, but mysteries live in relationships: who knows what,
+            when the reader learns it, and which alibi collapses when two facts sit side by side.
+            Putting your story on a detective board turns hidden dependencies into visible red
+            string &mdash; if a late reveal has no string leading back to earlier chapters, you see
+            it immediately.</p>
+        <p>Take a look at the interactive
+            <a href="{{ url_for('content.demo_board', slug='novel-plot') }}">novel plot demo board</a>
+            to see how characters, clues and red herrings can be arranged on a single cork canvas.</p>
+
+        <h2 id="what-to-pin">How writers structure a story board</h2>
+        <ul>
+            <li><strong>Characters, motives and secrets:</strong> Create a resizable card for every
+                suspect and protagonist with what they want, what they hide and their alibi on the
+                night of the crime.</li>
+            <li><strong>Clue placement:</strong> Pin each clue on its own card and note the chapter
+                where it first appears, who discovers it and what it proves.</li>
+            <li><strong>Red herrings:</strong> Tie false leads to the suspects they implicate, and
+                add a sticky note marking the scene where the red herring gets debunked.</li>
+            <li><strong>Chapter timelines:</strong> Run key events left to right across the bottom of
+                the board so you can check travel times, weather and overlapping alibis.</li>
+        </ul>
+
+        <h2 id="drafting-and-revision">Built for messy first drafts and tight revisions</h2>
+        <p>Resize cards when a character&rsquo;s backstory grows, resize sticky notes for quick
+            revision reminders (&ldquo;plant the receipt in ch. 3!&rdquo;), and drag whole clusters
+            together as subplots shift. The sagging red yarn follows your cards automatically, and
+            hand-drawn board symbols let you circle key turning points or cross out cut scenes
+            without deleting your ideas.</p>
+        <p>Co-writing a script or working with a beta reader or editor? Invite collaborators by
+            username to move cards together in real time, or send a revocable read-only share link so
+            your editor can inspect the plot web without changing a thing.</p>
+
+        <h2 id="export-reference">Export your plot wall to PNG, PDF or SVG</h2>
+        <p>When you want a clean reference sheet beside your manuscript &mdash; or a printout taped
+            above your desk &mdash; export any board directly from your browser as a PNG image, a
+            printable PDF or a scalable SVG, with or without the cork background.</p>
+
+        <h2 id="more-resources">More detective board resources</h2>
+        <p>Check out our <a href="{{ url_for('content.detective_board_template') }}">detective board templates</a>
+            for murder mystery and novel layouts, read
+            <a href="{{ url_for('content.how_to_make_a_detective_board') }}">how to make a detective board</a>
+            step by step, or read our
+            <a href="{{ url_for('content.compare') }}">comparison of DetectiveBoard, Miro, Milanote and Obsidian Canvas</a>.</p>
+    </div>
+</article>
+{% endblock %}
+
+{% block cta %}
+{% set cta_title = 'Map your next twist on cork' %}
+{% set cta_subtitle = 'Free to use, private by default, with no ads and no tracking cookies.' %}
+{% set cta_event = 'cta-writers-final' %}
+{% include 'partials/_site_cta.html' %}
+{% endblock %}

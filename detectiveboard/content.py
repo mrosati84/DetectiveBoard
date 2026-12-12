@@ -57,6 +57,58 @@ CONTENT_PAGES: tuple[ContentPage, ...] = (
         ),
     ),
     ContentPage(
+        path="/compare",
+        endpoint="content.compare",
+        template="content/compare.html",
+        kind="landing",
+        name="Compare",
+        summary=(
+            "An honest comparison of DetectiveBoard, Miro, Milanote and "
+            "Obsidian Canvas for building an online detective board."
+        ),
+        published=date(2026, 12, 12),
+        updated=date(2026, 12, 12),
+    ),
+    ContentPage(
+        path="/ttrpg-detective-board",
+        endpoint="content.ttrpg_detective_board",
+        template="content/ttrpg_detective_board.html",
+        kind="landing",
+        name="Tabletop RPG detective board",
+        summary=(
+            "Track NPCs, factions, clues and session threads on a free online "
+            "detective board built for tabletop RPG campaigns."
+        ),
+        published=date(2026, 12, 12),
+        updated=date(2026, 12, 12),
+    ),
+    ContentPage(
+        path="/detective-board-for-writers",
+        endpoint="content.detective_board_for_writers",
+        template="content/detective_board_for_writers.html",
+        kind="landing",
+        name="Detective board for writers",
+        summary=(
+            "Map character motives, clues, red herrings and chapter timelines "
+            "on a free online detective board for mystery and fiction writers."
+        ),
+        published=date(2026, 12, 12),
+        updated=date(2026, 12, 12),
+    ),
+    ContentPage(
+        path="/true-crime-detective-board",
+        endpoint="content.true_crime_detective_board",
+        template="content/true_crime_detective_board.html",
+        kind="landing",
+        name="True crime detective board",
+        summary=(
+            "Organize persons of interest, chronological timelines, sightings "
+            "and sources on a free online detective board for true crime research."
+        ),
+        published=date(2026, 12, 12),
+        updated=date(2026, 12, 12),
+    ),
+    ContentPage(
         path="/guides/",
         endpoint="content.guides_index",
         template="content/guides_index.html",

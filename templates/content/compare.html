@@ -1,0 +1,180 @@
+{% extends 'content/_layout.html' %}
+
+{% block title %}DetectiveBoard vs Miro, Milanote &amp; Obsidian Canvas – Detective Board Comparison | DetectiveBoard{% endblock %}
+
+{% block meta_description %}Compare DetectiveBoard with Miro, Milanote and Obsidian Canvas for building an online detective board: pricing, privacy, red-string aesthetics, collaboration and exports.{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "{{ site_url }}{{ page.path }}#webpage",
+      "url": "{{ site_url }}{{ page.path }}",
+      "name": {{ self.title() | tojson }},
+      "description": {{ self.meta_description() | tojson }},
+      "datePublished": "{{ page.published.isoformat() }}",
+      "dateModified": "{{ page.updated.isoformat() }}",
+      "inLanguage": "en",
+      "isPartOf": { "@id": "{{ site_url }}/#website" },
+      "breadcrumb": { "@id": "{{ site_url }}{{ page.path }}#breadcrumb" }
+    },
+    {% include 'partials/_breadcrumb_ld.html' %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block eyebrow %}Comparison{% endblock %}
+{% block heading %}Detective board tools compared: DetectiveBoard vs Miro, Milanote &amp; Obsidian Canvas{% endblock %}
+{% block lead %}
+You can build an evidence board on a general-purpose whiteboard or a local note-taking canvas,
+or you can use a tool built specifically for cork, pins and red string. Here is how
+DetectiveBoard stacks up against Miro, Milanote and Obsidian Canvas &mdash; including where
+the other tools are the better fit.
+{% endblock %}
+
+{% block body %}
+<section class="paper-section">
+    <div class="home-container prose">
+        <h2 id="comparison-table">Side-by-side comparison</h2>
+        <p>Each tool below can hold cards, notes and connecting lines, but they were designed for
+            different kinds of work. The table summarizes the practical differences if your goal is
+            mapping suspects, clues, plot threads or campaign notes.</p>
+
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Dimension</th>
+                        <th scope="col">DetectiveBoard</th>
+                        <th scope="col">Miro</th>
+                        <th scope="col">Milanote</th>
+                        <th scope="col">Obsidian Canvas</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">Pricing / free tier</th>
+                        <td>Completely free, no paid tier.</td>
+                        <td>Freemium (limited editable boards on free plan; per-seat paid plans).</td>
+                        <td>Freemium (100 cards/notes/links on free plan; monthly subscription for unlimited).</td>
+                        <td>Free for personal use; paid add-ons for official Sync and Publish.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Ads &amp; tracking</th>
+                        <td>No ads, no tracking cookies (essential HttpOnly session cookie only).</td>
+                        <td>No ads; standard SaaS analytics and marketing cookies.</td>
+                        <td>No ads; standard SaaS analytics and marketing cookies.</td>
+                        <td>No ads; local-first desktop/mobile app with minimal telemetry.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Red-string cork board aesthetic</th>
+                        <td>Built-in cork texture, push pins, sagging red yarn and hand-drawn board symbols.</td>
+                        <td>Clean corporate whiteboard; straight or curved connectors, no cork/string look.</td>
+                        <td>Minimalist creative pinboard; neat arrows and columns rather than cork and yarn.</td>
+                        <td>Clean dark/light node graph with straight or curved arrows; customizable via themes/CSS.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Real-time collaboration</th>
+                        <td>Yes &mdash; invite collaborators by username with live cursors and presence.</td>
+                        <td>Yes &mdash; built for large teams, workshops, comments, voting and timers.</td>
+                        <td>Yes &mdash; live shared boards, comments and reactions.</td>
+                        <td>Not built in (requires third-party plugins or shared sync setups).</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Read-only link sharing</th>
+                        <td>Yes &mdash; one-click revocable read-only links, no login required for viewers.</td>
+                        <td>Yes &mdash; public view links (advanced permissions on paid tiers).</td>
+                        <td>Yes &mdash; publish a read-only web link to any board.</td>
+                        <td>Requires paid Obsidian Publish or exporting to another format.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Export formats (PNG/PDF/SVG)</th>
+                        <td>PNG, printable PDF and scalable SVG directly in the browser (with or without cork).</td>
+                        <td>Image and PDF export (higher-resolution and vector PDF options on paid tiers).</td>
+                        <td>PDF, PNG, Word and Markdown exports (some options on paid tiers).</td>
+                        <td>Stores open JSON (<code>.canvas</code>) + Markdown; image export via community plugins.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Setup &amp; learning curve</th>
+                        <td>Browser-based; sign up with username/password and start pinning in under a minute.</td>
+                        <td>Browser or app; large toolbar of frames, widgets and templates to learn.</td>
+                        <td>Browser or app; quick to start, structured around nested boards and columns.</td>
+                        <td>Desktop/mobile install; requires creating a local Markdown vault first.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Best for</th>
+                        <td>Mysteries, true crime cases, novel plots and TTRPG campaigns that want a focused cork board.</td>
+                        <td>Enterprise workshops, agile ceremonies, flowcharts and large-team diagramming.</td>
+                        <td>Visual moodboards, design briefs, creative direction and web clipping.</td>
+                        <td>Local-first personal knowledge bases and long-term Markdown note archives.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<article class="paper-section paper-section-alt">
+    <div class="home-container home-container-narrow prose">
+        <h2 id="when-to-choose-detectiveboard">When to choose DetectiveBoard</h2>
+        <p>DetectiveBoard is intentionally narrow. It gives you an infinite cork board, resizable
+            evidence cards with photos and notes, resizable sticky notes, hand-drawn board symbols
+            (arrows, circles, crosses, stars and more) and red yarn that sags under gravity. There
+            are no sprints, Kanban widgets or paywalled board limits to work around.</p>
+        <p>If you want to open a browser tab and immediately map a mystery &mdash; whether for a
+            <a href="{{ url_for('content.ttrpg_detective_board') }}">tabletop RPG campaign</a>, a
+            <a href="{{ url_for('content.detective_board_for_writers') }}">mystery novel plot</a>, or
+            <a href="{{ url_for('content.true_crime_detective_board') }}">true crime research</a>
+            &mdash; DetectiveBoard gets you there without setup friction, and lets you collaborate
+            live or share a revocable read-only link for free.</p>
+
+        <h2 id="vs-miro">DetectiveBoard vs Miro</h2>
+        <p><strong>Choose Miro</strong> if you are running product workshops, sprint retrospectives,
+            architecture diagrams or multi-team brainstorming sessions. Miro&rsquo;s strength is its
+            ecosystem: hundreds of business templates, Jira and Figma integrations, voting timers,
+            presentation frames and enterprise access controls. DetectiveBoard does not try to
+            compete with any of that.</p>
+        <p><strong>Choose DetectiveBoard</strong> if Miro feels like overkill for a personal
+            investigation, a writing project or a Friday-night RPG group. You will not hit a
+            three-board limit on the free plan, and the cork-and-yarn look makes a case board feel
+            like an investigation rather than a quarterly planning meeting.</p>
+
+        <h2 id="vs-milanote">DetectiveBoard vs Milanote</h2>
+        <p><strong>Choose Milanote</strong> if you are building visual moodboards, art direction
+            decks, brand guidelines or design briefs. Milanote shines when you need nested sub-boards,
+            color swatches, checklists, audio/video embeds and a browser clipper for collecting visual
+            references from across the web.</p>
+        <p><strong>Choose DetectiveBoard</strong> if you want unlimited cards on a free account
+            (Milanote&rsquo;s free tier caps total items at 100), real-time cursors on a classic
+            cork board, or straightforward PNG, PDF and SVG exports without upgrading to a monthly
+            subscription.</p>
+
+        <h2 id="vs-obsidian-canvas">DetectiveBoard vs Obsidian Canvas</h2>
+        <p><strong>Choose Obsidian Canvas</strong> if you want your notes stored offline as plain
+            Markdown files on your own hard drive, linked to a larger personal knowledge vault with
+            backlinks, tags and community plugins. For long-term worldbuilding wikis or research
+            archives that live on your machine forever, Obsidian is hard to beat.</p>
+        <p><strong>Choose DetectiveBoard</strong> if you want zero local setup and effortless
+            sharing. Sending a read-only link to your players or co-plotting a chapter in real time
+            with a friend works out of the box in any browser, with no sync service to configure and
+            no software to install.</p>
+
+        <h2 id="next-steps">Explore DetectiveBoard in action</h2>
+        <p>Want to see what a finished board looks like before signing up? Browse our
+            <a href="{{ url_for('content.detective_board_template') }}">detective board templates</a>
+            with live interactive demos, or read our step-by-step guide on
+            <a href="{{ url_for('content.how_to_make_a_detective_board') }}">how to make a detective board</a>.</p>
+    </div>
+</article>
+{% endblock %}
+
+{% block cta %}
+{% set cta_title = 'Try the cork board for yourself' %}
+{% set cta_subtitle = 'Free to use, no ads, no card limits — start pinning in a minute.' %}
+{% set cta_event = 'cta-compare-final' %}
+{% include 'partials/_site_cta.html' %}
+{% endblock %}

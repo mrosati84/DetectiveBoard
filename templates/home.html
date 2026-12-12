@@ -148,7 +148,7 @@
                     <span class="audience-icon" aria-hidden="true">{{ icon('search', 20) }}</span>
                 </div>
                 <h3>True crime fans</h3>
-                <p>Build a suspect board for the case you can&rsquo;t stop thinking about: suspects, timelines and theories in one place.</p>
+                <p>Build a suspect board for the case you can&rsquo;t stop thinking about: suspects, timelines and theories in one place. <a href="{{ url_for('content.true_crime_detective_board') }}">True crime guide &rarr;</a></p>
             </li>
             <li class="audience-item">
                 <div class="dossier-header">
@@ -156,7 +156,7 @@
                     <span class="audience-icon" aria-hidden="true">{{ icon('pen', 20) }}</span>
                 </div>
                 <h3>Writers</h3>
-                <p>Plot twists, character arcs and red herrings &mdash; see how your story fits together.</p>
+                <p>Plot twists, character arcs and red herrings &mdash; see how your story fits together. <a href="{{ url_for('content.detective_board_for_writers') }}">Writers guide &rarr;</a></p>
             </li>
             <li class="audience-item">
                 <div class="dossier-header">
@@ -164,7 +164,7 @@
                     <span class="audience-icon" aria-hidden="true">{{ icon('dice', 20) }}</span>
                 </div>
                 <h3>Game masters</h3>
-                <p>An investigation board for NPCs, factions and secrets, kept straight across every session.</p>
+                <p>An investigation board for NPCs, factions and secrets, kept straight across every session. <a href="{{ url_for('content.ttrpg_detective_board') }}">Tabletop RPG guide &rarr;</a></p>
             </li>
             <li class="audience-item">
                 <div class="dossier-header">
@@ -177,7 +177,8 @@
         </ul>
         <p class="section-more">
             Not sure where to start? Borrow a layout from our
-            <a href="{{ url_for('content.detective_board_template') }}">detective board templates</a>.
+            <a href="{{ url_for('content.detective_board_template') }}">detective board templates</a>, or
+            <a href="{{ url_for('content.compare') }}">compare DetectiveBoard with Miro, Milanote and Obsidian Canvas</a>.
         </p>
     </div>
 </section>

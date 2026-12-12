@@ -1,0 +1,105 @@
+{% extends 'content/_layout.html' %}
+
+{% block title %}Tabletop RPG Detective Board – Free Campaign &amp; Mystery Board | DetectiveBoard{% endblock %}
+
+{% block meta_description %}Build a free tabletop RPG detective board online for D&amp;D, Call of Cthulhu, Delta Green and Vampire. Track NPCs, factions, clues and session threads with red string.{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "{{ site_url }}{{ page.path }}#webpage",
+      "url": "{{ site_url }}{{ page.path }}",
+      "name": {{ self.title() | tojson }},
+      "description": {{ self.meta_description() | tojson }},
+      "datePublished": "{{ page.published.isoformat() }}",
+      "dateModified": "{{ page.updated.isoformat() }}",
+      "inLanguage": "en",
+      "isPartOf": { "@id": "{{ site_url }}/#website" },
+      "breadcrumb": { "@id": "{{ site_url }}{{ page.path }}#breadcrumb" }
+    },
+    {% include 'partials/_breadcrumb_ld.html' %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block eyebrow %}Tabletop RPGs{% endblock %}
+{% block heading %}A detective board for tabletop RPG campaigns{% endblock %}
+{% block lead %}
+Keep NPCs, rival factions, half-solved clues and session threads on one virtual cork board.
+Built for investigative games like Call of Cthulhu, Delta Green and Vampire: The Masquerade &mdash;
+and any D&amp;D or sandbox campaign where the conspiracy gets out of hand.
+{% endblock %}
+{% block intro_extra %}
+<div class="template-actions">
+    <button class="hero-btn hero-btn-primary" data-action="open-register-modal"
+        data-goatcounter-click="cta-ttrpg-hero" data-goatcounter-title="CTA: TTRPG hero">Start your campaign board &mdash; it&rsquo;s free</button>
+    <a class="hero-btn hero-btn-secondary" href="{{ url_for('content.demo_board', slug='rpg-campaign') }}"
+        data-goatcounter-click="demo-rpg-campaign-landing" data-goatcounter-title="Demo: rpg-campaign from TTRPG page">Explore live RPG demo</a>
+</div>
+{% endblock %}
+
+{% block body %}
+<article class="paper-section">
+    <div class="home-container home-container-narrow prose">
+        <h2 id="why-cork-board">Why a conspiracy board beats a wall of session notes</h2>
+        <p>Long-running campaigns accumulate dozens of names, favors, cults and unanswered questions.
+            Linear notes bury connections three sessions back; a visual detective board puts every
+            faction, patron and clue on one canvas so players and game masters can see the whole web
+            at a glance.</p>
+        <p>Want to see how it looks? Open the interactive
+            <a href="{{ url_for('content.demo_board', slug='rpg-campaign') }}">RPG campaign demo board</a>
+            to pan, zoom and inspect a sample conspiracy laid out with cards, sticky notes and red yarn.</p>
+
+        <h2 id="what-to-pin">What to pin on your campaign board</h2>
+        <ul>
+            <li><strong>NPCs and patrons:</strong> Give each major character a resizable evidence card
+                with a portrait, their known agenda and who introduced them to the party.</li>
+            <li><strong>Factions and cults:</strong> Connect rival groups with red string to map
+                alliances, debts and secret funding.</li>
+            <li><strong>Clues and handouts:</strong> Upload maps, letters or cryptic symbols directly
+                onto cards so every lead stays tied to the person or location where it was found.</li>
+            <li><strong>Session recaps and open threads:</strong> Pin a sticky note for each session&rsquo;s
+                cliffhangers and unanswered questions (&ldquo;Who tipped off the watch?&rdquo;).</li>
+        </ul>
+
+        <h2 id="gm-and-players">Live player collaboration vs. private GM prep</h2>
+        <p>DetectiveBoard supports both sides of the screen without extra setup:</p>
+        <ul>
+            <li><strong>Collaborate live at the table or online:</strong> Invite your players by
+                username so everyone can drag clues, add sticky-note theories and watch live cursors
+                move in real time during a Call of Cthulhu or Delta Green investigation.</li>
+            <li><strong>Keep a private GM board:</strong> Keep the real conspiracy, hidden traitors
+                and unrevealed hooks on a private board only you can see.</li>
+            <li><strong>Share a revocable read-only link:</strong> Publish a player-facing board as a
+                read-only link so the table can review the web of clues between sessions without
+                needing an account &mdash; and revoke or regenerate the link whenever you want.</li>
+        </ul>
+
+        <h2 id="symbols-and-exports">Mark up leads and export session handouts</h2>
+        <p>Use hand-drawn board symbols &mdash; arrows, circles, crosses, stars and more in multiple
+            colors &mdash; to circle prime suspects, cross off debunked leads or highlight the next
+            destination on the board. When you want a snapshot for Discord, a virtual tabletop or a
+            printed prop, export the board straight from your browser as a PNG image, a printable PDF
+            or a scalable SVG, with or without the cork background.</p>
+
+        <h2 id="more-resources">More detective board resources</h2>
+        <p>Browse our <a href="{{ url_for('content.detective_board_template') }}">detective board templates</a>
+            for four ready-to-adapt layouts, read the step-by-step guide on
+            <a href="{{ url_for('content.how_to_make_a_detective_board') }}">how to make a detective board</a>,
+            or see how DetectiveBoard stacks up in our
+            <a href="{{ url_for('content.compare') }}">comparison with Miro, Milanote and Obsidian Canvas</a>.</p>
+    </div>
+</article>
+{% endblock %}
+
+{% block cta %}
+{% set cta_title = 'Pin your campaign together' %}
+{% set cta_subtitle = 'Free for GMs and players, with live collaboration and no ads.' %}
+{% set cta_event = 'cta-ttrpg-final' %}
+{% include 'partials/_site_cta.html' %}
+{% endblock %}

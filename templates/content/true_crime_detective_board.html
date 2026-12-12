@@ -1,0 +1,100 @@
+{% extends 'content/_layout.html' %}
+
+{% block title %}True Crime Detective Board – Map Timelines, Leads &amp; Sources Online | DetectiveBoard{% endblock %}
+
+{% block meta_description %}Build a free true crime detective board online. Organize persons of interest, chronological timelines, sighting locations and source citations with red string and live collaboration.{% endblock %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "{{ site_url }}{{ page.path }}#webpage",
+      "url": "{{ site_url }}{{ page.path }}",
+      "name": {{ self.title() | tojson }},
+      "description": {{ self.meta_description() | tojson }},
+      "datePublished": "{{ page.published.isoformat() }}",
+      "dateModified": "{{ page.updated.isoformat() }}",
+      "inLanguage": "en",
+      "isPartOf": { "@id": "{{ site_url }}/#website" },
+      "breadcrumb": { "@id": "{{ site_url }}{{ page.path }}#breadcrumb" }
+    },
+    {% include 'partials/_breadcrumb_ld.html' %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block eyebrow %}True Crime Research{% endblock %}
+{% block heading %}A detective board for true crime research{% endblock %}
+{% block lead %}
+Following a podcast, a documentary series or an unsolved case? Put persons of interest,
+chronological timelines, sighting locations and source citations on one virtual cork board so
+new details slot straight into place.
+{% endblock %}
+{% block intro_extra %}
+<div class="template-actions">
+    <button class="hero-btn hero-btn-primary" data-action="open-register-modal"
+        data-goatcounter-click="cta-true-crime-hero" data-goatcounter-title="CTA: true crime hero">Open a case board &mdash; it&rsquo;s free</button>
+    <a class="hero-btn hero-btn-secondary" href="{{ url_for('content.demo_board', slug='true-crime') }}"
+        data-goatcounter-click="demo-true-crime-landing" data-goatcounter-title="Demo: true-crime from true crime page">Explore live true crime demo</a>
+</div>
+{% endblock %}
+
+{% block body %}
+<article class="paper-section">
+    <div class="home-container home-container-narrow prose">
+        <h2 id="keep-facts-straight">Keep names, dates and sources in one view</h2>
+        <p>True crime cases sprawl across court filings, news archives, podcast episodes and witness
+            interviews. When details live in scattered bookmarks and notebooks, it is easy to lose
+            track of which timeline came from a police report and which came from a rumor. A visual
+            evidence board puts every fact on its own card so contradictions stand out.</p>
+        <p>Explore the interactive
+            <a href="{{ url_for('content.demo_board', slug='true-crime') }}">true crime demo board</a>
+            to see how sightings, timelines and open questions fit together on a cork canvas.</p>
+
+        <h2 id="what-to-pin">What to pin on a true crime board</h2>
+        <ul>
+            <li><strong>Persons of interest and witnesses:</strong> One resizable card per person,
+                keeping confirmed facts separate from speculation.</li>
+            <li><strong>Chronological timelines:</strong> Lay out key timestamps left to right so
+                gaps in the critical hours are impossible to miss.</li>
+            <li><strong>Sighting locations and maps:</strong> Upload location photos or map crops
+                onto cards and connect them to the people and timestamps tied to each spot.</li>
+            <li><strong>Source citations on every card:</strong> Record the episode, article, court
+                docket or interview where each detail appeared. When two sources disagree, pin a
+                sticky note between them and dig deeper.</li>
+        </ul>
+
+        <h2 id="collaborate-and-share">Research together or share a case breakdown</h2>
+        <p>Your boards are private to your account by default, with no ads and no tracking cookies.
+            When you want to work with a co-researcher, podcast co-host or discussion group:</p>
+        <ul>
+            <li><strong>Real-time collaboration:</strong> Invite collaborators by username to add
+                cards, connect leads with red string and follow live cursors on the same board.</li>
+            <li><strong>Revocable read-only share links:</strong> Generate a read-only link so
+                readers, listeners or friends can pan and zoom through your research without editing
+                it &mdash; and revoke the link anytime.</li>
+            <li><strong>Clean exports:</strong> Export your case board to PNG, printable PDF or
+                scalable SVG directly in your browser for show notes or research folders.</li>
+        </ul>
+
+        <h2 id="more-resources">More detective board resources</h2>
+        <p>Start from our <a href="{{ url_for('content.detective_board_template') }}">detective board templates</a>,
+            read the full guide on
+            <a href="{{ url_for('content.how_to_make_a_detective_board') }}">how to make a detective board</a>,
+            or see how DetectiveBoard compares in our
+            <a href="{{ url_for('content.compare') }}">DetectiveBoard vs Miro, Milanote and Obsidian Canvas</a>
+            breakdown.</p>
+    </div>
+</article>
+{% endblock %}
+
+{% block cta %}
+{% set cta_title = 'Organize the case on cork' %}
+{% set cta_subtitle = 'Private by default, free to use, with revocable share links when you are ready.' %}
+{% set cta_event = 'cta-true-crime-final' %}
+{% include 'partials/_site_cta.html' %}
+{% endblock %}
