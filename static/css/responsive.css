@@ -123,10 +123,13 @@
         flex-wrap: nowrap;
         justify-content: center;
         bottom: 12px;
-        width: 274px;
         max-width: calc(100vw - 20px);
         padding: 6px 8px;
         gap: 6px;
+    }
+
+    #empty-board-hint {
+        padding: 24px 18px 18px;
     }
 
     .toolbar-btn {

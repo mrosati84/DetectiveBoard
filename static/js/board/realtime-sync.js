@@ -1,6 +1,6 @@
 // Real-time board sync, toasts, live cursors, and online presence bar.
 
-import { state } from './state.js';
+import { state, updateEmptyBoardState } from './state.js';
 import { viewport } from '../viewport.js';
 import { realtime } from '../realtime.js';
 import {
@@ -58,8 +58,8 @@ function handleBoardAccessLost(boardId, boardName, reason) {
         closeShareModal();
         state.currentBoardId = null;
         clearBoard();
-        document.getElementById('no-board-msg').style.display = '';
-        document.getElementById('toolbar').style.display = 'none';
+        document.getElementById('no-board-msg').hidden = false;
+        document.getElementById('toolbar').hidden = true;
 
         if (!wasRecentlyEvicted(targetId)) {
             recentEvictionToasts.set(targetId, Date.now());
@@ -92,9 +92,9 @@ function syncEditPanelWithCard(card) {
     if (imgWrap && img) {
         if (card.image_path) {
             img.src = card.image_path;
-            imgWrap.style.display = '';
+            imgWrap.hidden = false;
         } else {
-            imgWrap.style.display = 'none';
+            imgWrap.hidden = true;
             img.src = '';
         }
     }
@@ -241,6 +241,7 @@ export function initRealtimeSync() {
             state.connections = state.connections.filter(c => c.card_id_1 !== id && c.card_id_2 !== id);
             state.selectedCardIds.delete(id);
             renderConnections();
+            updateEmptyBoardState();
             updateToolbar();
             updateExportButton();
             if (state.editingCardId === id) {
@@ -290,6 +291,7 @@ export function initRealtimeSync() {
             if (note && note.el) note.el.remove();
             state.notes = state.notes.filter(n => n.id !== id);
             state.selectedNoteIds.delete(id);
+            updateEmptyBoardState();
             updateToolbar();
             updateExportButton();
         },
@@ -338,6 +340,7 @@ export function initRealtimeSync() {
             if (sym && sym.el) sym.el.remove();
             state.symbols = state.symbols.filter(s => s.id !== id);
             state.selectedSymbolIds.delete(id);
+            updateEmptyBoardState();
             updateToolbar();
             updateExportButton();
         },
@@ -704,7 +707,7 @@ function renderPresenceBar(users) {
 
     bar.innerHTML = '';
     if (others.length === 0) {
-        bar.style.display = 'none';
+        bar.hidden = true;
         return;
     }
 
@@ -718,12 +721,12 @@ function renderPresenceBar(users) {
         pill.textContent = getPresenceInitials(u.username);
         bar.appendChild(pill);
     });
-    bar.style.display = 'flex';
+    bar.hidden = false;
 }
 
 export function clearPresenceBar() {
     const bar = document.getElementById('presence-bar');
     if (!bar) return;
     bar.innerHTML = '';
-    bar.style.display = 'none';
+    bar.hidden = true;
 }

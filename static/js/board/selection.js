@@ -1,6 +1,6 @@
 // Selection state, contextual selection bar, toolbar updates, and item deletion.
 
-import { state, authHeaders, getErrorMessage } from './state.js';
+import { state, authHeaders, getErrorMessage, updateEmptyBoardState } from './state.js';
 import { areConnected, renderConnections } from './yarn.js';
 import { openEditPanel, closeEditPanel } from './cards.js';
 import { handleUnauthorized } from './modals.js';
@@ -128,7 +128,7 @@ export function updateToolbar() {
 
     if (symbolColorsEl) {
         const showSymbolColors = hasSelection && state.selectedSymbolIds.size > 0;
-        symbolColorsEl.style.display = showSymbolColors ? 'inline-flex' : 'none';
+        symbolColorsEl.hidden = !showSymbolColors;
         if (showSymbolColors) {
             const selectedColors = new Set();
             state.selectedSymbolIds.forEach(id => {
@@ -144,16 +144,16 @@ export function updateToolbar() {
     }
 
     if (deleteBtn) {
-        deleteBtn.style.display = hasSelection ? 'inline-flex' : 'none';
+        deleteBtn.hidden = !hasSelection;
     }
 
     if (editBtn) {
-        editBtn.style.display = (
+        editBtn.hidden = !(
             hasSelection &&
             state.selectedCardIds.size === 1 &&
             state.selectedNoteIds.size === 0 &&
             state.selectedSymbolIds.size === 0
-        ) ? 'inline-flex' : 'none';
+        );
     }
 
     if (connectBtn && disconnectBtn) {
@@ -165,15 +165,15 @@ export function updateToolbar() {
         ) {
             const [id1, id2] = [...state.selectedCardIds];
             if (areConnected(id1, id2)) {
-                connectBtn.style.display = 'none';
-                disconnectBtn.style.display = 'inline-flex';
+                connectBtn.hidden = true;
+                disconnectBtn.hidden = false;
             } else {
-                connectBtn.style.display = 'inline-flex';
-                disconnectBtn.style.display = 'none';
+                connectBtn.hidden = false;
+                disconnectBtn.hidden = true;
             }
         } else {
-            connectBtn.style.display = 'none';
-            disconnectBtn.style.display = 'none';
+            connectBtn.hidden = true;
+            disconnectBtn.hidden = true;
         }
     }
 
@@ -289,6 +289,7 @@ export async function deleteSelected() {
     }
 
     renderConnections();
+    updateEmptyBoardState();
     updateToolbar();
     closeEditPanel();
 }

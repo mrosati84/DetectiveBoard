@@ -11,6 +11,7 @@ import {
     getErrorMessage,
     authHeaders,
     escHtml,
+    updateEmptyBoardState,
 } from './state.js';
 import { computeNewItemPosition, updateFitButtonState } from '../viewport.js';
 import { getItemZIndex, insertCanvasItemInOrder } from './stacking.js';
@@ -26,6 +27,7 @@ export function addCard(cardData) {
     card.el = createCardElement(card);
     insertCanvasItemInOrder(card.el, card, 'card');
     state.cards.push(card);
+    updateEmptyBoardState();
     updateExportButton();
     return card;
 }
@@ -142,8 +144,8 @@ export function resetUploadDropzone(inputId) {
     const thumb = document.getElementById(`${inputId}-preview-thumb`);
     const nameEl = document.getElementById(`${inputId}-preview-name`);
     const sizeEl = document.getElementById(`${inputId}-preview-size`);
-    if (area) area.style.display = '';
-    if (preview) preview.style.display = 'none';
+    if (area) area.hidden = false;
+    if (preview) preview.hidden = true;
     if (thumb) thumb.src = '';
     if (nameEl) nameEl.textContent = '';
     if (sizeEl) sizeEl.textContent = '';
@@ -187,8 +189,8 @@ function syncUploadPreview(inputId) {
     if (thumb) thumb.src = objectUrl;
     if (nameEl) nameEl.textContent = file.name;
     if (sizeEl) sizeEl.textContent = formatFileSize(file.size);
-    if (area) area.style.display = 'none';
-    if (preview) preview.style.display = 'flex';
+    if (area) area.hidden = true;
+    if (preview) preview.hidden = false;
     dropzone.classList.add('has-file');
 }
 
@@ -331,9 +333,9 @@ export function openEditPanel(card) {
     const img = document.getElementById('edit-current-image');
     if (card.image_path) {
         img.src = card.image_path;
-        imgWrap.style.display = '';
+        imgWrap.hidden = false;
     } else {
-        imgWrap.style.display = 'none';
+        imgWrap.hidden = true;
         img.src = '';
     }
 
@@ -360,7 +362,7 @@ export function closeEditPanel() {
     document.getElementById('edit-card-form').reset();
     resetUploadDropzone('edit-card-image');
     clearEditCardError();
-    document.getElementById('edit-current-image-wrap').style.display = 'none';
+    document.getElementById('edit-current-image-wrap').hidden = true;
 }
 
 export async function onSaveEditCard(e) {

@@ -1,6 +1,6 @@
 // Sticky note rendering, inline editing, and note creation modal.
 
-import { state, authHeaders, getErrorMessage } from './state.js';
+import { state, authHeaders, getErrorMessage, updateEmptyBoardState } from './state.js';
 import { computeNewItemPosition, updateFitButtonState } from '../viewport.js';
 import { getItemZIndex, insertCanvasItemInOrder } from './stacking.js';
 import { makeNoteDraggable } from './drag.js';
@@ -14,6 +14,7 @@ export function addNote(noteData) {
     note.el = createNoteElement(note);
     insertCanvasItemInOrder(note.el, note, 'note');
     state.notes.push(note);
+    updateEmptyBoardState();
     updateExportButton();
     return note;
 }

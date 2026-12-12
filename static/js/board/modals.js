@@ -33,9 +33,9 @@ export async function checkAuth() {
 
 export function onLoggedIn() {
     document.getElementById('auth-username').textContent = state.currentUser.username;
-    document.getElementById('auth-logged-out').style.display = 'none';
-    document.getElementById('auth-logged-in').style.display = 'flex';
-    document.getElementById('menu-toggle').style.display = '';
+    document.getElementById('auth-logged-out').hidden = true;
+    document.getElementById('auth-logged-in').hidden = false;
+    document.getElementById('menu-toggle').hidden = false;
     document.getElementById('no-board-text').textContent = 'Open the menu to load or create a board';
     document.getElementById('auth-logo').setAttribute('href', '/board');
     updateHeaderBoardActions();
@@ -47,9 +47,9 @@ export function onLoggedIn() {
 export function onLoggedOut() {
     realtime.disconnect();
     state.currentUser = null;
-    document.getElementById('auth-logged-out').style.display = 'flex';
-    document.getElementById('auth-logged-in').style.display = 'none';
-    document.getElementById('menu-toggle').style.display = 'none';
+    document.getElementById('auth-logged-out').hidden = false;
+    document.getElementById('auth-logged-in').hidden = true;
+    document.getElementById('menu-toggle').hidden = true;
     closeMenu();
     closeBoardActionsOverflow();
     clearNotifications();
@@ -58,8 +58,8 @@ export function onLoggedOut() {
     state.currentBoardId = null;
     clearBoard();
     updateHeaderBoardActions();
-    document.getElementById('no-board-msg').style.display = '';
-    document.getElementById('toolbar').style.display = 'none';
+    document.getElementById('no-board-msg').hidden = false;
+    document.getElementById('toolbar').hidden = true;
     document.getElementById('no-board-text').textContent = 'Log in to use DetectiveBoard';
     document.getElementById('auth-logo').setAttribute('href', '/');
 }
@@ -159,10 +159,10 @@ export function isBoardActionsOverflowOpen() {
 export function updateHeaderBoardActions() {
     const container = document.getElementById('header-board-actions');
     if (!container) return;
-    container.style.display = state.currentUser ? 'flex' : 'none';
+    container.hidden = !state.currentUser;
     const exportBtn = document.getElementById('export-btn');
     if (exportBtn) {
-        exportBtn.style.display = (state.currentUser && state.currentBoardId) ? 'inline-flex' : 'none';
+        exportBtn.hidden = !(state.currentUser && state.currentBoardId);
     }
     if (!state.currentUser) {
         closeBoardActionsOverflow();
@@ -195,7 +195,7 @@ export function closeBoardActionsOverflow() {
 export function updateShareButton() {
     const btn = document.getElementById('share-btn');
     if (!btn) return;
-    btn.style.display = (state.currentBoardId && state.currentBoardIsOwner) ? 'inline-flex' : 'none';
+    btn.hidden = !(state.currentBoardId && state.currentBoardIsOwner);
     const label = btn.querySelector('.btn-label');
     const isShared = Boolean(state.currentBoardIsOwner && state.currentBoardShareToken);
     if (isShared) {
@@ -218,10 +218,10 @@ export function updateShareBanner() {
         const shareUrl = window.location.origin + '/share/' + state.currentBoardShareToken;
         document.getElementById('share-banner-input').value = shareUrl;
         document.getElementById('share-banner-copy-btn').textContent = 'Copy';
-        banner.style.display = 'flex';
+        banner.hidden = false;
         document.body.classList.add('has-share-banner');
     } else {
-        banner.style.display = 'none';
+        banner.hidden = true;
         document.body.classList.remove('has-share-banner');
     }
     syncHeaderMetrics();
@@ -327,7 +327,7 @@ export function openFeedbackModal() {
     form.reset();
     setFormError('feedback-form-error', '');
     const successEl = document.getElementById('feedback-form-success');
-    successEl.style.display = 'none';
+    successEl.hidden = true;
     successEl.textContent = '';
     const submitBtn = document.getElementById('feedback-submit-btn');
     submitBtn.disabled = false;
@@ -344,7 +344,7 @@ export async function onSubmitFeedback(e) {
     e.preventDefault();
     setFormError('feedback-form-error', '');
     const successEl = document.getElementById('feedback-form-success');
-    successEl.style.display = 'none';
+    successEl.hidden = true;
     successEl.textContent = '';
 
     const typeInput = document.querySelector('input[name="feedback_type"]:checked');
@@ -399,7 +399,7 @@ export async function onSubmitFeedback(e) {
             link.textContent = 'View on GitHub';
             successEl.appendChild(link);
         }
-        successEl.style.display = 'block';
+        successEl.hidden = false;
     } catch (_) {
         setFormError('feedback-form-error', 'Network error while submitting feedback.');
     } finally {
@@ -422,7 +422,7 @@ export function getCollaboratorsModalBoardId() {
 export function updateCollaborateButton() {
     const btn = document.getElementById('collaborate-btn');
     if (!btn) return;
-    btn.style.display = (state.currentBoardId && state.currentBoardIsOwner) ? 'inline-flex' : 'none';
+    btn.hidden = !(state.currentBoardId && state.currentBoardIsOwner);
 }
 
 export function initCollaboratorsChipInput() {
@@ -522,10 +522,10 @@ function setCollaboratorsSuccess(message) {
     if (!el) return;
     if (message) {
         el.textContent = message;
-        el.style.display = 'block';
+        el.hidden = false;
     } else {
         el.textContent = '';
-        el.style.display = 'none';
+        el.hidden = true;
     }
 }
 
@@ -611,10 +611,10 @@ function updateRemoveSelectedButton() {
     if (!btn) return;
     const checked = document.querySelectorAll('#collaborators-list .collaborator-select-cb:checked');
     if (checked.length > 0) {
-        btn.style.display = 'inline-block';
+        btn.hidden = false;
         btn.textContent = `Remove selected (${checked.length})`;
     } else {
-        btn.style.display = 'none';
+        btn.hidden = true;
     }
 }
 

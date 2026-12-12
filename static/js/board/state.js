@@ -87,3 +87,16 @@ export function escHtml(str) {
     div.appendChild(document.createTextNode(str || ''));
     return div.innerHTML;
 }
+
+export function updateEmptyBoardState() {
+    const hint = document.getElementById('empty-board-hint');
+    if (!hint) return;
+    const isEmptyLoadedBoard = Boolean(
+        state.currentUser &&
+        state.currentBoardId &&
+        state.cards.length === 0 &&
+        state.notes.length === 0 &&
+        state.symbols.length === 0
+    );
+    hint.hidden = !isEmptyLoadedBoard;
+}

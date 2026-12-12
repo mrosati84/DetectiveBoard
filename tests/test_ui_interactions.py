@@ -2416,3 +2416,127 @@ def test_confirm_modal_and_unified_error_toasts(
         assert native_dialog_seen is False
     finally:
         page.context.close()
+
+
+def test_empty_board_onboarding_and_toolbar_sizing(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    """Verify #empty-board-hint lifecycle (show/auto-hide/re-show) and dynamic #toolbar sizing."""
+    reg_res = client.post(
+        "/api/auth/register",
+        json={"username": "detective_empty", "password": "password123"},
+    )
+    assert reg_res.status_code == 201, reg_res.get_json()
+    token = extract_auth_cookie(reg_res)
+
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    context.add_cookies(
+        [
+            {
+                "name": AUTH_COOKIE_NAME,
+                "value": token,
+                "url": live_server,
+                "httpOnly": True,
+                "sameSite": "Lax",
+            }
+        ]
+    )
+    page = context.new_page()
+    try:
+        page.goto(f"{live_server}/board", wait_until="networkidle")
+
+        # Before loading any board: #no-board-msg is visible, #empty-board-hint and #toolbar are hidden
+        assert page.locator("#no-board-msg").is_visible() is True
+        assert page.locator("#empty-board-hint").is_visible() is False
+        assert page.locator("#toolbar").is_visible() is False
+
+        # Create a brand-new empty board from the left menu
+        page.click("#menu-toggle")
+        page.fill("#new-board-name", "Fresh Case File")
+        page.click("#create-board-btn")
+        page.wait_for_selector("#empty-board-hint:not([hidden])", timeout=5000)
+
+        assert page.locator("#no-board-msg").is_visible() is False
+        assert page.locator("#empty-board-hint").is_visible() is True
+        assert page.locator("#toolbar").is_visible() is True
+
+        # Verify pointer-events allow board dblclick around hint while CTA buttons remain clickable
+        pe = page.evaluate(
+            """() => ({
+                hint: getComputedStyle(document.getElementById('empty-board-hint')).pointerEvents,
+                cardBtn: getComputedStyle(document.getElementById('empty-add-card-btn')).pointerEvents,
+                noteBtn: getComputedStyle(document.getElementById('empty-add-note-btn')).pointerEvents,
+            })"""
+        )
+        assert pe == {"hint": "none", "cardBtn": "auto", "noteBtn": "auto"}
+
+        # Verify #toolbar fits all buttons without horizontal clipping on desktop and mobile viewports
+        for vp in ({"width": 1280, "height": 800}, {"width": 375, "height": 667}):
+            page.set_viewport_size(vp)
+            metrics = page.evaluate(
+                """() => {
+                    const tb = document.getElementById('toolbar');
+                    const tbRect = tb.getBoundingClientRect();
+                    const btns = [...tb.querySelectorAll('.toolbar-btn')].map(b => {
+                        const r = b.getBoundingClientRect();
+                        return {
+                            id: b.id,
+                            left: r.left,
+                            right: r.right,
+                            scrollWidth: b.scrollWidth,
+                            clientWidth: b.clientWidth,
+                        };
+                    });
+                    return {
+                        clientWidth: tb.clientWidth,
+                        scrollWidth: tb.scrollWidth,
+                        tbLeft: tbRect.left,
+                        tbRight: tbRect.right,
+                        vw: window.innerWidth,
+                        btns,
+                    };
+                }"""
+            )
+            assert metrics["scrollWidth"] <= metrics["clientWidth"] + 1
+            assert metrics["tbLeft"] >= 0
+            assert metrics["tbRight"] <= metrics["vw"]
+            assert len(metrics["btns"]) == 3
+            for b in metrics["btns"]:
+                assert b["left"] >= metrics["tbLeft"] - 1
+                assert b["right"] <= metrics["tbRight"] + 1
+                assert b["scrollWidth"] <= b["clientWidth"] + 1
+
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.keyboard.press("Escape")
+
+        # Double-clicking on the corkboard around #empty-board-hint opens the card creation modal
+        page.mouse.dblclick(900, 300)
+        page.wait_for_selector("#modal-overlay.open", timeout=3000)
+        page.keyboard.press("Escape")
+        page.wait_for_function(
+            "() => !document.getElementById('modal-overlay').classList.contains('open')",
+            timeout=3000,
+        )
+
+        # Clicking the quick CTA (+ Add First Card) creates a card and auto-hides #empty-board-hint
+        page.click("#empty-add-card-btn")
+        page.wait_for_selector("#modal-overlay.open", timeout=3000)
+        page.fill("#card-title", "First Clue")
+        with page.expect_response(
+            lambda r: r.url.endswith("/cards") and r.request.method == "POST"
+        ) as resp_create:
+            page.click("#card-submit-btn")
+        assert resp_create.value.status == 201
+        page.wait_for_selector(".card", timeout=3000)
+        assert page.locator("#empty-board-hint").is_visible() is False
+
+        # Deleting the only card re-shows #empty-board-hint
+        page.locator(".card").first.click()
+        page.wait_for_selector("#selection-bar.visible", timeout=3000)
+        page.keyboard.press("Delete")
+        page.wait_for_selector("#confirm-modal-overlay.open", timeout=3000)
+        page.click("#confirm-modal-confirm-btn")
+        page.wait_for_function("() => document.querySelectorAll('.card').length === 0", timeout=3000)
+        assert page.locator("#empty-board-hint").is_visible() is True
+    finally:
+        context.close()

@@ -10,7 +10,7 @@
         <img src="/assets/detectiveboard-logo.svg" alt="" width="24" height="24" class="auth-logo-img">
         <span>DetectiveBoard</span>
     </a>
-    <div id="header-board-actions" class="header-board-actions" style="display:none;">
+    <div id="header-board-actions" class="header-board-actions" hidden>
         <button type="button" id="board-actions-overflow-btn"
             class="header-action-btn header-action-icon-btn board-actions-overflow-btn"
             data-action="toggle-board-actions-overflow" title="Board actions" aria-label="Board actions"
@@ -25,7 +25,7 @@
         <div id="board-actions-menu" class="board-actions-menu" role="group" aria-label="Board actions">
             <button type="button" id="share-btn" class="header-action-btn"
                 data-action="share-toggle" title="Share board" aria-pressed="false"
-                style="display:none;">
+                hidden>
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -36,7 +36,7 @@
             </button>
             <button type="button" id="collaborate-btn" class="header-action-btn"
                 data-action="open-collaborators-modal" title="Manage collaborators"
-                style="display:none;">
+                hidden>
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
@@ -48,7 +48,7 @@
             </button>
             <button type="button" id="export-btn" class="header-action-btn header-action-icon-btn"
                 data-action="open-export-modal" title="Export board" aria-label="Export board"
-                style="display:none;" disabled>
+                hidden disabled>
                 <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -92,8 +92,8 @@
             <button type="button" class="auth-btn" data-action="open-register-modal">Sign up</button>
             <button type="button" class="auth-btn auth-btn-primary" data-action="open-login-modal">Log in</button>
         </div>
-        <div id="auth-logged-in" style="display:none;">
-            <div id="presence-bar" class="presence-bar" aria-label="Online collaborators" style="display:none;"></div>
+        <div id="auth-logged-in" hidden>
+            <div id="presence-bar" class="presence-bar" aria-label="Online collaborators" hidden></div>
             <span id="auth-username"></span>
             <div id="notifications-wrapper">
                 <button type="button" class="auth-btn notifications-bell-btn" id="notifications-btn"
@@ -105,7 +105,7 @@
                         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
                         <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
                     </svg>
-                    <span id="notifications-badge" class="notifications-badge" style="display:none;">0</span>
+                    <span id="notifications-badge" class="notifications-badge" hidden>0</span>
                 </button>
                 <div id="notifications-dropdown" class="notifications-dropdown" role="menu" aria-label="Notifications">
                     <div class="notifications-dropdown-header">
@@ -130,7 +130,7 @@
 </header>
 
 <!-- Share URL banner (shown when board is shared) -->
-<div id="share-url-banner" style="display:none;">
+<div id="share-url-banner" hidden>
     <span id="share-banner-label">{{ icon('link', 14) }} Shared</span>
     <input type="text" id="share-banner-input" readonly>
     <button type="button" id="share-banner-copy-btn" data-action="copy-share-banner-url">Copy</button>
@@ -144,6 +144,20 @@
     </div>
     <div id="no-board-msg">
         <p id="no-board-text">Open the menu to load or create a board</p>
+    </div>
+    <div id="empty-board-hint" class="empty-board-hint" role="region" aria-label="Empty board quick start" hidden>
+        <div class="empty-board-pin" aria-hidden="true"></div>
+        <h2 class="empty-board-title">Your corkboard is ready</h2>
+        <p class="empty-board-subtitle">Start pinning evidence to map out your case.</p>
+        <ul class="empty-board-tips">
+            <li><kbd>Double-click</kbd> anywhere on the board to pin a card</li>
+            <li><kbd>Shift</kbd> + <kbd>Double-click</kbd> to place a sticky note</li>
+            <li>Or use the <strong>bottom dock</strong> to add cards, notes, and symbols</li>
+        </ul>
+        <div class="empty-board-actions">
+            <button type="button" id="empty-add-card-btn" class="empty-board-btn empty-board-btn-primary" data-action="open-card-modal">+ Add First Card</button>
+            <button type="button" id="empty-add-note-btn" class="empty-board-btn empty-board-btn-secondary" data-action="open-note-modal">+ Sticky Note</button>
+        </div>
     </div>
 </div>
 
@@ -160,7 +174,7 @@
 </button>
 
 <!-- Menu toggle (hidden until logged in) -->
-<button type="button" id="menu-toggle" class="hud-floating-btn" data-action="toggle-menu" title="Toggle boards menu" style="display:none;">
+<button type="button" id="menu-toggle" class="hud-floating-btn" data-action="toggle-menu" title="Toggle boards menu" hidden>
     <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -184,7 +198,7 @@
 <div id="selection-bar" role="toolbar" aria-label="Selection actions" aria-hidden="true">
     <span id="selection-count">0 selected</span>
     <span class="selection-divider" aria-hidden="true"></span>
-    <button type="button" id="edit-selected-btn" class="selection-btn" data-action="edit-selected-card" style="display:none;">
+    <button type="button" id="edit-selected-btn" class="selection-btn" data-action="edit-selected-card" hidden>
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 20h9"></path>
@@ -192,7 +206,7 @@
         </svg>
         <span class="btn-label">Edit</span>
     </button>
-    <button type="button" id="connect-btn" class="selection-btn selection-btn-crimson" data-action="connect-cards" style="display:none;">
+    <button type="button" id="connect-btn" class="selection-btn selection-btn-crimson" data-action="connect-cards" hidden>
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -200,7 +214,7 @@
         </svg>
         <span class="btn-label">Connect</span>
     </button>
-    <button type="button" id="disconnect-btn" class="selection-btn" data-action="disconnect-cards" style="display:none;">
+    <button type="button" id="disconnect-btn" class="selection-btn" data-action="disconnect-cards" hidden>
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -212,7 +226,7 @@
         </svg>
         <span class="btn-label">Disconnect</span>
     </button>
-    <div id="selection-symbol-colors" class="selection-symbol-colors" role="group" aria-label="Symbol color" style="display:none;">
+    <div id="selection-symbol-colors" class="selection-symbol-colors" role="group" aria-label="Symbol color" hidden>
         <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#d9412e"
             style="background-color:#d9412e;" title="Crimson Red" aria-label="Crimson Red"></button>
         <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#2a1e14"
@@ -224,7 +238,7 @@
         <button type="button" class="symbol-color-dot" data-action="recolor-selected-symbols" data-color="#e8b931"
             style="background-color:#e8b931;" title="Ochre Yellow" aria-label="Ochre Yellow"></button>
     </div>
-    <button type="button" id="delete-selected-btn" class="selection-btn selection-btn-crimson" data-action="delete-selected" style="display:none;">
+    <button type="button" id="delete-selected-btn" class="selection-btn selection-btn-crimson" data-action="delete-selected" hidden>
         <svg class="hud-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="3 6 5 6 21 6"></polyline>
@@ -265,7 +279,7 @@
 </div>
 
 <!-- Bottom creation dock -->
-<div id="toolbar" style="display:none;">
+<div id="toolbar" hidden>
     <button type="button" id="add-card-btn" class="toolbar-btn" data-action="open-card-modal" title="Add card">
         <svg class="hud-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -310,7 +324,7 @@
         </div>
         <div class="form-group">
             <label for="edit-card-image">Image <span class="hint">(jpg/png, max 1MB)</span></label>
-            <div id="edit-current-image-wrap" class="upload-current-image" style="display:none;">
+            <div id="edit-current-image-wrap" class="upload-current-image" hidden>
                 <span class="upload-current-label">Current image</span>
                 <img id="edit-current-image" src="" alt="Current card image">
             </div>
@@ -329,7 +343,7 @@
                         <span class="upload-dropzone-sub">or drag &amp; drop JPG / PNG</span>
                     </span>
                 </label>
-                <div class="upload-preview" id="edit-card-image-preview" style="display:none;">
+                <div class="upload-preview" id="edit-card-image-preview" hidden>
                     <img class="upload-preview-thumb" id="edit-card-image-preview-thumb" src="" alt="Selected image preview">
                     <div class="upload-preview-meta">
                         <span class="upload-preview-name" id="edit-card-image-preview-name"></span>

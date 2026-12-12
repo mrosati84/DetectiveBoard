@@ -362,7 +362,8 @@
     justify-content: center;
     flex-wrap: nowrap;
     gap: 8px;
-    width: 292px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
     padding: 7px 10px;
     background: var(--hud-bg);
     backdrop-filter: var(--hud-blur);
@@ -381,7 +382,7 @@
 }
 
 .toolbar-btn {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;

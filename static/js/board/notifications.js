@@ -55,10 +55,10 @@ export function updateNotificationsBadge() {
     const count = Math.max(0, Number(notificationsUnreadCount) || 0);
     if (count > 0) {
         badge.textContent = count > 99 ? '99+' : String(count);
-        badge.style.display = 'inline-flex';
+        badge.hidden = false;
     } else {
         badge.textContent = '0';
-        badge.style.display = 'none';
+        badge.hidden = true;
     }
     const markAllBtn = document.getElementById('notifications-mark-all-btn');
     if (markAllBtn) {

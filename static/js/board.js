@@ -1,6 +1,7 @@
 // Board lifecycle, left menu / board CRUD, UI action wiring, and DOMContentLoaded bootstrap.
 
-import { state, authHeaders, escHtml, getErrorMessage } from './board/state.js';
+import { state, authHeaders, escHtml, getErrorMessage, updateEmptyBoardState } from './board/state.js';
+export { updateEmptyBoardState };
 import { showConfirm, isConfirmOpen } from './board/confirm.js';
 import { showToast } from './board/toast.js';
 import { iconMarkup } from './board/icons.js';
@@ -523,9 +524,9 @@ function startRenameBoard(item, b) {
     input.value = b.name;
 
     nameSpan.replaceWith(input);
-    if (collabBadge) collabBadge.style.display = 'none';
-    renameBtn.style.display = 'none';
-    deleteBtn.style.display = 'none';
+    if (collabBadge) collabBadge.hidden = true;
+    renameBtn.hidden = true;
+    deleteBtn.hidden = true;
     input.focus();
     input.select();
 
@@ -591,8 +592,8 @@ async function deleteBoard(boardId, boardName) {
             realtime.leaveBoard(boardId);
             state.currentBoardId = null;
             clearBoard();
-            document.getElementById('no-board-msg').style.display = '';
-            document.getElementById('toolbar').style.display = 'none';
+            document.getElementById('no-board-msg').hidden = false;
+            document.getElementById('toolbar').hidden = true;
         }
         loadBoards();
     } catch (_) {
@@ -627,8 +628,8 @@ async function leaveBoard(boardId, boardName) {
                 realtime.leaveBoard(boardId);
                 state.currentBoardId = null;
                 clearBoard();
-                document.getElementById('no-board-msg').style.display = '';
-                document.getElementById('toolbar').style.display = 'none';
+                document.getElementById('no-board-msg').hidden = false;
+                document.getElementById('toolbar').hidden = true;
             }
         }
     } catch (_) {
@@ -671,8 +672,9 @@ export async function loadBoard(boardId) {
     });
     renderConnections();
 
-    document.getElementById('no-board-msg').style.display = 'none';
-    document.getElementById('toolbar').style.display = '';
+    document.getElementById('no-board-msg').hidden = true;
+    document.getElementById('toolbar').hidden = false;
+    updateEmptyBoardState();
     updateHeaderBoardActions();
     updateShareButton();
     updateCollaborateButton();
@@ -706,8 +708,10 @@ export function clearBoard() {
     state.currentBoardName = '';
     updateToolbar();
     closeBoardActionsOverflow();
-    document.getElementById('share-btn').style.display = 'none';
-    document.getElementById('collaborate-btn').style.display = 'none';
+    const emptyHint = document.getElementById('empty-board-hint');
+    if (emptyHint) emptyHint.hidden = true;
+    document.getElementById('share-btn').hidden = true;
+    document.getElementById('collaborate-btn').hidden = true;
     updateHeaderBoardActions();
     updateShareBanner();
     viewport.panX = 0;

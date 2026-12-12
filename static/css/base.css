@@ -147,6 +147,10 @@
     padding: 0;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 body {
     overflow: hidden;
     font-family: var(--font-serif);

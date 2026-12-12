@@ -1,6 +1,6 @@
 // Hand-drawn board symbols: picker popover, creation, appearance, recoloring, and rotation.
 
-import { state, authHeaders, getErrorMessage } from './state.js';
+import { state, authHeaders, getErrorMessage, updateEmptyBoardState } from './state.js';
 import {
     SYMBOL_COLORS,
     SYMBOL_GROUPS,
@@ -192,6 +192,7 @@ export function addSymbol(symbolData) {
 
     insertCanvasItemInOrder(el, symbol, 'symbol');
     state.symbols.push(symbol);
+    updateEmptyBoardState();
     updateExportButton();
     return symbol;
 }
@@ -469,6 +470,7 @@ export async function deleteSymbol(symbolId) {
         if (sym && sym.el) sym.el.remove();
         state.symbols = state.symbols.filter(s => s.id !== symbolId);
         state.selectedSymbolIds.delete(symbolId);
+        updateEmptyBoardState();
         updateToolbar();
         updateExportButton();
         return true;
