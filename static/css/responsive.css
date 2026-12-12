@@ -1,6 +1,6 @@
 /* ---- Mobile header (two-row layout) ---- */
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     #auth-header {
         height: auto;
         flex-direction: column;

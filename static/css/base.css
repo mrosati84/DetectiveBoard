@@ -225,40 +225,54 @@ textarea {
 }
 
 
-/* ---- PayPal donate button ---- */
+/* ---- Discreet archival support link ---- */
 
 #paypal-donate {
     position: fixed;
-    bottom: 20px;
-    right: 20px;
+    bottom: 16px;
+    right: 16px;
     z-index: var(--z-hud);
-    line-height: 0;
 }
 
 #paypal-donate form {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     margin: 0;
 }
 
-#paypal-donate input[type="image"] {
-    display: block;
-    border: 0;
-    border-radius: 6px;
-    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
-    transition: transform 0.15s, filter 0.15s;
+.support-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--hud-border);
+    background: var(--hud-bg);
+    backdrop-filter: var(--hud-blur);
+    -webkit-backdrop-filter: var(--hud-blur);
+    color: var(--text-on-dark-muted);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-#paypal-donate input[type="image"]:hover {
-    transform: translateY(-1px);
-    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+.support-btn:hover {
+    background: var(--hud-bg-hover);
+    border-color: var(--hud-border-hover);
+    color: var(--text-on-dark-bright);
 }
 
-#paypal-donate input[type="image"]:active {
-    transform: scale(0.97);
+.support-btn:focus-visible {
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     #paypal-donate {
         display: none;
     }

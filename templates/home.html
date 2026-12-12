@@ -112,26 +112,40 @@
 <!-- Who it's for -->
 <section id="audience" class="paper-section">
     <div class="home-container">
-        <p class="section-eyebrow">Persons of interest</p>
-        <h2 class="section-heading">A detective board for anyone with a mystery to untangle</h2>
+        <div class="section-header-editorial">
+            <p class="dossier-section-tag">Persons of interest</p>
+            <h2 class="section-heading">A detective board for anyone with a mystery to untangle</h2>
+        </div>
         <ul id="audience-grid">
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">{{ icon('search', 28) }}</span>
+                <div class="dossier-header">
+                    <span class="dossier-file-tag">FILE 01</span>
+                    <span class="audience-icon" aria-hidden="true">{{ icon('search', 20) }}</span>
+                </div>
                 <h3>True crime fans</h3>
                 <p>Build a suspect board for the case you can&rsquo;t stop thinking about: suspects, timelines and theories in one place.</p>
             </li>
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">{{ icon('pen', 28) }}</span>
+                <div class="dossier-header">
+                    <span class="dossier-file-tag">FILE 02</span>
+                    <span class="audience-icon" aria-hidden="true">{{ icon('pen', 20) }}</span>
+                </div>
                 <h3>Writers</h3>
                 <p>Plot twists, character arcs and red herrings &mdash; see how your story fits together.</p>
             </li>
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">{{ icon('dice', 28) }}</span>
+                <div class="dossier-header">
+                    <span class="dossier-file-tag">FILE 03</span>
+                    <span class="audience-icon" aria-hidden="true">{{ icon('dice', 20) }}</span>
+                </div>
                 <h3>Game masters</h3>
                 <p>An investigation board for NPCs, factions and secrets, kept straight across every session.</p>
             </li>
             <li class="audience-item">
-                <span class="audience-icon" aria-hidden="true">{{ icon('book-open', 28) }}</span>
+                <div class="dossier-header">
+                    <span class="dossier-file-tag">FILE 04</span>
+                    <span class="audience-icon" aria-hidden="true">{{ icon('book-open', 20) }}</span>
+                </div>
                 <h3>Students</h3>
                 <p>Turn a messy topic into an evidence board of people, events and causes.</p>
             </li>
@@ -151,11 +165,14 @@
         <div id="features-grid">
 
             <article class="feature">
-                <figure class="polaroid" style="--r:-2deg;">
-                    <span class="polaroid-pin"></span>
+                <span class="polaroid-pin" aria-hidden="true"></span>
+                <figure class="polaroid">
                     <img src="/assets/homepage/feature-board.jpg" alt="A detective board with evidence cards connected by red string"
                         loading="lazy" width="1200" height="800">
-                    <figcaption>the board</figcaption>
+                    <figcaption>
+                        <span class="exhibit-code">EXHIBIT A</span>
+                        <span class="exhibit-note">the board</span>
+                    </figcaption>
                 </figure>
                 <div class="feature-text">
                     <h3>Red string that behaves like yarn</h3>
@@ -165,11 +182,14 @@
             </article>
 
             <article class="feature">
-                <figure class="polaroid" style="--r:1.5deg;">
-                    <span class="polaroid-pin"></span>
+                <span class="polaroid-pin" aria-hidden="true"></span>
+                <figure class="polaroid">
                     <img src="/assets/homepage/feature-card.jpg" alt="Editing an evidence card on the detective board, with a title, notes and a photo"
                         loading="lazy" width="1200" height="800">
-                    <figcaption>exhibit A</figcaption>
+                    <figcaption>
+                        <span class="exhibit-code">EXHIBIT B</span>
+                        <span class="exhibit-note">evidence card</span>
+                    </figcaption>
                 </figure>
                 <div class="feature-text">
                     <h3>Cards, photos and sticky notes</h3>
@@ -179,11 +199,14 @@
             </article>
 
             <article class="feature">
-                <figure class="polaroid" style="--r:-1deg;">
-                    <span class="polaroid-pin"></span>
+                <span class="polaroid-pin" aria-hidden="true"></span>
+                <figure class="polaroid">
                     <img src="/assets/homepage/feature-share.jpg" alt="A detective board opened from a read-only share link"
                         loading="lazy" width="1200" height="800">
-                    <figcaption>for your eyes only</figcaption>
+                    <figcaption>
+                        <span class="exhibit-code">EXHIBIT C</span>
+                        <span class="exhibit-note">for your eyes only</span>
+                    </figcaption>
                 </figure>
                 <div class="feature-text">
                     <h3>Share with a link</h3>
@@ -198,31 +221,42 @@
 
 <!-- How it works -->
 <section id="howto" class="paper-section">
-    <div class="home-container">
-        <p class="section-eyebrow">Field manual</p>
-        <h2 class="section-heading">Make a detective board in a minute</h2>
+    <div class="home-container howto-layout">
+        <div class="howto-intro">
+            <p class="dossier-section-tag">Field manual</p>
+            <h2 class="section-heading">Make a detective board in a minute</h2>
+            <p class="howto-lead">
+                No complex canvas tools or setup templates required. Start with a blank cork board, pin what you know, and let the red string reveal what connects.
+            </p>
+            <p class="section-more howto-more">
+                Prefer cork and push pins? Our guide on
+                <a href="{{ url_for('content.how_to_make_a_detective_board') }}">how to make a detective board</a>
+                covers both the physical and the online version.
+            </p>
+        </div>
         <ol id="steps-list">
             <li class="step-item">
-                <span class="step-num">1</span>
-                <h3>Open a case</h3>
-                <p>Sign up with a username and password &mdash; that&rsquo;s it. Then create your first board.</p>
+                <span class="step-num" aria-hidden="true">01</span>
+                <div class="step-card">
+                    <h3>Open a case</h3>
+                    <p>Sign up with a username and password &mdash; that&rsquo;s it. Then create your first board.</p>
+                </div>
             </li>
             <li class="step-item">
-                <span class="step-num">2</span>
-                <h3>Pin the evidence</h3>
-                <p>Add cards and sticky notes to the cork board and drag them around until the picture makes sense.</p>
+                <span class="step-num" aria-hidden="true">02</span>
+                <div class="step-card">
+                    <h3>Pin the evidence</h3>
+                    <p>Add cards and sticky notes to the cork board and drag them around until the picture makes sense.</p>
+                </div>
             </li>
             <li class="step-item">
-                <span class="step-num">3</span>
-                <h3>Connect the dots</h3>
-                <p>Select two cards and tie them with red string. Watch the pattern emerge.</p>
+                <span class="step-num" aria-hidden="true">03</span>
+                <div class="step-card">
+                    <h3>Connect the dots</h3>
+                    <p>Select two cards and tie them with red string. Watch the pattern emerge.</p>
+                </div>
             </li>
         </ol>
-        <p class="section-more">
-            Prefer cork and push pins? Our guide on
-            <a href="{{ url_for('content.how_to_make_a_detective_board') }}">how to make a detective board</a>
-            covers both the physical and the online version.
-        </p>
     </div>
 </section>
 

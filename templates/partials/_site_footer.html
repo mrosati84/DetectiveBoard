@@ -5,6 +5,7 @@
         <a href="{{ url_for('content.detective_board_template') }}">Templates</a>
         <a href="{{ url_for('content.guides_index') }}">Guides</a>
         <a href="{{ url_for('content.updates_index') }}">Updates</a>
+        {% include 'partials/_donate_button.html' %}
     </nav>
     <span>Made with {{ icon('search', 14) }} in Italy &middot; Free &middot; No ads &middot; No cookies</span>
 </footer>
