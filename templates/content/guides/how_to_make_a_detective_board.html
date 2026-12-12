@@ -23,6 +23,57 @@
       "mainEntityOfPage": "{{ site_url }}{{ page.path }}",
       "isPartOf": { "@id": "{{ site_url }}/#website" }
     },
+    {
+      "@type": "HowTo",
+      "@id": "{{ site_url }}{{ page.path }}#howto",
+      "name": "How to make a detective board online",
+      "description": "Step-by-step instructions to build a free detective board online with evidence cards, sticky notes and red string.",
+      "inLanguage": "en",
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Open a free board",
+          "text": "Sign up on DetectiveBoard with a username and password and create a new board.",
+          "url": "{{ site_url }}{{ page.path }}#online"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Add cards",
+          "text": "Use the toolbar to add a card for each person, clue and place with a title, description and optional photo.",
+          "url": "{{ site_url }}{{ page.path }}#online"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Drop sticky notes",
+          "text": "Pin sticky notes on the cork board for hunches and open questions.",
+          "url": "{{ site_url }}{{ page.path }}#online"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Connect the dots",
+          "text": "Select two cards and tie them with red string that sags under gravity and follows cards as you drag them.",
+          "url": "{{ site_url }}{{ page.path }}#online"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 5,
+          "name": "Rearrange freely",
+          "text": "Zoom, pan and move cards around as your theory changes without re-pinning or re-tying string.",
+          "url": "{{ site_url }}{{ page.path }}#online"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 6,
+          "name": "Share or export",
+          "text": "Send a read-only link so others can follow your reasoning, or export the board as PNG, PDF or SVG.",
+          "url": "{{ site_url }}{{ page.path }}#online"
+        }
+      ]
+    },
     {% include 'partials/_breadcrumb_ld.html' %}
   ]
 }

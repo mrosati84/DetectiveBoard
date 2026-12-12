@@ -74,6 +74,14 @@ DEFAULT_MAX_NOTES_PER_BOARD = 200
 DEFAULT_MAX_SYMBOLS_PER_BOARD = 200
 
 
+def parse_url_list(raw: str | None) -> list[str]:
+    """Parse a comma-separated list of URLs, stripping whitespace and empty items."""
+    value = (raw or "").strip()
+    if not value:
+        return []
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
 def parse_cors_origins(
     raw: str | None, *, default_site_url: str = DEFAULT_SITE_URL, debug: bool = False
 ) -> str | list[str]:
@@ -179,6 +187,7 @@ def load_config(app: Flask) -> None:
     )
     # Canonical public origin used for SEO tags, sitemap and robots.txt.
     app.config["SITE_URL"] = (os.getenv("SITE_URL") or DEFAULT_SITE_URL).rstrip("/")
+    app.config["SITE_SAME_AS"] = parse_url_list(os.getenv("SITE_SAME_AS"))
     is_debug = os.getenv("FLASK_DEBUG", "").strip().lower() in {"1", "true", "yes"}
     app.config["CORS_ALLOWED_ORIGINS"] = parse_cors_origins(
         os.getenv("CORS_ALLOWED_ORIGINS"),

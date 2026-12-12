@@ -29,6 +29,10 @@ def _site_url() -> str:
     return cast("str", current_app.config["SITE_URL"])
 
 
+def _site_same_as() -> list[str]:
+    return cast("list[str]", current_app.config.get("SITE_SAME_AS", []))
+
+
 @bp.before_app_request
 def redirect_www_to_apex() -> WerkzeugResponse | None:
     """Permanently redirect ``www.`` requests to the bare domain.
@@ -46,8 +50,11 @@ def redirect_www_to_apex() -> WerkzeugResponse | None:
 
 
 @bp.app_context_processor
-def inject_site_url() -> dict[str, str]:
-    return {"site_url": _site_url()}
+def inject_site_url() -> dict[str, object]:
+    return {
+        "site_url": _site_url(),
+        "site_same_as": _site_same_as(),
+    }
 
 
 @bp.route("/health")

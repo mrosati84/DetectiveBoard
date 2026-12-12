@@ -11,6 +11,7 @@ import pytest
 from flask.testing import FlaskClient
 
 from app import app
+from detectiveboard.config import parse_url_list
 from detectiveboard.content import CONTENT_PAGES, HOME_FAQ
 from detectiveboard.updates import load_updates
 
@@ -307,3 +308,129 @@ def test_www_forwarded_host_redirects_to_apex(client: FlaskClient) -> None:
 def test_apex_host_is_not_redirected(client: FlaskClient) -> None:
     resp = client.get("/health", base_url="http://example.com")
     assert resp.status_code == 200
+
+
+def test_parse_url_list() -> None:
+    assert parse_url_list(None) == []
+    assert parse_url_list("") == []
+    assert parse_url_list(" , , ") == []
+    assert parse_url_list(
+        " https://github.com/mrosati84/DetectiveBoard , https://alternativeto.net/software/detectiveboard/ , "
+    ) == [
+        "https://github.com/mrosati84/DetectiveBoard",
+        "https://alternativeto.net/software/detectiveboard/",
+    ]
+
+
+def test_home_webapp_structured_data_includes_features_screenshots_and_audience(
+    client: FlaskClient,
+) -> None:
+    html = client.get("/").get_data(as_text=True)
+    webapp = _graph_node(html, "WebApplication")
+
+    feature_list = cast("list[str]", webapp["featureList"])
+    assert isinstance(feature_list, list) and len(feature_list) >= 6
+    joined_features = " ".join(feature_list).lower()
+    assert "real-time collaboration" in joined_features
+    assert "live cursors" in joined_features
+    assert "hand-drawn board symbols" in joined_features
+    assert "resizable" in joined_features
+    assert "png" in joined_features and "pdf" in joined_features
+
+    screenshots = cast("list[str]", webapp["screenshot"])
+    assert screenshots == [
+        f"{SITE_URL}/assets/homepage/feature-board.jpg",
+        f"{SITE_URL}/assets/homepage/feature-card.jpg",
+        f"{SITE_URL}/assets/homepage/feature-share.jpg",
+    ]
+
+    audience = cast("dict[str, object]", webapp["audience"])
+    assert audience["@type"] == "Audience"
+    audience_types = cast("list[str]", audience["audienceType"])
+    assert isinstance(audience_types, list) and len(audience_types) >= 4
+
+
+def test_home_organization_same_as_omitted_by_default_and_emitted_when_configured(
+    client: FlaskClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(app.config, "SITE_SAME_AS", [])
+    html_default = client.get("/").get_data(as_text=True)
+    org_default = _graph_node(html_default, "Organization")
+    assert "sameAs" not in org_default
+
+    urls = [
+        "https://github.com/mrosati84/DetectiveBoard",
+        "https://alternativeto.net/software/detectiveboard/",
+    ]
+    monkeypatch.setitem(app.config, "SITE_SAME_AS", urls)
+    html_configured = client.get("/").get_data(as_text=True)
+    org_configured = _graph_node(html_configured, "Organization")
+    assert org_configured["sameAs"] == urls
+
+
+def test_home_copy_and_faq_highlight_latest_features_and_accurate_cookies(
+    client: FlaskClient,
+) -> None:
+    html = client.get("/").get_data(as_text=True)
+    lower = html.lower()
+
+    assert "no tracking cookies" in lower
+    assert "no cookies" not in lower
+
+    assert "collaborat" in lower
+    assert "live cursors" in lower
+    assert "png, pdf or svg" in lower
+    assert "resizable" in lower
+    assert "hand-drawn board symbols" in lower
+    assert "httponly" in lower
+
+
+def test_guide_declares_howto_structured_data(client: FlaskClient) -> None:
+    path = "/guides/how-to-make-a-detective-board"
+    html = client.get(path).get_data(as_text=True)
+    _ = _graph_node(html, "Article")
+    _ = _graph_node(html, "BreadcrumbList")
+
+    howto = _graph_node(html, "HowTo")
+    assert howto["name"] == "How to make a detective board online"
+    steps = cast("list[dict[str, object]]", howto["step"])
+    assert len(steps) >= 4
+    for idx, step in enumerate(steps, start=1):
+        assert step["@type"] == "HowToStep"
+        assert step["position"] == idx
+        assert step["name"]
+        assert step["text"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/detective-board-template", "/guides/", "/updates/"],
+)
+def test_collection_pages_declare_collection_and_breadcrumbs(
+    client: FlaskClient, path: str
+) -> None:
+    html = client.get(path).get_data(as_text=True)
+    collection = _graph_node(html, "CollectionPage")
+    assert collection["url"] == f"{SITE_URL}{path}"
+    breadcrumbs = _graph_node(html, "BreadcrumbList")
+    items = cast("list[dict[str, object]]", breadcrumbs["itemListElement"])
+    assert len(items) >= 2
+    assert items[0]["item"] == f"{SITE_URL}/"
+    assert items[-1]["item"] == f"{SITE_URL}{path}"
+
+
+def test_update_detail_declares_article_and_breadcrumbs(client: FlaskClient) -> None:
+    updates = load_updates()
+    assert updates, "expected at least one published update"
+    post = updates[0]
+    html = client.get(post.path).get_data(as_text=True)
+    article = _graph_node(html, "Article")
+    assert article["headline"] == post.title
+    assert article["mainEntityOfPage"] == f"{SITE_URL}{post.path}"
+    breadcrumbs = _graph_node(html, "BreadcrumbList")
+    items = cast("list[dict[str, object]]", breadcrumbs["itemListElement"])
+    assert [item["item"] for item in items] == [
+        f"{SITE_URL}/",
+        f"{SITE_URL}/updates/",
+        f"{SITE_URL}{post.path}",
+    ]

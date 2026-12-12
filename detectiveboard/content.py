@@ -150,16 +150,36 @@ HOME_FAQ: tuple[FaqEntry, ...] = (
     FaqEntry(
         question="What about my privacy?",
         answer=Markup(
-            "Your boards are private to your account. We don’t use cookies or "
-            "ads; we only keep anonymous, aggregate visit counts so we know the "
-            "site is being used."
+            "Your boards are private to your account. We don’t use tracking "
+            "cookies or ads — only an essential HttpOnly session cookie to keep "
+            "you signed in, plus anonymous, aggregate visit counts so we know "
+            "the site is being used."
         ),
     ),
     FaqEntry(
-        question="Can other people see my boards?",
+        question="Can other people see or edit my boards?",
         answer=Markup(
-            "Only if you share one. Sharing creates a read-only link that you "
-            "can disable at any time."
+            "Only if you choose to. You can create a revocable read-only share "
+            "link so others can follow your reasoning, or invite collaborators "
+            "by username to edit the same board together in real time with live "
+            "cursors."
+        ),
+    ),
+    FaqEntry(
+        question="Can I export my detective board?",
+        answer=Markup(
+            "Yes. You can export any board directly from your browser as a PNG "
+            "image, a printable PDF, or a scalable SVG, with or without the "
+            "cork background."
+        ),
+    ),
+    FaqEntry(
+        question="What can I put on a board?",
+        answer=Markup(
+            "Pin resizable evidence cards with photos and notes, resizable "
+            "sticky notes, sagging red yarn connections, and hand-drawn board "
+            "symbols (arrows, circles, crosses, stars and more) in multiple "
+            "colors."
         ),
     ),
     FaqEntry(

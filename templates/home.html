@@ -3,7 +3,7 @@
 
 {% block title %}Detective Board Maker – Free Online Evidence Board with Red String | DetectiveBoard{% endblock %}
 
-{% block meta_description %}Make a free detective board online. Pin suspects, clues and photos to a virtual cork board, connect them with red string and crack the case. No ads, no cookies.{% endblock %}
+{% block meta_description %}Make a free detective board online. Pin suspects, clues and photos to a virtual cork board, connect them with red string, collaborate live, and export to PNG, PDF or SVG. No ads, no tracking cookies.{% endblock %}
 
 {% block site_head %}
 <script type="application/ld+json">
@@ -29,7 +29,8 @@
         "url": "{{ site_url }}/static/img/icon-512.png",
         "width": 512,
         "height": 512
-      }
+      }{% if site_same_as %},
+      "sameAs": {{ site_same_as | tojson }}{% endif %}
     },
     {
       "@type": "WebApplication",
@@ -42,6 +43,30 @@
       "operatingSystem": "Any",
       "browserRequirements": "Requires JavaScript",
       "image": "{{ site_url }}/static/img/og-image.jpg",
+      "screenshot": [
+        "{{ site_url }}/assets/homepage/feature-board.jpg",
+        "{{ site_url }}/assets/homepage/feature-card.jpg",
+        "{{ site_url }}/assets/homepage/feature-share.jpg"
+      ],
+      "featureList": [
+        "Interactive cork board with sagging red yarn",
+        "Evidence cards with photos and descriptions",
+        "Sticky notes for hunches and open questions",
+        "Hand-drawn board symbols in multiple colors",
+        "Resizable cards and notes",
+        "Real-time collaboration with live cursors",
+        "Revocable read-only share links",
+        "PNG, PDF and SVG export"
+      ],
+      "audience": {
+        "@type": "Audience",
+        "audienceType": [
+          "True crime enthusiasts",
+          "Mystery and fiction writers",
+          "Tabletop RPG game masters",
+          "Students and researchers"
+        ]
+      },
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
       "publisher": { "@id": "{{ site_url }}/#organization" }
     },
@@ -79,7 +104,7 @@
                     data-goatcounter-click="cta-hero" data-goatcounter-title="CTA: hero">Open your first case</button>
                 <button class="hero-link" data-action="open-login-modal">Log in</button>
             </div>
-            <p class="hero-reassure">Free &middot; No ads &middot; No cookies</p>
+            <p class="hero-reassure">Free &middot; No ads &middot; No tracking cookies</p>
         </div>
 
         <div id="demo-board" class="demo-board" data-animate data-links="suspect>clue suspect>place note>place" aria-hidden="true">
@@ -175,9 +200,10 @@
                     </figcaption>
                 </figure>
                 <div class="feature-text">
-                    <h3>Red string that behaves like yarn</h3>
-                    <p>Drag cards anywhere on an infinite cork board, zoom and pan freely. The red yarn sags
-                        under gravity, just like string on a real pin board.</p>
+                    <h3>Red string and hand-drawn board symbols</h3>
+                    <p>Drag items anywhere on an infinite cork board, zoom and pan freely. The red yarn sags
+                        under gravity like real string, and hand-drawn board symbols &mdash; arrows, circles,
+                        crosses, pins and more &mdash; let you mark up leads.</p>
                 </div>
             </article>
 
@@ -192,9 +218,9 @@
                     </figcaption>
                 </figure>
                 <div class="feature-text">
-                    <h3>Cards, photos and sticky notes</h3>
-                    <p>A card for every suspect, clue or lead &mdash; with a title, notes and a photo. Drop
-                        sticky notes for quick hunches.</p>
+                    <h3>Resizable cards, photos and sticky notes</h3>
+                    <p>Pin a resizable evidence card for every suspect, clue or lead &mdash; with a title,
+                        notes and a photo &mdash; and resize sticky notes for quick hunches.</p>
                 </div>
             </article>
 
@@ -209,9 +235,9 @@
                     </figcaption>
                 </figure>
                 <div class="feature-text">
-                    <h3>Share with a link</h3>
-                    <p>Send a read-only link to your board so others can follow your reasoning. Turn it off
-                        whenever you like.</p>
+                    <h3>Live collaboration, sharing and export</h3>
+                    <p>Invite collaborators by username to edit in real time with live cursors, send a
+                        revocable read-only share link, or export your board to PNG, PDF or SVG.</p>
                 </div>
             </article>
 
