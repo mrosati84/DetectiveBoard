@@ -97,26 +97,6 @@
     transform: none;
 }
 
-.pin-position-group {
-    display: flex;
-    gap: 14px;
-    align-items: center;
-    margin-top: 2px;
-}
-
-.pin-position-group label {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-family: var(--font-sans);
-    font-size: 13px;
-    font-weight: normal;
-    text-transform: none;
-    letter-spacing: 0;
-    color: var(--text-primary);
-    cursor: pointer;
-}
-
 .checkbox-label {
     display: flex;
     align-items: center;

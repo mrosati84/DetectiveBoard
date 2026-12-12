@@ -122,9 +122,21 @@ export function closeNoteModal() {
     state.pendingNoteCreatePos = null;
 }
 
+let isCreatingNote = false;
+
 export async function onCreateNote(e) {
     e.preventDefault();
-    if (!state.currentBoardId) return;
+    if (!state.currentBoardId || isCreatingNote) return;
+
+    const form = e.target;
+    const submitBtn = document.getElementById('note-submit-btn') || form.querySelector('button[type="submit"]');
+    const originalLabel = submitBtn ? submitBtn.textContent : 'Create Note';
+    isCreatingNote = true;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Creating…';
+    }
 
     const content = document.getElementById('note-content').value;
 
@@ -155,5 +167,12 @@ export async function onCreateNote(e) {
         updateFitButtonState();
     } catch (_) {
         showToast('Network error while creating note.', { type: 'error' });
+    } finally {
+        isCreatingNote = false;
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            submitBtn.textContent = originalLabel;
+        }
     }
 }

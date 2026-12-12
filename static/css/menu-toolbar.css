@@ -118,8 +118,17 @@
     transition: background 0.15s;
 }
 
-#create-board-btn:hover {
+#create-board-btn:hover:not(:disabled) {
     background: var(--action-cta-hover);
+}
+
+#create-board-btn:disabled {
+    opacity: 0.62;
+    cursor: progress;
+}
+
+#new-board-name:disabled {
+    opacity: 0.65;
 }
 
 #create-board-btn:focus-visible {

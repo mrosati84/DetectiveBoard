@@ -297,7 +297,7 @@
 <div id="edit-panel" role="dialog" aria-modal="true" aria-labelledby="edit-panel-title">
     <div id="edit-panel-header">
         <h2 id="edit-panel-title">Edit Card</h2>
-        <button type="button" id="edit-panel-close" data-action="close-edit-panel" title="Close">&times;</button>
+        <button type="button" id="edit-panel-close" data-action="close-edit-panel" title="Close" aria-label="Close">&times;</button>
     </div>
     <form id="edit-card-form" enctype="multipart/form-data">
         <div class="form-group">
@@ -310,19 +310,54 @@
         </div>
         <div class="form-group">
             <label for="edit-card-image">Image <span class="hint">(jpg/png, max 1MB)</span></label>
-            <div id="edit-current-image-wrap" style="display:none;margin-bottom:8px;">
-                <img id="edit-current-image" src="" alt="" style="max-width:100%;max-height:120px;border-radius:3px;">
+            <div id="edit-current-image-wrap" class="upload-current-image" style="display:none;">
+                <span class="upload-current-label">Current image</span>
+                <img id="edit-current-image" src="" alt="Current card image">
             </div>
-            <input type="file" id="edit-card-image" name="image" accept=".jpg,.jpeg,.png">
-        </div>
-        <div class="form-group">
-            <label>Pin Position</label>
-            <div class="pin-position-group">
-                <label><input type="radio" name="pin_position" value="left"> Left</label>
-                <label><input type="radio" name="pin_position" value="center"> Center</label>
-                <label><input type="radio" name="pin_position" value="right"> Right</label>
+            <div class="upload-dropzone" data-upload-dropzone="edit-card-image">
+                <input type="file" id="edit-card-image" class="upload-input" name="image" accept=".jpg,.jpeg,.png">
+                <label for="edit-card-image" class="upload-dropzone-area">
+                    <span class="upload-dropzone-icon" aria-hidden="true">
+                        <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 15v3.5c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V15"/>
+                            <path d="M12 15V4"/>
+                            <path d="M7.5 8.5 12 4l4.5 4.5"/>
+                        </svg>
+                    </span>
+                    <span class="upload-dropzone-text">
+                        <strong class="upload-dropzone-cta">Choose image</strong>
+                        <span class="upload-dropzone-sub">or drag &amp; drop JPG / PNG</span>
+                    </span>
+                </label>
+                <div class="upload-preview" id="edit-card-image-preview" style="display:none;">
+                    <img class="upload-preview-thumb" id="edit-card-image-preview-thumb" src="" alt="Selected image preview">
+                    <div class="upload-preview-meta">
+                        <span class="upload-preview-name" id="edit-card-image-preview-name"></span>
+                        <span class="upload-preview-size" id="edit-card-image-preview-size"></span>
+                    </div>
+                    <button type="button" class="upload-preview-clear" id="edit-card-image-clear"
+                        data-action="clear-upload" data-target="edit-card-image"
+                        title="Remove selected image" aria-label="Remove selected image">&times;</button>
+                </div>
             </div>
         </div>
+        <fieldset class="form-group segmented-fieldset">
+            <legend class="form-label">Pin Position</legend>
+            <div class="segmented-control pin-position-group">
+                <label class="segmented-option">
+                    <input type="radio" name="pin_position" value="left">
+                    <span>Left</span>
+                </label>
+                <label class="segmented-option">
+                    <input type="radio" name="pin_position" value="center">
+                    <span>Center</span>
+                </label>
+                <label class="segmented-option">
+                    <input type="radio" name="pin_position" value="right">
+                    <span>Right</span>
+                </label>
+            </div>
+        </fieldset>
         <div class="form-group">
             <label class="checkbox-label">
                 <input type="checkbox" id="edit-card-inactive" name="inactive" value="true">
@@ -349,7 +384,7 @@
         <div class="modal-actions">
             <button type="button" class="btn-danger" data-action="delete-editing-card">Delete</button>
             <button type="button" class="btn-secondary" data-action="close-edit-panel">Cancel</button>
-            <button type="submit" class="btn-primary">Save</button>
+            <button type="submit" id="edit-card-submit-btn" class="btn-primary">Save</button>
         </div>
     </form>
 </div>

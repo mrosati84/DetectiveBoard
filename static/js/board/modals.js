@@ -358,8 +358,10 @@ export async function onSubmitFeedback(e) {
     }
 
     const submitBtn = document.getElementById('feedback-submit-btn');
+    if (submitBtn.disabled) return;
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Submitting...';
+    submitBtn.setAttribute('aria-busy', 'true');
+    submitBtn.textContent = 'Submitting…';
 
     try {
         const res = await fetch('/api/feedback', {
@@ -402,6 +404,7 @@ export async function onSubmitFeedback(e) {
         setFormError('feedback-form-error', 'Network error while submitting feedback.');
     } finally {
         submitBtn.disabled = false;
+        submitBtn.removeAttribute('aria-busy');
         submitBtn.textContent = 'Submit';
     }
 }
@@ -633,8 +636,10 @@ export async function onSubmitCollaborators(e) {
     }
 
     const addBtn = document.getElementById('collaborators-add-btn');
+    if (addBtn.disabled) return;
     addBtn.disabled = true;
-    addBtn.textContent = 'Adding...';
+    addBtn.setAttribute('aria-busy', 'true');
+    addBtn.textContent = 'Adding…';
 
     try {
         const res = await fetch(`/api/boards/${collaboratorsModalBoardId}/collaborators`, {
@@ -670,6 +675,7 @@ export async function onSubmitCollaborators(e) {
         setFormError('collaborators-form-error', 'Network error while adding collaborators.');
     } finally {
         addBtn.disabled = false;
+        addBtn.removeAttribute('aria-busy');
         addBtn.textContent = 'Add';
     }
 }

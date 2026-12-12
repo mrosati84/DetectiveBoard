@@ -21,6 +21,8 @@ import {
 } from './board/yarn.js';
 import {
     addCard,
+    initUploadDropzones,
+    clearUploadInput,
     onCreateCard,
     openModal,
     closeModal,
@@ -135,6 +137,10 @@ const BOARD_ACTIONS = {
     },
     'close-edit-panel': () => closeEditPanel(),
     'delete-editing-card': () => deleteEditingCard(),
+    'clear-upload': (e) => {
+        const trigger = e.target.closest('[data-target]');
+        if (trigger) clearUploadInput(trigger.dataset.target);
+    },
     'close-card-modal': () => closeModal(),
     'close-note-modal': () => closeNoteModal(),
     'close-share-modal': () => closeShareModal(),
@@ -152,6 +158,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initRealtimeSync();
     initExport();
     initSymbolPicker();
+    initUploadDropzones();
     checkAuth();
 
     document.addEventListener('click', (e) => {
@@ -455,11 +462,26 @@ function renderBoardsList(boardsData) {
     }
 }
 
+let isCreatingBoard = false;
+
 async function onCreateBoard(e) {
     e.preventDefault();
+    if (isCreatingBoard) return;
     const input = document.getElementById('new-board-name');
     const name = input.value.trim();
     if (!name) return;
+
+    const btn = document.getElementById('create-board-btn');
+    const originalLabel = btn ? btn.textContent : '+';
+    isCreatingBoard = true;
+    input.disabled = true;
+    if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.setAttribute('aria-label', 'Creating board…');
+        btn.textContent = '…';
+    }
+
     try {
         const res = await fetch('/api/boards', {
             method: 'POST',
@@ -477,6 +499,15 @@ async function onCreateBoard(e) {
         loadBoard(board.id);
     } catch (_) {
         showToast('Network error while creating board.', { type: 'error' });
+    } finally {
+        isCreatingBoard = false;
+        input.disabled = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            btn.removeAttribute('aria-label');
+            btn.textContent = originalLabel;
+        }
     }
 }
 

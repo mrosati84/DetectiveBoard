@@ -100,7 +100,7 @@ function syncEditPanelWithCard(card) {
     }
 
     const pinPos = card.pin_position || 'center';
-    document.querySelectorAll('input[name="pin_position"]').forEach(r => {
+    document.querySelectorAll('#edit-card-form input[name="pin_position"]').forEach(r => {
         r.checked = r.value === pinPos;
     });
 
