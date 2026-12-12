@@ -1,0 +1,37 @@
+# DetectiveBoard
+
+> DetectiveBoard is a free, browser-based virtual cork board for pinning evidence cards, sticky notes, hand-drawn symbols, and sagging red yarn connections — built for investigations, mystery games, novel plotting, and tabletop RPG campaigns.
+
+## Core Features
+
+- **Virtual cork board & red yarn**: Interactive pan-and-zoom cork board where cards connect with gravity-curved SVG red string.
+- **Resizable evidence cards with photos**: Pin titled cards with descriptions, uploaded images (JPEG/PNG), custom colors, and free resizing.
+- **Resizable sticky notes**: Add color-coded cork-board notes alongside evidence cards.
+- **Hand-drawn board symbols**: Place rotatable, resizable sketch symbols (arrows, circles, crosses, stars, magnifiers, and more) in multiple colors.
+- **Real-time collaboration**: Invite collaborators by username to edit the same board together live, with active presence indicators and live cursors.
+- **Revocable read-only share links**: Generate a shareable link so others can inspect your board without editing, and revoke it at any time.
+- **Board export**: Export boards directly from the browser as PNG images, printable PDFs, or scalable SVGs, with or without the cork background.
+
+## Use Cases
+
+- Murder mystery parties and interactive detective games
+- True crime research, timelines, and clue mapping
+- Novel plotting, fiction writing, and character relationship webs
+- Tabletop RPG campaigns, factions, and worldbuilding
+- Visual brainstorming and investigation boards
+
+## Pricing & Privacy
+
+- **Pricing**: Completely free to use, with no ads and no paid or premium tier.
+- **Privacy**: Boards are private to your account by default. DetectiveBoard uses no tracking cookies — only an essential `HttpOnly` session cookie to keep you signed in, plus anonymous, aggregate visit counts.
+
+## Pages
+{% for page in pages %}
+- [{{ page.name }}]({{ site_url }}{{ page.path }}): {{ page.summary }}
+{%- endfor %}
+{% if updates %}
+## Updates
+{% for post in updates %}
+- [{{ post.title }}]({{ site_url }}{{ post.path }}): {{ post.summary }}
+{%- endfor %}
+{% endif %}

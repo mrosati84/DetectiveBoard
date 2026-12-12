@@ -1,6 +1,7 @@
 """Application configuration constants and environment-driven settings."""
 
 import os
+import re
 from pathlib import Path
 
 from flask import Flask
@@ -40,6 +41,7 @@ ALLOWED_SYMBOL_COLORS: set[str] = {
 }
 DEFAULT_SYMBOL_COLOR = "#d9412e"
 DEFAULT_SITE_URL = "https://detectiveboard.it.com"
+DEFAULT_INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
 DEFAULT_GITHUB_REPO = "mrosati84/DetectiveBoard"
 DEFAULT_TRUSTED_PROXY_HOPS = 1
 FEEDBACK_TITLE_MAX_LEN = 200
@@ -72,6 +74,25 @@ DEFAULT_MAX_BOARDS_PER_USER = 50
 DEFAULT_MAX_CARDS_PER_BOARD = 200
 DEFAULT_MAX_NOTES_PER_BOARD = 200
 DEFAULT_MAX_SYMBOLS_PER_BOARD = 200
+
+
+_INDEXNOW_KEY_RE = re.compile(r"^[A-Za-z0-9-]{8,128}$")
+
+
+def parse_indexnow_key(raw: str | None) -> str:
+    """Validate and return ``INDEXNOW_KEY`` (empty string when unset).
+
+    IndexNow keys must be 8-128 characters of ASCII letters, digits, or hyphens.
+    """
+    value = (raw or "").strip()
+    if not value:
+        return ""
+    if not _INDEXNOW_KEY_RE.match(value):
+        raise ValueError(
+            "INDEXNOW_KEY must be 8-128 characters containing only letters, "
+            "digits, and hyphens"
+        )
+    return value
 
 
 def parse_url_list(raw: str | None) -> list[str]:
@@ -188,6 +209,10 @@ def load_config(app: Flask) -> None:
     # Canonical public origin used for SEO tags, sitemap and robots.txt.
     app.config["SITE_URL"] = (os.getenv("SITE_URL") or DEFAULT_SITE_URL).rstrip("/")
     app.config["SITE_SAME_AS"] = parse_url_list(os.getenv("SITE_SAME_AS"))
+    app.config["INDEXNOW_KEY"] = parse_indexnow_key(os.getenv("INDEXNOW_KEY"))
+    app.config["INDEXNOW_ENDPOINT"] = (
+        os.getenv("INDEXNOW_ENDPOINT") or DEFAULT_INDEXNOW_ENDPOINT
+    ).strip()
     is_debug = os.getenv("FLASK_DEBUG", "").strip().lower() in {"1", "true", "yes"}
     app.config["CORS_ALLOWED_ORIGINS"] = parse_cors_origins(
         os.getenv("CORS_ALLOWED_ORIGINS"),

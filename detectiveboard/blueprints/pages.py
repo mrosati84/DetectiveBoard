@@ -1,5 +1,6 @@
 """HTML pages and static asset serving."""
 
+import hmac
 from typing import cast
 
 from flask import (
@@ -16,9 +17,10 @@ from flask import (
 from werkzeug.wrappers.response import Response as WerkzeugResponse
 
 from detectiveboard.config import BASE_DIR
-from detectiveboard.content import HOME_FAQ, indexable_pages
+from detectiveboard.content import HOME_FAQ, ContentPage, indexable_pages
 from detectiveboard.database import db_session
 from detectiveboard.services import share as share_service
+from detectiveboard.updates import UpdatePost
 
 bp = Blueprint("pages", __name__)
 
@@ -91,6 +93,28 @@ def apple_touch_icon() -> Response:
 def robots_txt() -> Response:
     body = render_template("seo/robots.txt")
     return Response(body, mimetype="text/plain")
+
+
+@bp.route("/llms.txt")
+def llms_txt() -> Response:
+    updates_dir = current_app.config.get("UPDATES_DIR")
+    all_pages = indexable_pages(updates_dir)
+    static_pages = [page for page in all_pages if isinstance(page, ContentPage)]
+    update_posts = [page for page in all_pages if isinstance(page, UpdatePost)]
+    body = render_template(
+        "seo/llms.txt",
+        pages=static_pages,
+        updates=update_posts,
+    )
+    return Response(body, mimetype="text/plain")
+
+
+@bp.route("/<key>.txt")
+def indexnow_key_file(key: str) -> Response | tuple[str, int]:
+    configured_key = cast("str", current_app.config.get("INDEXNOW_KEY", ""))
+    if configured_key and hmac.compare_digest(key, configured_key):
+        return Response(configured_key, mimetype="text/plain")
+    return render_template("404.html"), 404
 
 
 @bp.route("/sitemap.xml")
