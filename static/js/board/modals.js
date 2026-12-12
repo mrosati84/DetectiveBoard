@@ -10,6 +10,10 @@ import {
 } from './notifications.js';
 import { clearPresenceBar, clearRemoteCursors } from './realtime-sync.js';
 import { closeMenu, loadBoards, clearBoard } from '../board.js';
+import { showConfirm } from './confirm.js';
+import { showToast } from './toast.js';
+
+export { showConfirm };
 
 // ---- Auth ----
 
@@ -239,27 +243,46 @@ export async function copyShareBannerUrl() {
 export async function onShareToggle() {
     if (!state.currentBoardId || !state.currentBoardIsOwner) return;
     if (state.currentBoardShareToken) {
-        if (!confirm('Stop sharing this board?\nThe share link will stop working.')) return;
-        const res = await fetch(`/api/boards/${state.currentBoardId}/share`, {
-            method: 'DELETE',
-            headers: authHeaders(),
+        const confirmed = await showConfirm({
+            title: 'Stop Sharing Board',
+            message: 'Stop sharing this board?\nThe share link will stop working.',
+            confirmLabel: 'Stop Sharing',
+            cancelLabel: 'Cancel',
+            danger: true,
         });
-        if (res.status === 401) { handleUnauthorized(); return; }
-        if (res.ok) {
+        if (!confirmed) return;
+        try {
+            const res = await fetch(`/api/boards/${state.currentBoardId}/share`, {
+                method: 'DELETE',
+                headers: authHeaders(),
+            });
+            if (res.status === 401) { handleUnauthorized(); return; }
+            if (!res.ok) {
+                showToast(await getErrorMessage(res, 'Failed to revoke share link.'), { type: 'error' });
+                return;
+            }
             state.currentBoardShareToken = null;
             updateShareButton();
+        } catch (_) {
+            showToast('Network error while revoking share link.', { type: 'error' });
         }
     } else {
-        const res = await fetch(`/api/boards/${state.currentBoardId}/share`, {
-            method: 'POST',
-            headers: authHeaders(),
-        });
-        if (res.status === 401) { handleUnauthorized(); return; }
-        if (res.ok) {
+        try {
+            const res = await fetch(`/api/boards/${state.currentBoardId}/share`, {
+                method: 'POST',
+                headers: authHeaders(),
+            });
+            if (res.status === 401) { handleUnauthorized(); return; }
+            if (!res.ok) {
+                showToast(await getErrorMessage(res, 'Failed to share board.'), { type: 'error' });
+                return;
+            }
             const data = await res.json();
             state.currentBoardShareToken = data.share_token;
             updateShareButton();
             openShareModal(window.location.origin + data.share_url);
+        } catch (_) {
+            showToast('Network error while sharing board.', { type: 'error' });
         }
     }
 }

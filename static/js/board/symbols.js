@@ -1,6 +1,6 @@
 // Hand-drawn board symbols: picker popover, creation, appearance, recoloring, and rotation.
 
-import { state, authHeaders } from './state.js';
+import { state, authHeaders, getErrorMessage } from './state.js';
 import {
     SYMBOL_COLORS,
     SYMBOL_GROUPS,
@@ -25,6 +25,7 @@ import { makeResizable, applyItemDimensions } from './resize.js';
 import { toggleSymbolSelection, updateToolbar } from './selection.js';
 import { clearYarnSpotlight } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
+import { showToast } from './toast.js';
 import { updateExportButton } from '../export.js';
 
 export function normalizeRotation(deg) {
@@ -346,29 +347,35 @@ export function makeRotatable(el, symbol) {
 export async function createSymbolAtViewportCenter(symbolType) {
     if (!state.currentBoardId || !symbolType) return;
     const pos = computeNewItemPosition(SYMBOL_DEFAULT_SIZE, SYMBOL_DEFAULT_SIZE);
-    const res = await fetch(`/api/boards/${state.currentBoardId}/symbols`, {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-            symbol_type: symbolType,
-            color: state.activeSymbolColor || DEFAULT_SYMBOL_COLOR,
-            pos_x: pos.x,
-            pos_y: pos.y,
-            width: SYMBOL_DEFAULT_SIZE,
-            height: SYMBOL_DEFAULT_SIZE,
-            rotation: 0,
-        }),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
-        return;
-    }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/boards/${state.currentBoardId}/symbols`, {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+                symbol_type: symbolType,
+                color: state.activeSymbolColor || DEFAULT_SYMBOL_COLOR,
+                pos_x: pos.x,
+                pos_y: pos.y,
+                width: SYMBOL_DEFAULT_SIZE,
+                height: SYMBOL_DEFAULT_SIZE,
+                rotation: 0,
+            }),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to create symbol.'), { type: 'error' });
+            return;
+        }
         const symData = await res.json();
         const sym = addSymbol(symData);
         toggleSymbolSelection(sym.id, false);
         closeSymbolPopover();
         updateFitButtonState();
+    } catch (_) {
+        showToast('Network error while creating symbol.', { type: 'error' });
     }
 }
 
@@ -401,45 +408,63 @@ export async function saveSymbolRotation(symbol, includeZIndex = false) {
     if (includeZIndex) {
         body.z_index = getItemZIndex(symbol);
     }
-    const res = await fetch(`/api/symbols/${symbol.id}`, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(body),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
-        return;
-    }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/symbols/${symbol.id}`, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to save symbol rotation.'), { type: 'error' });
+            return;
+        }
         const updated = await res.json();
         if (typeof updated.z_index === 'number') {
             symbol.z_index = updated.z_index;
             if (symbol.el) symbol.el.dataset.zIndex = String(updated.z_index);
         }
+    } catch (_) {
+        showToast('Network error while saving symbol rotation.', { type: 'error' });
     }
 }
 
 export async function saveSymbolColor(symbol, color) {
-    const res = await fetch(`/api/symbols/${symbol.id}`, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ color }),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
+    try {
+        const res = await fetch(`/api/symbols/${symbol.id}`, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ color }),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to update symbol color.'), { type: 'error' });
+        }
+    } catch (_) {
+        showToast('Network error while updating symbol color.', { type: 'error' });
     }
 }
 
 export async function deleteSymbol(symbolId) {
-    const res = await fetch(`/api/symbols/${symbolId}`, {
-        method: 'DELETE',
-        headers: authHeaders(),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
-        return false;
-    }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/symbols/${symbolId}`, {
+            method: 'DELETE',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return false;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to delete symbol.'), { type: 'error' });
+            return false;
+        }
         const sym = state.symbols.find(s => s.id === symbolId);
         if (sym && sym.el) sym.el.remove();
         state.symbols = state.symbols.filter(s => s.id !== symbolId);
@@ -447,6 +472,8 @@ export async function deleteSymbol(symbolId) {
         updateToolbar();
         updateExportButton();
         return true;
+    } catch (_) {
+        showToast('Network error while deleting symbol.', { type: 'error' });
+        return false;
     }
-    return false;
 }

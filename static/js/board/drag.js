@@ -1,12 +1,13 @@
 // Single-item and multi-item drag & drop and position persistence.
 
-import { state, authHeaders } from './state.js';
+import { state, authHeaders, getErrorMessage } from './state.js';
 import { viewport, setActiveTouchDragCanceller } from '../viewport.js';
 import { realtime } from '../realtime.js';
 import { getItemZIndex, insertCanvasItemInOrder, bringItemsToFront } from './stacking.js';
 import { clearYarnSpotlight, renderConnections } from './yarn.js';
 import { toggleSelection, toggleNoteSelection, toggleSymbolSelection, deselectAll } from './selection.js';
 import { handleUnauthorized } from './modals.js';
+import { showToast } from './toast.js';
 
 function resolveDragTargets(targetItem, targetKind) {
     const isTargetSelected = targetKind === 'card'
@@ -301,21 +302,27 @@ export async function saveCardPosition(card, includeZIndex = false) {
     if (includeZIndex) {
         body.z_index = getItemZIndex(card);
     }
-    const res = await fetch(`/api/cards/${card.id}`, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(body),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
-        return;
-    }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/cards/${card.id}`, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to save card position.'), { type: 'error' });
+            return;
+        }
         const updated = await res.json();
         if (typeof updated.z_index === 'number') {
             card.z_index = updated.z_index;
             if (card.el) card.el.dataset.zIndex = String(updated.z_index);
         }
+    } catch (_) {
+        showToast('Network error while saving card position.', { type: 'error' });
     }
 }
 
@@ -324,21 +331,27 @@ export async function saveNotePosition(note, includeZIndex = false) {
     if (includeZIndex) {
         body.z_index = getItemZIndex(note);
     }
-    const res = await fetch(`/api/notes/${note.id}`, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(body),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
-        return;
-    }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/notes/${note.id}`, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to save note position.'), { type: 'error' });
+            return;
+        }
         const updated = await res.json();
         if (typeof updated.z_index === 'number') {
             note.z_index = updated.z_index;
             if (note.el) note.el.dataset.zIndex = String(updated.z_index);
         }
+    } catch (_) {
+        showToast('Network error while saving note position.', { type: 'error' });
     }
 }
 
@@ -347,21 +360,27 @@ export async function saveSymbolPosition(symbol, includeZIndex = false) {
     if (includeZIndex) {
         body.z_index = getItemZIndex(symbol);
     }
-    const res = await fetch(`/api/symbols/${symbol.id}`, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(body),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
-        return;
-    }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/symbols/${symbol.id}`, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to save symbol position.'), { type: 'error' });
+            return;
+        }
         const updated = await res.json();
         if (typeof updated.z_index === 'number') {
             symbol.z_index = updated.z_index;
             if (symbol.el) symbol.el.dataset.zIndex = String(updated.z_index);
         }
+    } catch (_) {
+        showToast('Network error while saving symbol position.', { type: 'error' });
     }
 }
 
@@ -384,16 +403,20 @@ export async function saveBatchPositions(dragTargets, includeZIndex = false) {
 
     if (cardUpdates.length === 0 && noteUpdates.length === 0 && symbolUpdates.length === 0) return;
 
-    const res = await fetch(`/api/boards/${state.currentBoardId}/positions`, {
-        method: 'PATCH',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ cards: cardUpdates, notes: noteUpdates, symbols: symbolUpdates }),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
-        return;
-    }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/boards/${state.currentBoardId}/positions`, {
+            method: 'PATCH',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ cards: cardUpdates, notes: noteUpdates, symbols: symbolUpdates }),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to save item positions.'), { type: 'error' });
+            return;
+        }
         const result = await res.json();
         if (Array.isArray(result.cards)) {
             result.cards.forEach(updated => {
@@ -434,5 +457,7 @@ export async function saveBatchPositions(dragTargets, includeZIndex = false) {
                 }
             });
         }
+    } catch (_) {
+        showToast('Network error while saving item positions.', { type: 'error' });
     }
 }

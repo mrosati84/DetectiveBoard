@@ -18,6 +18,7 @@ import { makeDraggable } from './drag.js';
 import { applyItemDimensions, makeResizable } from './resize.js';
 import { renderConnections } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
+import { showToast } from './toast.js';
 import { updateExportButton } from '../export.js';
 
 export function addCard(cardData) {
@@ -70,13 +71,26 @@ export function createCardElement(card) {
             e.stopPropagation();
             const newColor = dot.dataset.color;
             if ((card.color || '') === newColor) return;
+            const prevColor = card.color;
             card.color = newColor || null;
             applyCardColor(card);
-            await fetch(`/api/cards/${card.id}`, {
-                method: 'PUT',
-                headers: authHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ color: card.color }),
-            });
+            try {
+                const res = await fetch(`/api/cards/${card.id}`, {
+                    method: 'PUT',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ color: card.color }),
+                });
+                if (res.status === 401) { handleUnauthorized(); return; }
+                if (!res.ok) {
+                    card.color = prevColor;
+                    applyCardColor(card);
+                    showToast(await getErrorMessage(res, 'Failed to update card color.'), { type: 'error' });
+                }
+            } catch (_) {
+                card.color = prevColor;
+                applyCardColor(card);
+                showToast('Network error while updating card color.', { type: 'error' });
+            }
         });
     });
 
@@ -119,21 +133,29 @@ export async function onCreateCard(e) {
     fd.append('pos_x', x.toFixed(0));
     fd.append('pos_y', y.toFixed(0));
 
-    const res = await fetch(`/api/boards/${state.currentBoardId}/cards`, {
-        method: 'POST',
-        headers: authHeaders(),
-        body: fd,
-    });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (!res.ok) {
-        setFormError('card-form-error', await getErrorMessage(res, 'Unable to create card.'));
-        return;
-    }
+    try {
+        const res = await fetch(`/api/boards/${state.currentBoardId}/cards`, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: fd,
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            const errMsg = await getErrorMessage(res, 'Unable to create card.');
+            setFormError('card-form-error', errMsg);
+            showToast(errMsg, { type: 'error' });
+            return;
+        }
 
-    const cardData = await res.json();
-    closeModal();
-    addCard(cardData);
-    updateFitButtonState();
+        const cardData = await res.json();
+        closeModal();
+        addCard(cardData);
+        updateFitButtonState();
+    } catch (_) {
+        const errMsg = 'Network error while creating card.';
+        setFormError('card-form-error', errMsg);
+        showToast(errMsg, { type: 'error' });
+    }
 }
 
 export function openModal() {
@@ -203,30 +225,38 @@ export async function onSaveEditCard(e) {
     if (!validateImageSize('edit-card-image', 'edit-card-form-error')) return;
 
     const fd = new FormData(e.target);
-    const res = await fetch(`/api/cards/${state.editingCardId}`, {
-        method: 'PUT',
-        headers: authHeaders(),
-        body: fd,
-    });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (!res.ok) {
-        setFormError('edit-card-form-error', await getErrorMessage(res, 'Unable to save card changes.'));
-        return;
-    }
+    try {
+        const res = await fetch(`/api/cards/${state.editingCardId}`, {
+            method: 'PUT',
+            headers: authHeaders(),
+            body: fd,
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            const errMsg = await getErrorMessage(res, 'Unable to save card changes.');
+            setFormError('edit-card-form-error', errMsg);
+            showToast(errMsg, { type: 'error' });
+            return;
+        }
 
-    const updated = await res.json();
-    const card = state.cards.find(c => c.id === state.editingCardId);
-    if (card) {
-        card.title = updated.title;
-        card.description = updated.description;
-        card.image_path = updated.image_path;
-        card.pin_position = updated.pin_position;
-        card.inactive = updated.inactive;
-        card.color = updated.color || null;
-        updateCardElement(card);
-        renderConnections();
+        const updated = await res.json();
+        const card = state.cards.find(c => c.id === state.editingCardId);
+        if (card) {
+            card.title = updated.title;
+            card.description = updated.description;
+            card.image_path = updated.image_path;
+            card.pin_position = updated.pin_position;
+            card.inactive = updated.inactive;
+            card.color = updated.color || null;
+            updateCardElement(card);
+            renderConnections();
+        }
+        closeEditPanel();
+    } catch (_) {
+        const errMsg = 'Network error while saving card changes.';
+        setFormError('edit-card-form-error', errMsg);
+        showToast(errMsg, { type: 'error' });
     }
-    closeEditPanel();
 }
 
 export function updateCardElement(card) {

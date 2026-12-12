@@ -3,6 +3,9 @@
 import { state, authHeaders } from './state.js';
 import { handleUnauthorized, closeBoardActionsOverflow } from './modals.js';
 import { loadBoard } from '../board.js';
+import { showToast } from './toast.js';
+
+export { showToast };
 
 let notificationsList = [];
 let notificationsUnreadCount = 0;
@@ -229,10 +232,10 @@ export async function onNotificationClick(notification) {
         if (notification.board_id) {
             const loaded = await loadBoard(notification.board_id);
             if (!loaded) {
-                alert('This board is no longer accessible.');
+                showToast('This board is no longer accessible.', { type: 'warning' });
             }
         } else {
-            alert('This board is no longer accessible.');
+            showToast('This board is no longer accessible.', { type: 'warning' });
         }
     }
 }

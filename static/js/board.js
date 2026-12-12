@@ -1,6 +1,8 @@
 // Board lifecycle, left menu / board CRUD, UI action wiring, and DOMContentLoaded bootstrap.
 
-import { state, authHeaders, escHtml } from './board/state.js';
+import { state, authHeaders, escHtml, getErrorMessage } from './board/state.js';
+import { showConfirm, isConfirmOpen } from './board/confirm.js';
+import { showToast } from './board/toast.js';
 import { iconMarkup } from './board/icons.js';
 import {
     viewport,
@@ -270,7 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Delete' || e.key === 'Del' || e.key === 'Backspace') {
-            if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
+            if (isConfirmOpen() || isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
                 return;
             }
             if (
@@ -458,17 +460,23 @@ async function onCreateBoard(e) {
     const input = document.getElementById('new-board-name');
     const name = input.value.trim();
     if (!name) return;
-    const res = await fetch('/api/boards', {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ name }),
-    });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (res.ok) {
+    try {
+        const res = await fetch('/api/boards', {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ name }),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to create board.'), { type: 'error' });
+            return;
+        }
         const board = await res.json();
         input.value = '';
         await loadBoards();
         loadBoard(board.id);
+    } catch (_) {
+        showToast('Network error while creating board.', { type: 'error' });
     }
 }
 
@@ -497,13 +505,21 @@ function startRenameBoard(item, b) {
         done = true;
         const newName = input.value.trim();
         if (newName && newName !== b.name) {
-            const res = await fetch(`/api/boards/${b.id}`, {
-                method: 'PATCH',
-                headers: authHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ name: newName }),
-            });
-            if (res.status === 401) { handleUnauthorized(); return; }
-            if (res.ok && b.id === state.currentBoardId) state.currentBoardName = newName;
+            try {
+                const res = await fetch(`/api/boards/${b.id}`, {
+                    method: 'PATCH',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ name: newName }),
+                });
+                if (res.status === 401) { handleUnauthorized(); return; }
+                if (!res.ok) {
+                    showToast(await getErrorMessage(res, 'Failed to rename board.'), { type: 'error' });
+                } else if (b.id === state.currentBoardId) {
+                    state.currentBoardName = newName;
+                }
+            } catch (_) {
+                showToast('Network error while renaming board.', { type: 'error' });
+            }
         }
         loadBoards();
     };
@@ -522,13 +538,24 @@ function startRenameBoard(item, b) {
 }
 
 async function deleteBoard(boardId, boardName) {
-    if (!confirm(`Delete board "${boardName}"?\nAll cards and connections will be lost.`)) return;
-    const res = await fetch(`/api/boards/${boardId}`, {
-        method: 'DELETE',
-        headers: authHeaders(),
+    const confirmed = await showConfirm({
+        title: 'Delete Board',
+        message: `Delete board "${boardName}"?\nAll cards and connections will be lost.`,
+        confirmLabel: 'Delete',
+        cancelLabel: 'Cancel',
+        danger: true,
     });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (res.ok) {
+    if (!confirmed) return;
+    try {
+        const res = await fetch(`/api/boards/${boardId}`, {
+            method: 'DELETE',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to delete board.'), { type: 'error' });
+            return;
+        }
         if (state.currentBoardId === boardId) {
             realtime.leaveBoard(boardId);
             state.currentBoardId = null;
@@ -537,17 +564,30 @@ async function deleteBoard(boardId, boardName) {
             document.getElementById('toolbar').style.display = 'none';
         }
         loadBoards();
+    } catch (_) {
+        showToast('Network error while deleting board.', { type: 'error' });
     }
 }
 
 async function leaveBoard(boardId, boardName) {
-    if (!confirm(`Leave shared board "${boardName}"?\nYou will lose access until the owner invites you again.`)) return;
-    const res = await fetch(`/api/boards/${boardId}/leave`, {
-        method: 'POST',
-        headers: authHeaders(),
+    const confirmed = await showConfirm({
+        title: 'Leave Shared Board',
+        message: `Leave shared board "${boardName}"?\nYou will lose access until the owner invites you again.`,
+        confirmLabel: 'Leave',
+        cancelLabel: 'Cancel',
+        danger: true,
     });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (res.ok) {
+    if (!confirmed) return;
+    try {
+        const res = await fetch(`/api/boards/${boardId}/leave`, {
+            method: 'POST',
+            headers: authHeaders(),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to leave board.'), { type: 'error' });
+            return;
+        }
         const remaining = await loadBoards();
         if (state.currentBoardId === boardId) {
             if (remaining && remaining.length > 0) {
@@ -560,6 +600,8 @@ async function leaveBoard(boardId, boardName) {
                 document.getElementById('toolbar').style.display = 'none';
             }
         }
+    } catch (_) {
+        showToast('Network error while leaving board.', { type: 'error' });
     }
 }
 

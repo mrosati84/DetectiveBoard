@@ -1,8 +1,9 @@
 // Yarn spotlight, connection API, and SVG red-yarn rendering.
 
-import { state, authHeaders } from './state.js';
+import { state, authHeaders, getErrorMessage } from './state.js';
 import { updateToolbar } from './selection.js';
 import { handleUnauthorized } from './modals.js';
+import { showToast } from './toast.js';
 
 // ---- Yarn spotlight & interaction state ----
 const YARN_HOVER_DELAY_MS = 100;
@@ -52,35 +53,47 @@ export function areConnected(id1, id2) {
 
 export async function connectCards() {
     const [id1, id2] = [...state.selectedCardIds];
-    const res = await fetch('/api/connections', {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ card_id_1: id1, card_id_2: id2 }),
-    });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (res.ok) {
+    try {
+        const res = await fetch('/api/connections', {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ card_id_1: id1, card_id_2: id2 }),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to connect cards.'), { type: 'error' });
+            return;
+        }
         const conn = await res.json();
         state.connections.push(conn);
         renderConnections();
         updateToolbar();
+    } catch (_) {
+        showToast('Network error while connecting cards.', { type: 'error' });
     }
 }
 
 export async function disconnectCards() {
     const [id1, id2] = [...state.selectedCardIds];
-    const res = await fetch('/api/connections', {
-        method: 'DELETE',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ card_id_1: id1, card_id_2: id2 }),
-    });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (res.ok) {
+    try {
+        const res = await fetch('/api/connections', {
+            method: 'DELETE',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ card_id_1: id1, card_id_2: id2 }),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to disconnect cards.'), { type: 'error' });
+            return;
+        }
         state.connections = state.connections.filter(c =>
             !((c.card_id_1 === id1 && c.card_id_2 === id2) ||
               (c.card_id_1 === id2 && c.card_id_2 === id1))
         );
         renderConnections();
         updateToolbar();
+    } catch (_) {
+        showToast('Network error while disconnecting cards.', { type: 'error' });
     }
 }
 

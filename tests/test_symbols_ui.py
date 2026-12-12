@@ -552,13 +552,14 @@ def test_multiselect_group_drag_and_delete_key(
         assert moved_sym["pos_x"] == pytest.approx(sym["pos_x"] + dx, abs=3)
         assert moved_sym["pos_y"] == pytest.approx(sym["pos_y"] + dy, abs=3)
 
-        # 3. Press Delete (accept confirm dialog) -> both removed from DOM and backend
-        page.once("dialog", lambda dialog: dialog.accept())
+        # 3. Press Delete -> confirm via in-app modal -> both removed from DOM and backend
+        page.keyboard.press("Delete")
+        page.wait_for_selector("#confirm-modal-overlay.open")
         with page.expect_response(
             lambda r: r.url.endswith(f"/api/symbols/{sym['id']}")
             and r.request.method == "DELETE"
         ) as resp_del:
-            page.keyboard.press("Delete")
+            page.click("#confirm-modal-confirm-btn")
         assert resp_del.value.status == 200
 
         page.wait_for_function(

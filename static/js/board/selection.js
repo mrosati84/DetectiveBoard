@@ -1,9 +1,11 @@
 // Selection state, contextual selection bar, toolbar updates, and item deletion.
 
-import { state, authHeaders } from './state.js';
+import { state, authHeaders, getErrorMessage } from './state.js';
 import { areConnected, renderConnections } from './yarn.js';
 import { openEditPanel, closeEditPanel } from './cards.js';
 import { handleUnauthorized } from './modals.js';
+import { showConfirm } from './confirm.js';
+import { showToast } from './toast.js';
 import { updateExportButton } from '../export.js';
 
 function clearAllSelectedClasses() {
@@ -191,60 +193,99 @@ export async function deleteSelected() {
     const symbolCount = state.selectedSymbolIds.size;
     const total = cardCount + noteCount + symbolCount;
     if (total === 0) return;
+    let title = 'Delete Items';
     let msg;
     if (total === 1) {
-        if (cardCount === 1) msg = 'Delete this card?';
-        else if (noteCount === 1) msg = 'Delete this note?';
-        else msg = 'Delete this symbol?';
+        if (cardCount === 1) {
+            title = 'Delete Card';
+            msg = 'Delete this card?';
+        } else if (noteCount === 1) {
+            title = 'Delete Note';
+            msg = 'Delete this note?';
+        } else {
+            title = 'Delete Symbol';
+            msg = 'Delete this symbol?';
+        }
     } else {
         msg = `Delete these ${total} items?`;
     }
-    if (!confirm(msg)) return;
+    const confirmed = await showConfirm({
+        title,
+        message: msg,
+        confirmLabel: 'Delete',
+        cancelLabel: 'Cancel',
+        danger: true,
+    });
+    if (!confirmed) return;
+
+    let firstError = null;
 
     const cardIdsToDelete = [...state.selectedCardIds];
     for (const id of cardIdsToDelete) {
-        const res = await fetch(`/api/cards/${id}`, {
-            method: 'DELETE',
-            headers: authHeaders(),
-        });
-        if (res.status === 401) { handleUnauthorized(); return; }
-        if (res.ok) {
-            const card = state.cards.find(c => c.id === id);
-            if (card) card.el.remove();
-            state.cards = state.cards.filter(c => c.id !== id);
-            state.connections = state.connections.filter(c => c.card_id_1 !== id && c.card_id_2 !== id);
-            state.selectedCardIds.delete(id);
+        try {
+            const res = await fetch(`/api/cards/${id}`, {
+                method: 'DELETE',
+                headers: authHeaders(),
+            });
+            if (res.status === 401) { handleUnauthorized(); return; }
+            if (res.ok) {
+                const card = state.cards.find(c => c.id === id);
+                if (card) card.el.remove();
+                state.cards = state.cards.filter(c => c.id !== id);
+                state.connections = state.connections.filter(c => c.card_id_1 !== id && c.card_id_2 !== id);
+                state.selectedCardIds.delete(id);
+            } else if (!firstError) {
+                firstError = await getErrorMessage(res, 'Failed to delete card.');
+            }
+        } catch (_) {
+            if (!firstError) firstError = 'Network error while deleting card.';
         }
     }
 
     const noteIdsToDelete = [...state.selectedNoteIds];
     for (const id of noteIdsToDelete) {
-        const res = await fetch(`/api/notes/${id}`, {
-            method: 'DELETE',
-            headers: authHeaders(),
-        });
-        if (res.status === 401) { handleUnauthorized(); return; }
-        if (res.ok) {
-            const note = state.notes.find(n => n.id === id);
-            if (note) note.el.remove();
-            state.notes = state.notes.filter(n => n.id !== id);
-            state.selectedNoteIds.delete(id);
+        try {
+            const res = await fetch(`/api/notes/${id}`, {
+                method: 'DELETE',
+                headers: authHeaders(),
+            });
+            if (res.status === 401) { handleUnauthorized(); return; }
+            if (res.ok) {
+                const note = state.notes.find(n => n.id === id);
+                if (note) note.el.remove();
+                state.notes = state.notes.filter(n => n.id !== id);
+                state.selectedNoteIds.delete(id);
+            } else if (!firstError) {
+                firstError = await getErrorMessage(res, 'Failed to delete note.');
+            }
+        } catch (_) {
+            if (!firstError) firstError = 'Network error while deleting note.';
         }
     }
 
     const symbolIdsToDelete = [...state.selectedSymbolIds];
     for (const id of symbolIdsToDelete) {
-        const res = await fetch(`/api/symbols/${id}`, {
-            method: 'DELETE',
-            headers: authHeaders(),
-        });
-        if (res.status === 401) { handleUnauthorized(); return; }
-        if (res.ok) {
-            const sym = state.symbols.find(s => s.id === id);
-            if (sym && sym.el) sym.el.remove();
-            state.symbols = state.symbols.filter(s => s.id !== id);
-            state.selectedSymbolIds.delete(id);
+        try {
+            const res = await fetch(`/api/symbols/${id}`, {
+                method: 'DELETE',
+                headers: authHeaders(),
+            });
+            if (res.status === 401) { handleUnauthorized(); return; }
+            if (res.ok) {
+                const sym = state.symbols.find(s => s.id === id);
+                if (sym && sym.el) sym.el.remove();
+                state.symbols = state.symbols.filter(s => s.id !== id);
+                state.selectedSymbolIds.delete(id);
+            } else if (!firstError) {
+                firstError = await getErrorMessage(res, 'Failed to delete symbol.');
+            }
+        } catch (_) {
+            if (!firstError) firstError = 'Network error while deleting symbol.';
         }
+    }
+
+    if (firstError) {
+        showToast(firstError, { type: 'error' });
     }
 
     renderConnections();

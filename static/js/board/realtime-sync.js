@@ -27,86 +27,13 @@ import {
 } from './notifications.js';
 import { updateExportButton } from '../export.js';
 import { loadBoards, clearBoard } from '../board.js';
+import { showToast } from './toast.js';
+
+export { showToast };
 
 // ---- Real-time board sync ----
 
-const TOAST_DEFAULT_DURATION_MS = 5000;
 const recentEvictionToasts = new Map(); // boardId -> timestamp
-
-function getToastContainer() {
-    let container = document.getElementById('toast-container');
-    if (!container) {
-        container = document.createElement('div');
-        container.id = 'toast-container';
-        container.className = 'toast-container';
-        container.setAttribute('aria-live', 'polite');
-        container.setAttribute('aria-atomic', 'false');
-        document.body.appendChild(container);
-    }
-    return container;
-}
-
-export function showToast(message, options) {
-    if (!message) return;
-    const opts = options || {};
-    const durationMs = typeof opts.durationMs === 'number' ? opts.durationMs : TOAST_DEFAULT_DURATION_MS;
-    const container = getToastContainer();
-
-    const toast = document.createElement('div');
-    toast.className = 'toast' + (opts.type === 'warning' ? ' toast-warning' : '');
-    toast.setAttribute('role', 'status');
-
-    const msgEl = document.createElement('span');
-    msgEl.className = 'toast-message';
-    msgEl.textContent = message;
-
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'toast-close';
-    closeBtn.setAttribute('aria-label', 'Dismiss notification');
-    closeBtn.textContent = '\u00d7';
-
-    toast.appendChild(msgEl);
-    toast.appendChild(closeBtn);
-    container.appendChild(toast);
-
-    let dismissed = false;
-    let dismissTimer = null;
-
-    const dismiss = () => {
-        if (dismissed) return;
-        dismissed = true;
-        if (dismissTimer) {
-            clearTimeout(dismissTimer);
-            dismissTimer = null;
-        }
-        toast.classList.remove('toast-visible');
-        setTimeout(() => {
-            if (toast.parentNode) toast.parentNode.removeChild(toast);
-        }, 220);
-    };
-
-    closeBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        dismiss();
-    });
-
-    if (typeof opts.onClick === 'function') {
-        toast.classList.add('toast-clickable');
-        toast.addEventListener('click', () => {
-            dismiss();
-            opts.onClick();
-        });
-    }
-
-    requestAnimationFrame(() => {
-        toast.classList.add('toast-visible');
-    });
-
-    if (durationMs > 0) {
-        dismissTimer = setTimeout(dismiss, durationMs);
-    }
-}
 
 function wasRecentlyEvicted(boardId) {
     const key = Number(boardId);
@@ -144,41 +71,6 @@ function handleBoardAccessLost(boardId, boardName, reason) {
     }
 
     loadBoards();
-}
-
-let realtimeNoticeTimer = null;
-
-function showRealtimeNotice(message) {
-    if (!message) return;
-    let toast = document.getElementById('realtime-notice');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'realtime-notice';
-        toast.setAttribute('role', 'status');
-        toast.setAttribute('aria-live', 'polite');
-        toast.style.cssText = [
-            'position:fixed',
-            'bottom:72px',
-            'left:50%',
-            'transform:translateX(-50%)',
-            'background:rgba(42,30,20,0.92)',
-            'color:#fffef0',
-            'padding:8px 16px',
-            'border-radius:6px',
-            'font-size:13px',
-            'z-index:2500',
-            'box-shadow:0 4px 12px rgba(0,0,0,0.35)',
-            'pointer-events:none',
-            'transition:opacity 0.2s ease',
-        ].join(';');
-        document.body.appendChild(toast);
-    }
-    toast.textContent = message;
-    toast.style.opacity = '1';
-    if (realtimeNoticeTimer) clearTimeout(realtimeNoticeTimer);
-    realtimeNoticeTimer = setTimeout(() => {
-        if (toast) toast.style.opacity = '0';
-    }, 3500);
 }
 
 function syncEditPanelWithCard(card) {
@@ -353,7 +245,7 @@ export function initRealtimeSync() {
             updateExportButton();
             if (state.editingCardId === id) {
                 closeEditPanel();
-                showRealtimeNotice('The card you were editing was deleted.');
+                showToast('The card you were editing was deleted.', { type: 'warning', duration: 4000 });
             }
         },
         'note:created': (payload) => {

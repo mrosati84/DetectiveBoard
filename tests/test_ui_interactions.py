@@ -2214,7 +2214,7 @@ def test_accessibility_dialogs_hit_targets_delete_guard_and_microcopy(
     seed = _seed_board_data(client)
     page = _open_editor_page(browser, live_server, seed)
     try:
-        # 1. All 9 modals + #edit-panel have role="dialog", aria-modal="true", and valid unique aria-labelledby
+        # 1. All 10 modals + #edit-panel have role="dialog", aria-modal="true", and valid unique aria-labelledby
         dialog_ids = [
             "modal",
             "note-modal",
@@ -2225,6 +2225,7 @@ def test_accessibility_dialogs_hit_targets_delete_guard_and_microcopy(
             "export-modal",
             "feedback-modal",
             "help-modal",
+            "confirm-modal",
             "edit-panel",
         ]
         dialog_info = page.evaluate(
@@ -2309,6 +2310,109 @@ def test_accessibility_dialogs_hit_targets_delete_guard_and_microcopy(
         page.focus("#edit-card-description")
         page.keyboard.press("Delete")
         assert confirm_called is False
+        assert page.locator("#confirm-modal-overlay.open").count() == 0
         assert page.locator(card_selector).count() == 1
+    finally:
+        page.context.close()
+
+
+def test_confirm_modal_and_unified_error_toasts(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    """Verify in-app confirmation modal flows (Escape/Cancel/Backdrop/Confirm) and unified error toasts."""
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        native_dialog_seen = False
+
+        def _on_dialog(dialog: Any) -> None:
+            nonlocal native_dialog_seen
+            native_dialog_seen = True
+            dialog.dismiss()
+
+        page.on("dialog", _on_dialog)
+
+        card_id = seed["cards"][0]["id"]
+        card_selector = f".card[data-id='{card_id}']"
+
+        # Select card and trigger Delete -> opens in-app confirmation modal
+        page.locator(card_selector).click()
+        page.wait_for_selector("#selection-bar.visible")
+        page.keyboard.press("Delete")
+        page.wait_for_selector("#confirm-modal-overlay.open")
+
+        assert page.locator("#confirm-modal-title").text_content() == "Delete Card"
+        assert "Delete this card?" in (page.locator("#confirm-modal-message").text_content() or "")
+        # Cancel button receives initial focus for danger confirmations
+        page.wait_for_function(
+            "() => document.activeElement && document.activeElement.id === 'confirm-modal-cancel-btn'"
+        )
+
+        # 1. Escape cancels without deleting
+        page.keyboard.press("Escape")
+        page.wait_for_function(
+            "() => !document.getElementById('confirm-modal-overlay').classList.contains('open')"
+        )
+        assert page.locator(card_selector).count() == 1
+
+        # 2. Backdrop click cancels without deleting
+        page.keyboard.press("Delete")
+        page.wait_for_selector("#confirm-modal-overlay.open")
+        page.locator("#confirm-modal-overlay").click(position={"x": 5, "y": 5})
+        page.wait_for_function(
+            "() => !document.getElementById('confirm-modal-overlay').classList.contains('open')"
+        )
+        assert page.locator(card_selector).count() == 1
+
+        # 3. Cancel button cancels without deleting
+        page.keyboard.press("Delete")
+        page.wait_for_selector("#confirm-modal-overlay.open")
+        page.click("#confirm-modal-cancel-btn")
+        page.wait_for_function(
+            "() => !document.getElementById('confirm-modal-overlay').classList.contains('open')"
+        )
+        assert page.locator(card_selector).count() == 1
+
+        # 4. Failed delete mutation surfaces an error toast in #toast-container
+        def _fail_delete_once(route: Any) -> None:
+            route.fulfill(
+                status=500,
+                content_type="application/json",
+                body='{"error": "Simulated delete failure"}',
+            )
+
+        page.route(f"**/api/cards/{card_id}", _fail_delete_once)
+        page.keyboard.press("Delete")
+        page.wait_for_selector("#confirm-modal-overlay.open")
+        page.click("#confirm-modal-confirm-btn")
+
+        error_toast = page.locator("#toast-container .toast.toast-error").first
+        error_toast.wait_for(state="visible", timeout=3000)
+        assert "Simulated delete failure" in (error_toast.text_content() or "")
+        assert error_toast.get_attribute("role") == "alert"
+        assert page.locator(card_selector).count() == 1
+
+        # Dismiss toast via close button
+        error_toast.locator(".toast-close").click()
+        page.wait_for_function(
+            "() => document.querySelectorAll('#toast-container .toast').length === 0",
+            timeout=3000,
+        )
+
+        # 5. Unroute and confirm deletion succeeds
+        page.unroute(f"**/api/cards/{card_id}", _fail_delete_once)
+        page.keyboard.press("Delete")
+        page.wait_for_selector("#confirm-modal-overlay.open")
+        with page.expect_response(
+            lambda r: r.url.endswith(f"/api/cards/{card_id}") and r.request.method == "DELETE"
+        ) as resp_del:
+            page.click("#confirm-modal-confirm-btn")
+        assert resp_del.value.status == 200
+        page.wait_for_function(
+            f"() => !document.querySelector(\".card[data-id='{card_id}']\")",
+            timeout=3000,
+        )
+
+        assert native_dialog_seen is False
     finally:
         page.context.close()

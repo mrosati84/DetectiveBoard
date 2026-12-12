@@ -1,11 +1,12 @@
 // Sticky note rendering, inline editing, and note creation modal.
 
-import { state, authHeaders } from './state.js';
+import { state, authHeaders, getErrorMessage } from './state.js';
 import { computeNewItemPosition, updateFitButtonState } from '../viewport.js';
 import { getItemZIndex, insertCanvasItemInOrder } from './stacking.js';
 import { makeNoteDraggable } from './drag.js';
 import { applyItemDimensions, makeResizable } from './resize.js';
 import { handleUnauthorized } from './modals.js';
+import { showToast } from './toast.js';
 import { updateExportButton } from '../export.js';
 
 export function addNote(noteData) {
@@ -94,12 +95,19 @@ function startNoteEdit(note, el) {
 }
 
 async function saveNoteContent(note) {
-    const res = await fetch(`/api/notes/${note.id}`, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ content: note.content }),
-    });
-    if (res.status === 401) handleUnauthorized();
+    try {
+        const res = await fetch(`/api/notes/${note.id}`, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ content: note.content }),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to save note.'), { type: 'error' });
+        }
+    } catch (_) {
+        showToast('Network error while saving note.', { type: 'error' });
+    }
 }
 
 export function openNoteModal() {
@@ -130,16 +138,22 @@ export async function onCreateNote(e) {
         y = pos.y;
     }
 
-    const res = await fetch(`/api/boards/${state.currentBoardId}/notes`, {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ content, pos_x: Math.round(x), pos_y: Math.round(y) }),
-    });
-    if (res.status === 401) { handleUnauthorized(); return; }
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/boards/${state.currentBoardId}/notes`, {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ content, pos_x: Math.round(x), pos_y: Math.round(y) }),
+        });
+        if (res.status === 401) { handleUnauthorized(); return; }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, 'Failed to create note.'), { type: 'error' });
+            return;
+        }
         const noteData = await res.json();
         closeNoteModal();
         addNote(noteData);
         updateFitButtonState();
+    } catch (_) {
+        showToast('Network error while creating note.', { type: 'error' });
     }
 }

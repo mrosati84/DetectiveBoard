@@ -1,11 +1,12 @@
 // Four-corner resizing for cards, sticky notes, and hand-drawn symbols.
 
-import { state, authHeaders } from './state.js';
+import { state, authHeaders, getErrorMessage } from './state.js';
 import { SYMBOL_DEFAULT_SIZE } from './symbol-catalog.js';
 import { viewport, setActiveTouchDragCanceller } from '../viewport.js';
 import { realtime } from '../realtime.js';
 import { clearYarnSpotlight, renderConnections } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
+import { showToast } from './toast.js';
 
 export const CARD_BOUNDS = { minWidth: 150, maxWidth: 800, minHeight: 40, maxHeight: 800 };
 export const NOTE_BOUNDS = { minWidth: 120, maxWidth: 600, minHeight: 100, maxHeight: 600 };
@@ -56,13 +57,21 @@ async function persistItemResize(item, kind, body) {
     const url = kind === 'card'
         ? `/api/cards/${item.id}`
         : (kind === 'note' ? `/api/notes/${item.id}` : `/api/symbols/${item.id}`);
-    const res = await fetch(url, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(body),
-    });
-    if (res.status === 401) {
-        handleUnauthorized();
+    try {
+        const res = await fetch(url, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+        });
+        if (res.status === 401) {
+            handleUnauthorized();
+            return;
+        }
+        if (!res.ok) {
+            showToast(await getErrorMessage(res, `Failed to resize ${kind}.`), { type: 'error' });
+        }
+    } catch (_) {
+        showToast(`Network error while resizing ${kind}.`, { type: 'error' });
     }
 }
 

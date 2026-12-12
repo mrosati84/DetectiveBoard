@@ -772,3 +772,21 @@
     opacity: 0.5;
     cursor: progress;
 }
+
+/* ---- Confirmation Modal ---- */
+
+#confirm-modal-overlay {
+    z-index: calc(var(--z-modal) + 10);
+}
+
+.confirm-modal-message {
+    margin: 0 0 6px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    white-space: pre-line;
+}
+
+.confirm-modal-actions .btn-danger {
+    margin-right: 0;
+}
