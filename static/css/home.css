@@ -4,25 +4,14 @@
    ============================================================ */
 
 body.home-page {
-    --ink: #2b1b0e;
-    --ink-soft: #5a4330;
-    --paper: #f6ecd6;
-    --paper-alt: #efe1c2;
-    --card: #fffef0;
-    --cream: #fbf1dc;
-    --red: #b3200e;
-    --red-hover: #cc2a14;
-    --yarn: #cc1a00;
-    --wood: #6d3518;
-    --wood-dark: #3d2114;
-
     overflow-y: visible;
     overflow-x: clip;
     width: auto;
     height: auto;
     min-height: 100vh;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--surface-page);
+    color: var(--text-primary);
+    font-family: var(--font-serif);
 }
 
 /* ---- Header ---- */
@@ -61,21 +50,22 @@ body.home-page {
 }
 
 .section-eyebrow {
-    font-family: 'Caveat', cursive;
+    font-family: var(--font-hand);
     font-size: 22px;
-    color: var(--red);
+    color: var(--text-accent);
     margin-bottom: 6px;
 }
 
 .section-heading {
+    font-family: var(--font-serif);
     font-size: clamp(26px, 4vw, 38px);
     line-height: 1.25;
     margin-bottom: 48px;
-    color: var(--ink);
+    color: var(--text-primary);
 }
 
 .paper-section {
-    background-color: var(--paper);
+    background-color: var(--surface-page);
     background-image:
         radial-gradient(rgba(120, 80, 30, 0.05) 1px, transparent 1px),
         radial-gradient(rgba(120, 80, 30, 0.04) 1px, transparent 1px);
@@ -85,12 +75,12 @@ body.home-page {
 }
 
 .paper-section-alt {
-    background-color: var(--paper-alt);
+    background-color: var(--surface-page-alt);
 }
 
 .cork-section {
     position: relative;
-    background-color: #a8682f;
+    background-color: var(--surface-cork);
     background-image:
         linear-gradient(rgba(70, 35, 10, 0.28), rgba(70, 35, 10, 0.28)),
         url('/assets/cork_background.jpg');
@@ -101,7 +91,7 @@ body.home-page {
 
 .cork-section .section-heading,
 .cork-section .section-eyebrow {
-    color: var(--cream);
+    color: var(--surface-cream);
     text-shadow: 0 2px 10px rgba(30, 12, 2, 0.6);
 }
 
@@ -116,7 +106,7 @@ body.home-page {
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: radial-gradient(circle at 38% 32%, #ff7777, #7a0000);
+    background: radial-gradient(circle at 38% 32%, var(--color-pin-highlight), var(--color-pin-deep));
     box-shadow: 1px 2px 5px rgba(0, 0, 0, 0.55);
     z-index: 3;
 }
@@ -132,22 +122,22 @@ body.home-page {
     padding: 14px 30px;
     border-radius: 6px;
     border: none;
-    font-family: inherit;
-    font-size: 16px;
-    font-weight: bold;
-    letter-spacing: 0.02em;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
     cursor: pointer;
     transition: background 0.15s, transform 0.12s, box-shadow 0.15s;
 }
 
 .hero-btn-primary {
-    background: var(--red);
-    color: var(--cream);
+    background: var(--action-cta);
+    color: var(--surface-cream);
     box-shadow: 0 4px 14px rgba(120, 20, 5, 0.35);
 }
 
 .hero-btn-primary:hover {
-    background: var(--red-hover);
+    background: var(--action-cta-hover);
     transform: translateY(-2px);
     box-shadow: 0 8px 22px rgba(120, 20, 5, 0.45);
 }
@@ -155,16 +145,17 @@ body.home-page {
 .hero-btn:focus-visible,
 .hero-link:focus-visible,
 .faq-item summary:focus-visible {
-    outline: 3px solid #f2b84b;
+    outline: 3px solid var(--focus-ring-dark);
     outline-offset: 3px;
 }
 
 .hero-link {
     background: none;
     border: none;
-    font-family: inherit;
-    font-size: 16px;
-    color: var(--cream);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--surface-cream);
     text-decoration: underline;
     text-underline-offset: 4px;
     cursor: pointer;
@@ -173,8 +164,9 @@ body.home-page {
 
 .hero-reassure {
     margin-top: 16px;
+    font-family: var(--font-sans);
     font-size: 13px;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     opacity: 0.85;
 }
 
@@ -186,13 +178,13 @@ body.home-page {
     display: flex;
     align-items: center;
     padding: 104px 0 72px;
-    background-color: #a8682f;
+    background-color: var(--surface-cork);
     background-image:
         linear-gradient(100deg, rgba(36, 16, 4, 0.9) 0%, rgba(36, 16, 4, 0.72) 42%, rgba(60, 28, 8, 0.15) 75%),
         url('/assets/cork_background.jpg');
     background-size: cover;
     background-position: center;
-    color: var(--cream);
+    color: var(--surface-cream);
 }
 
 .hero-grid {
@@ -204,7 +196,7 @@ body.home-page {
 }
 
 #hero .section-eyebrow {
-    color: #ff8a6a;
+    color: var(--color-coral);
 }
 
 #hero-title {
@@ -235,9 +227,9 @@ body.home-page {
 .demo-board {
     position: relative;
     aspect-ratio: 5 / 4;
-    border: 12px solid var(--wood);
+    border: 12px solid var(--surface-wood);
     border-radius: 6px;
-    background-color: #b87537;
+    background-color: var(--surface-cork);
     background-image: url('/assets/cork_background.jpg');
     background-size: 160%;
     background-position: center;
@@ -270,8 +262,8 @@ body.home-page {
 
 .demo-card {
     width: 32%;
-    background: var(--card);
-    border-radius: 3px;
+    background: var(--surface-card);
+    border-radius: var(--radius-sm);
     padding: 14px 10px 10px;
 }
 
@@ -305,7 +297,7 @@ body.home-page {
 .demo-photo-map {
     background-color: #dfd3b4;
     background-image:
-        radial-gradient(circle at 64% 42%, var(--red) 0 6%, transparent 6.5%),
+        radial-gradient(circle at 64% 42%, var(--action-cta) 0 6%, transparent 6.5%),
         linear-gradient(115deg, transparent 46%, #9c8a63 46% 50%, transparent 50%),
         linear-gradient(rgba(120, 100, 60, 0.35) 1px, transparent 1px),
         linear-gradient(90deg, rgba(120, 100, 60, 0.35) 1px, transparent 1px);
@@ -322,27 +314,29 @@ body.home-page {
 }
 
 .demo-title {
-    font-weight: bold;
+    font-family: var(--font-serif);
+    font-weight: 700;
     font-size: clamp(11px, 1.15vw, 14px);
     line-height: 1.3;
-    color: #1a1a1a;
+    color: var(--text-primary);
 }
 
 .demo-desc {
+    font-family: var(--font-sans);
     font-size: clamp(9px, 0.95vw, 12px);
     line-height: 1.4;
-    color: #555;
+    color: var(--text-secondary);
     margin-top: 3px;
 }
 
 .demo-note {
     width: 22%;
     padding: 18px 10px 14px;
-    background: #fff27a;
-    font-family: 'Caveat', cursive;
+    background: var(--surface-note);
+    font-family: var(--font-hand);
     font-size: clamp(15px, 1.7vw, 22px);
     line-height: 1.1;
-    color: #3a2a00;
+    color: var(--text-primary);
     text-align: center;
 }
 
@@ -386,10 +380,10 @@ body.home-page {
 }
 
 .audience-item {
-    background: var(--card);
+    background: var(--surface-card);
     border-radius: 4px;
     padding: 26px 22px 24px;
-    box-shadow: 0 2px 0 rgba(120, 80, 30, 0.12), 0 8px 24px rgba(80, 45, 10, 0.08);
+    box-shadow: 0 2px 0 rgba(120, 80, 30, 0.12), var(--shadow-paper);
 }
 
 .audience-item:nth-child(odd) { transform: rotate(-0.6deg); }
@@ -398,7 +392,7 @@ body.home-page {
 .audience-icon {
     display: inline-flex;
     align-items: center;
-    color: var(--ink);
+    color: var(--text-primary);
     line-height: 0;
     margin-bottom: 14px;
 }
@@ -411,7 +405,7 @@ body.home-page {
 .audience-item p {
     font-size: 14.5px;
     line-height: 1.6;
-    color: var(--ink-soft);
+    color: var(--text-secondary);
 }
 
 /* ---- Features ---- */
@@ -431,7 +425,7 @@ body.home-page {
     position: relative;
     margin: 0 0 22px;
     padding: 12px 12px 0;
-    background: var(--card);
+    background: var(--surface-card);
     box-shadow: 2px 6px 18px rgba(20, 8, 0, 0.45);
     transform: rotate(var(--r));
     transition: transform 0.25s ease, box-shadow 0.25s ease;
@@ -453,9 +447,9 @@ body.home-page {
 }
 
 .polaroid figcaption {
-    font-family: 'Caveat', cursive;
+    font-family: var(--font-hand);
     font-size: 22px;
-    color: var(--ink-soft);
+    color: var(--text-secondary);
     text-align: center;
     padding: 8px 0 10px;
 }
@@ -475,7 +469,7 @@ body.home-page {
 .feature-text p {
     font-size: 14.5px;
     line-height: 1.65;
-    color: var(--ink-soft);
+    color: var(--text-secondary);
 }
 
 /* ---- How it works ---- */
@@ -498,11 +492,11 @@ body.home-page {
     justify-content: center;
     width: 52px;
     height: 52px;
-    border: 2px solid var(--red);
+    border: 2px solid var(--action-cta);
     border-radius: 50%;
-    font-family: 'Caveat', cursive;
+    font-family: var(--font-hand);
     font-size: 32px;
-    color: var(--red);
+    color: var(--action-cta);
     margin-bottom: 16px;
     transform: rotate(-6deg);
 }
@@ -515,7 +509,7 @@ body.home-page {
 .step-item p {
     font-size: 15px;
     line-height: 1.65;
-    color: var(--ink-soft);
+    color: var(--text-secondary);
 }
 
 /* ---- FAQ ---- */
@@ -527,7 +521,7 @@ body.home-page {
 }
 
 .faq-item {
-    background: var(--card);
+    background: var(--surface-card);
     border-radius: 4px;
     box-shadow: 0 2px 0 rgba(120, 80, 30, 0.12);
 }
@@ -537,7 +531,7 @@ body.home-page {
     cursor: pointer;
     padding: 18px 52px 18px 22px;
     font-size: 17px;
-    font-weight: bold;
+    font-weight: 700;
     position: relative;
 }
 
@@ -553,7 +547,7 @@ body.home-page {
     transform: translateY(-50%);
     font-size: 24px;
     font-weight: normal;
-    color: var(--red);
+    color: var(--action-cta);
     transition: transform 0.2s;
 }
 
@@ -565,7 +559,7 @@ body.home-page {
     padding: 0 22px 20px;
     font-size: 15px;
     line-height: 1.65;
-    color: var(--ink-soft);
+    color: var(--text-secondary);
 }
 
 /* ---- CTA ---- */
@@ -579,7 +573,7 @@ body.home-page {
     max-width: 560px;
     margin: 0 auto;
     padding: 48px 40px 40px;
-    background: var(--cream);
+    background: var(--surface-cream);
     text-align: center;
     box-shadow: 4px 10px 30px rgba(20, 8, 0, 0.5);
     transform: rotate(-0.8deg);
@@ -587,14 +581,14 @@ body.home-page {
 
 .cta-stamp {
     display: inline-block;
-    font-family: 'Caveat', cursive;
+    font-family: var(--font-hand);
     font-size: 18px;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.2em;
-    color: var(--red);
-    border: 2px solid var(--red);
-    border-radius: 3px;
+    color: var(--action-cta);
+    border: 2px solid var(--action-cta);
+    border-radius: var(--radius-sm);
     padding: 2px 14px;
     margin-bottom: 22px;
     transform: rotate(-4deg);
@@ -609,12 +603,12 @@ body.home-page {
 
 #cta-subtitle {
     font-size: 16px;
-    color: var(--ink-soft);
+    color: var(--text-secondary);
     margin-bottom: 30px;
 }
 
 #cta-section .hero-reassure {
-    color: var(--ink-soft);
+    color: var(--text-secondary);
 }
 
 /* ---- Contextual links ---- */
@@ -623,32 +617,33 @@ body.home-page {
     margin-top: 40px;
     font-size: 16px;
     line-height: 1.65;
-    color: var(--ink-soft);
+    color: var(--text-secondary);
     text-align: center;
 }
 
 .section-more a,
 .faq-item p a {
-    color: var(--red);
+    color: var(--text-accent);
     text-decoration: underline;
     text-underline-offset: 3px;
 }
 
 .section-more a:hover,
 .faq-item p a:hover {
-    color: var(--red-hover);
+    color: var(--action-cta-hover);
 }
 
 /* ---- Footer ---- */
 
 #home-footer {
-    background: #2b1608;
-    color: rgba(251, 241, 220, 0.7);
+    background: var(--surface-chrome-elevated);
+    color: rgba(251, 241, 220, 0.72);
     padding: 26px 36px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 16px;
+    font-family: var(--font-sans);
     font-size: 13px;
 }
 
@@ -658,9 +653,9 @@ body.home-page {
 }
 
 .footer-nav a {
-    color: var(--cream);
+    color: var(--surface-cream);
     text-decoration: none;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
 }
 
 .footer-nav a:hover,
@@ -778,18 +773,20 @@ body.home-page {
 }
 
 .home-header .auth-btn.auth-btn-primary {
-    background: var(--red);
+    background: var(--action-cta);
 }
 
 .home-header .auth-btn.auth-btn-primary:hover {
-    background: var(--red-hover);
+    background: var(--action-cta-hover);
 }
 
 .header-nav-link {
-    color: var(--cream);
+    color: var(--surface-cream);
     text-decoration: none;
+    font-family: var(--font-sans);
     font-size: 13.5px;
-    letter-spacing: 0.03em;
+    font-weight: 500;
+    letter-spacing: 0.01em;
     padding: 6px 10px;
     border-radius: 4px;
     opacity: 0.9;

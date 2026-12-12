@@ -17,8 +17,9 @@
     padding: 7px 13px;
     cursor: pointer;
     font-size: 13px;
-    font-family: inherit;
-    letter-spacing: 0.02em;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    letter-spacing: 0.01em;
     line-height: 1.2;
     white-space: nowrap;
     box-shadow: var(--hud-shadow);
@@ -44,9 +45,9 @@
     left: 0;
     width: 270px;
     height: 100%;
-    background: rgba(40, 20, 5, 0.94);
-    color: #f5e6c8;
-    z-index: 190;
+    background: var(--hud-bg-solid);
+    color: var(--text-on-dark);
+    z-index: var(--z-menu);
     transform: translateX(-100%);
     transition: transform 0.28s ease;
     display: flex;
@@ -54,6 +55,7 @@
     padding: calc(var(--top-bar-offset) + 60px) 16px 20px;
     border-right: 1px solid rgba(255, 200, 100, 0.15);
     box-shadow: 4px 0 20px rgba(0, 0, 0, 0.5);
+    font-family: var(--font-sans);
 }
 
 #menu.open {
@@ -62,11 +64,12 @@
 
 #menu h2 {
     margin-bottom: 14px;
-    font-size: 17px;
+    font-family: var(--font-serif);
+    font-size: 18px;
     border-bottom: 1px solid rgba(245, 230, 200, 0.2);
     padding-bottom: 10px;
-    letter-spacing: 0.05em;
-    color: #f5e6c8;
+    letter-spacing: 0.02em;
+    color: var(--text-on-dark);
 }
 
 #new-board-form {
@@ -81,9 +84,9 @@
     border-radius: 4px;
     border: 1px solid rgba(255, 220, 150, 0.3);
     background: rgba(255, 255, 255, 0.1);
-    color: #f5e6c8;
+    color: var(--text-on-dark);
     font-size: 13px;
-    font-family: inherit;
+    font-family: var(--font-sans);
 }
 
 #new-board-name::placeholder {
@@ -104,19 +107,19 @@
     min-width: 34px;
     min-height: 34px;
     padding: 7px 13px;
-    background: #8b3a0a;
-    color: #f5e6c8;
+    background: var(--action-cta);
+    color: var(--text-on-dark-bright);
     border: none;
     border-radius: 4px;
     cursor: pointer;
     font-size: 18px;
     line-height: 1;
-    font-family: inherit;
+    font-family: var(--font-sans);
     transition: background 0.15s;
 }
 
 #create-board-btn:hover {
-    background: #a84510;
+    background: var(--action-cta-hover);
 }
 
 #create-board-btn:focus-visible {
@@ -161,7 +164,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #f5e6c8;
+    color: var(--text-on-dark);
 }
 
 .board-rename-btn {
@@ -172,7 +175,7 @@
     min-height: 30px;
     background: none;
     border: none;
-    color: #c8a86e;
+    color: var(--text-link-on-dark);
     cursor: pointer;
     font-size: 13px;
     padding: 4px;
@@ -201,7 +204,7 @@
     min-height: 30px;
     background: none;
     border: none;
-    color: #e87070;
+    color: var(--color-coral);
     cursor: pointer;
     font-size: 16px;
     padding: 4px;
@@ -227,9 +230,9 @@
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 220, 150, 0.35);
     border-radius: 3px;
-    color: #f5e6c8;
+    color: var(--text-on-dark);
     font-size: 13px;
-    font-family: inherit;
+    font-family: var(--font-sans);
     padding: 2px 6px;
     min-width: 0;
     transition: border-color 0.12s, background 0.12s;
@@ -273,7 +276,7 @@
     min-width: 32px;
     background: rgba(200, 168, 110, 0.16);
     border: 1px solid rgba(200, 168, 110, 0.35);
-    color: #f0d8a8;
+    color: var(--text-on-dark);
     cursor: pointer;
     font-size: 11px;
     padding: 3px 8px;
@@ -315,9 +318,9 @@
     justify-content: center;
     min-height: 30px;
     min-width: 44px;
-    background: rgba(200, 80, 60, 0.14);
-    border: 1px solid rgba(224, 96, 96, 0.35);
-    color: #f4a4a4;
+    background: var(--hud-accent-crimson-bg);
+    border: 1px solid var(--hud-accent-crimson-border);
+    color: var(--color-coral);
     cursor: pointer;
     font-size: 12px;
     padding: 4px 10px;
@@ -327,9 +330,9 @@
 }
 
 .board-leave-btn:hover {
-    background: rgba(200, 50, 50, 0.3);
-    border-color: rgba(224, 96, 96, 0.7);
-    color: #ffd0d0;
+    background: var(--hud-accent-crimson-bg-hover);
+    border-color: var(--color-coral);
+    color: var(--text-on-dark-bright);
 }
 
 .board-leave-btn:focus-visible {
@@ -381,8 +384,9 @@
     color: var(--hud-text-muted);
     cursor: pointer;
     font-size: 13px;
-    font-family: inherit;
-    letter-spacing: 0.02em;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    letter-spacing: 0.01em;
     line-height: 1.2;
     white-space: nowrap;
     transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
@@ -441,13 +445,13 @@
 }
 
 #selection-count {
-    position: relative;
-    top: 1px;
+    font-family: var(--font-sans);
     font-size: 12px;
+    font-weight: 500;
     line-height: 1;
     color: var(--hud-text-muted);
-    padding: 0 4px 0 4px;
-    letter-spacing: 0.02em;
+    padding: 0 4px;
+    letter-spacing: 0.01em;
     white-space: nowrap;
     user-select: none;
 }
@@ -473,8 +477,9 @@
     color: var(--hud-text);
     cursor: pointer;
     font-size: 12.5px;
-    font-family: inherit;
-    letter-spacing: 0.02em;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    letter-spacing: 0.01em;
     line-height: 1.2;
     white-space: nowrap;
     transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
@@ -498,13 +503,13 @@
 .selection-btn-crimson {
     background: var(--hud-accent-crimson-bg);
     border-color: var(--hud-accent-crimson-border);
-    color: #ffd8d1;
+    color: var(--text-on-dark-bright);
 }
 
 .selection-btn-crimson:hover {
     background: var(--hud-accent-crimson-bg-hover);
-    border-color: rgba(235, 92, 72, 0.65);
-    color: #fff;
+    border-color: var(--color-coral);
+    color: var(--surface-input);
 }
 
 .selection-deselect-btn {
@@ -574,6 +579,7 @@
 }
 
 .symbol-picker-title {
+    font-family: var(--font-sans);
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
@@ -615,8 +621,8 @@
 }
 
 .symbol-color-dot.active {
-    border-color: #fffef0;
-    box-shadow: 0 0 0 2px rgba(217, 65, 46, 0.85);
+    border-color: var(--surface-card);
+    box-shadow: 0 0 0 2px var(--border-selection);
     transform: scale(1.14);
 }
 
@@ -627,6 +633,7 @@
 }
 
 .symbol-picker-group-label {
+    font-family: var(--font-sans);
     font-size: 10px;
     font-weight: 700;
     text-transform: uppercase;

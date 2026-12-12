@@ -1,29 +1,141 @@
 :root {
+    /* ---- Typography families ---- */
+    --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-hand: 'Caveat', cursive;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* ---- Surfaces ---- */
+    --surface-page: #f6ecd6;
+    --surface-page-alt: #efe1c2;
+    --surface-card: #fffef0;
+    --surface-card-manila: #f5e6c8;
+    --surface-card-rose: #f5d0c8;
+    --surface-card-sage: #d5e8d0;
+    --surface-card-dark: #2a1e14;
+    --surface-modal: #fffef5;
+    --surface-cream: #fbf1dc;
+    --surface-note: #fef08a;
+    --surface-note-modal: #fef9c3;
+    --surface-note-accent: #d4a800;
+    --surface-chrome: #1e0e02;
+    --surface-chrome-elevated: #2a1e14;
+    --surface-wood: #6d3518;
+    --surface-wood-dark: #3d2114;
+    --surface-cork: #a8682f;
+    --surface-input: #ffffff;
+    --surface-chip: #efe1c2;
+    --surface-overlay: rgba(30, 14, 2, 0.58);
+
+    /* ---- Text ---- */
+    --text-primary: #2b1b0e;
+    --text-secondary: #5a4330;
+    --text-muted: #6b4c35;
+    --text-on-dark: #f5e6c8;
+    --text-on-dark-bright: #fbf1dc;
+    --text-on-dark-muted: rgba(245, 230, 200, 0.76);
+    --text-accent: #b3200e;
+    --text-danger: #cc1a00;
+    --text-link-on-dark: #e6a95c;
+    --text-link-on-dark-hover: #f2b84b;
+
+    /* ---- Semantic Action Roles (3 roles + Warm Manila secondary) ---- */
+    /* 1. Espresso Ink — primary UI actions */
+    --action-primary: #2b1b0e;
+    --action-primary-hover: #3d2114;
+    --action-primary-text: #fbf1dc;
+
+    /* 2. Yarn Crimson — brand CTAs, yarn & destructive actions */
+    --action-cta: #b3200e;
+    --action-cta-hover: #cc2a14;
+    --action-danger: #b3200e;
+    --action-danger-hover: #cc1a00;
+    --color-yarn: #cc1a00;
+    --color-yarn-bright: #e82200;
+    --color-pin-highlight: #ff7777;
+    --color-pin-deep: #7a0000;
+    --color-coral: #ff8a6a;
+
+    /* 3. Archival Forest — share & success states */
+    --action-share: #1f5e3b;
+    --action-share-hover: #17482d;
+    --color-share-soft: #d4f5de;
+    --color-success-bg: #e6f4ea;
+    --color-success-border: #a8d5b5;
+    --color-success-text: #1f5e3b;
+
+    /* Warm Manila — secondary buttons & chips */
+    --action-secondary: #efe1c2;
+    --action-secondary-hover: #e8dfc8;
+    --action-secondary-text: #2b1b0e;
+
+    /* Archival Ochre — warm info accents & presence */
+    --accent-warm: #9a6324;
+
+    /* ---- Borders & Focus Rings ---- */
+    --border-subtle: #e8dfc8;
+    --border-input: #c8b898;
+    --border-selection: #cc1a00;
+    --focus-ring-dark: #f2b84b;
+    --focus-ring-light: #8b3a0a;
+
+    /* ---- Radii ---- */
+    --radius-xs: 2px;
+    --radius-sm: 3px;
+    --radius-md: 5px;
+    --radius-lg: 8px;
+    --radius-xl: 10px;
+    --radius-pill: 999px;
+
+    /* ---- Shadows ---- */
+    --shadow-paper: 0 6px 20px rgba(80, 45, 10, 0.12);
+    --shadow-card: 2px 3px 10px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25);
+    --shadow-card-dragging: 6px 12px 24px rgba(0, 0, 0, 0.42), 0 4px 10px rgba(0, 0, 0, 0.25);
+    --shadow-floating: 0 4px 16px rgba(0, 0, 0, 0.48);
+    --shadow-modal: 0 10px 40px rgba(0, 0, 0, 0.5);
+
+    /* ---- Z-index scale ---- */
+    --z-canvas: 1;
+    --z-item: 10;
+    --z-item-active: 40;
+    --z-yarn: 50;
+    --z-menu: 190;
+    --z-hud: 200;
+    --z-popover: 210;
+    --z-panel: 250;
+    --z-banner: 390;
+    --z-header: 400;
+    --z-dropdown: 500;
+    --z-modal: 600;
+    --z-toast: 2600;
+    --z-cursors: 9000;
+
+    /* ---- HUD Chrome ---- */
     --hud-bg: rgba(30, 14, 2, 0.78);
     --hud-bg-hover: rgba(30, 14, 2, 0.92);
     --hud-bg-solid: rgba(30, 14, 2, 0.96);
     --hud-border: rgba(255, 200, 100, 0.2);
     --hud-border-hover: rgba(255, 200, 100, 0.34);
-    --hud-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --hud-shadow: var(--shadow-floating);
     --hud-blur: blur(12px);
-    --hud-text: #f5e6c8;
-    --hud-text-muted: rgba(245, 230, 200, 0.76);
+    --hud-text: var(--text-on-dark);
+    --hud-text-muted: var(--text-on-dark-muted);
     --hud-btn-bg: rgba(255, 255, 255, 0.06);
     --hud-btn-bg-hover: rgba(255, 255, 255, 0.14);
     --hud-btn-border: rgba(255, 220, 150, 0.16);
     --hud-btn-border-hover: rgba(255, 220, 150, 0.34);
-    --hud-accent-crimson: #d9412e;
-    --hud-accent-crimson-bg: rgba(185, 36, 22, 0.2);
-    --hud-accent-crimson-bg-hover: rgba(185, 36, 22, 0.36);
-    --hud-accent-crimson-border: rgba(235, 92, 72, 0.42);
+    --hud-accent-crimson: var(--action-cta);
+    --hud-accent-crimson-bg: rgba(179, 32, 14, 0.22);
+    --hud-accent-crimson-bg-hover: rgba(179, 32, 14, 0.38);
+    --hud-accent-crimson-border: rgba(232, 34, 0, 0.45);
     --hud-accent-share: #52c47c;
-    --hud-accent-share-bg: rgba(52, 168, 96, 0.18);
-    --hud-accent-share-bg-hover: rgba(52, 168, 96, 0.28);
+    --hud-accent-share-bg: rgba(31, 94, 59, 0.32);
+    --hud-accent-share-bg-hover: rgba(31, 94, 59, 0.48);
     --hud-accent-share-border: rgba(82, 196, 124, 0.42);
     --hud-radius-pill: 12px;
     --hud-radius-btn: 7px;
-    --focus-ring-dark: #f0b45a;
-    --focus-ring-light: #8b3a0a;
+
+    /* ---- Layout offsets ---- */
     --header-height: 48px;
     --share-banner-height: 0px;
     --top-bar-offset: 48px;
@@ -37,9 +149,16 @@
 
 body {
     overflow: hidden;
-    font-family: 'Georgia', 'Times New Roman', serif;
+    font-family: var(--font-serif);
     height: 100vh;
     width: 100vw;
+}
+
+button,
+input,
+select,
+textarea {
+    font-family: var(--font-sans);
 }
 
 .ui-icon {
@@ -57,6 +176,7 @@ body {
     left: 0;
     width: 100%;
     height: 100%;
+    background-color: var(--surface-cork);
     background-image: url('/assets/cork_background.jpg');
     background-size: cover;
     background-position: center;
@@ -66,11 +186,11 @@ body {
 }
 
 #error-content {
-    background: rgba(255, 254, 245, 0.96);
-    border-radius: 10px;
+    background: var(--surface-modal);
+    border-radius: var(--radius-xl);
     padding: 40px 48px;
     text-align: center;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-modal);
     max-width: 440px;
     width: 90%;
 }
@@ -79,19 +199,21 @@ body {
     display: flex;
     justify-content: center;
     margin-bottom: 16px;
-    color: #2a1500;
+    color: var(--text-primary);
     opacity: 0.6;
 }
 
 #error-content h1 {
+    font-family: var(--font-serif);
     font-size: 22px;
-    color: #2a1500;
+    color: var(--text-primary);
     margin-bottom: 10px;
 }
 
 #error-content p {
+    font-family: var(--font-sans);
     font-size: 14px;
-    color: #666;
+    color: var(--text-secondary);
     margin-bottom: 24px;
 }
 
@@ -109,7 +231,7 @@ body {
     position: fixed;
     bottom: 20px;
     right: 20px;
-    z-index: 200;
+    z-index: var(--z-hud);
     line-height: 0;
 }
 

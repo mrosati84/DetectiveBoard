@@ -85,7 +85,7 @@
 }
 
 #board.yarn-spotlight #connections-svg .yarn-group.yarn-hovered .yarn-line {
-    stroke: #e82200;
+    stroke: var(--color-yarn-bright);
     stroke-width: 3.2;
     opacity: 1;
     filter: drop-shadow(0 0 3px rgba(255, 60, 20, 0.55));
@@ -108,8 +108,9 @@
     padding: 7px 13px;
     cursor: pointer;
     font-size: 13px;
-    font-family: inherit;
-    letter-spacing: 0.02em;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    letter-spacing: 0.01em;
     line-height: 1.2;
     white-space: nowrap;
     box-shadow: var(--hud-shadow);
@@ -123,15 +124,15 @@
 }
 
 #reset-pan-btn.is-lost {
-    background: rgba(145, 28, 18, 0.9);
+    background: var(--action-cta);
     border-color: var(--hud-accent-crimson-border);
-    color: #fff4ec;
-    box-shadow: 0 6px 22px rgba(145, 28, 18, 0.5);
+    color: var(--text-on-dark-bright);
+    box-shadow: 0 6px 22px rgba(179, 32, 14, 0.5);
 }
 
 #reset-pan-btn.is-lost:hover {
-    background: rgba(175, 34, 22, 0.96);
-    border-color: rgba(255, 130, 110, 0.65);
+    background: var(--action-cta-hover);
+    border-color: rgba(255, 138, 106, 0.65);
 }
 
 #reset-pan-btn:focus-visible {
@@ -160,13 +161,14 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    color: #fff8eb;
+    color: var(--text-on-dark-bright);
+    font-family: var(--font-serif);
     font-size: 20px;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
     pointer-events: none;
     text-align: center;
-    background: rgba(26, 12, 2, 0.8);
-    border: 1px solid rgba(255, 200, 100, 0.24);
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     padding: 18px 32px;

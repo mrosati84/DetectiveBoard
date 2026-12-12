@@ -694,7 +694,7 @@ function createRemoteCursorElement(userId, username, color) {
 
     const path = document.createElementNS(svgNS, 'path');
     path.setAttribute('d', 'M1.5 1.5L16.5 11.2L9.4 12.6L6.2 19.5L1.5 1.5Z');
-    path.setAttribute('fill', color || '#2563eb');
+    path.setAttribute('fill', color || '#9a6324');
     path.setAttribute('stroke', '#ffffff');
     path.setAttribute('stroke-width', '1.5');
     path.setAttribute('stroke-linejoin', 'round');
@@ -702,7 +702,7 @@ function createRemoteCursorElement(userId, username, color) {
 
     const label = document.createElement('span');
     label.className = 'remote-cursor-label';
-    label.style.backgroundColor = color || '#2563eb';
+    label.style.backgroundColor = color || '#9a6324';
     label.textContent = username || 'Collaborator';
 
     inner.appendChild(svg);
@@ -722,7 +722,7 @@ function renderRemoteCursor(payload) {
     if (!layer) return;
 
     const userId = Number(payload.user_id);
-    const color = typeof payload.color === 'string' && payload.color ? payload.color : '#2563eb';
+    const color = typeof payload.color === 'string' && payload.color ? payload.color : '#9a6324';
     const username = typeof payload.username === 'string' ? payload.username : 'Collaborator';
 
     let entry = remoteCursors.get(userId);
@@ -819,7 +819,7 @@ function renderPresenceBar(users) {
     others.forEach((u) => {
         const pill = document.createElement('span');
         pill.className = 'presence-avatar';
-        pill.style.backgroundColor = u.color || '#2563eb';
+        pill.style.backgroundColor = u.color || '#9a6324';
         pill.title = u.username ? `${u.username} (online)` : 'Online collaborator';
         pill.setAttribute('aria-label', pill.title);
         pill.dataset.userId = String(u.user_id);

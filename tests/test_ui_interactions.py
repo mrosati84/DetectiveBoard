@@ -664,7 +664,7 @@ def test_drag_lift_and_tilt_mouse_and_touch(
         page.mouse.up(button="left")
         assert item.evaluate("el => el.classList.contains('dragging')") is False
 
-        # 4. Selected item preserves #cc2200 ring during .dragging
+        # 4. Selected item preserves #cc1a00 (--border-selection) ring during .dragging
         box2 = item.bounding_box()
         assert box2 is not None
         cx2 = box2["x"] + box2["width"] / 2
@@ -673,7 +673,7 @@ def test_drag_lift_and_tilt_mouse_and_touch(
         assert item.evaluate("el => el.classList.contains('selected')") is True
         time.sleep(0.2)
         selected_shadow = item.evaluate("el => getComputedStyle(el).boxShadow")
-        assert "rgb(204, 34, 0)" in selected_shadow
+        assert "rgb(204, 26, 0)" in selected_shadow
 
         page.mouse.move(cx2, cy2)
         page.mouse.down(button="left")
@@ -681,7 +681,7 @@ def test_drag_lift_and_tilt_mouse_and_touch(
         assert item.evaluate("el => el.classList.contains('selected') && el.classList.contains('dragging')") is True
         time.sleep(0.2)
         selected_drag_shadow = item.evaluate("el => getComputedStyle(el).boxShadow")
-        assert "rgb(204, 34, 0)" in selected_drag_shadow
+        assert "rgb(204, 26, 0)" in selected_drag_shadow
         assert selected_drag_shadow != selected_shadow
         page.mouse.up(button="left")
         assert item.evaluate("el => el.classList.contains('dragging')") is False
