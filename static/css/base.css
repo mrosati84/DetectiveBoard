@@ -22,6 +22,8 @@
     --hud-accent-share-border: rgba(82, 196, 124, 0.42);
     --hud-radius-pill: 12px;
     --hud-radius-btn: 7px;
+    --focus-ring-dark: #f0b45a;
+    --focus-ring-light: #8b3a0a;
     --header-height: 48px;
     --share-banner-height: 0px;
     --top-bar-offset: 48px;

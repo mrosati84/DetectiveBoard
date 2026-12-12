@@ -1,7 +1,7 @@
 {% from 'partials/_icons.html' import icon %}
 <!-- Collaborators modal (invite by exact username & revoke) -->
 <div id="collaborators-modal-overlay" class="modal-overlay">
-    <div id="collaborators-modal" class="modal" role="dialog" aria-labelledby="collaborators-modal-title">
+    <div id="collaborators-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="collaborators-modal-title">
         <div id="collaborators-modal-header" class="modal-header">
             <h2 id="collaborators-modal-title">{{ icon('users', 18) }} Collaborate</h2>
             <button id="collaborators-modal-close" class="modal-close" type="button" data-action="close-collaborators-modal" title="Close">&times;</button>

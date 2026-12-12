@@ -135,7 +135,7 @@
 }
 
 #reset-pan-btn:focus-visible {
-    outline: 2px solid rgba(255, 200, 100, 0.55);
+    outline: 2px solid var(--focus-ring-dark);
     outline-offset: 2px;
 }
 
@@ -160,13 +160,17 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    color: rgba(255, 255, 255, 0.85);
+    color: #fff8eb;
     font-size: 20px;
-    text-shadow: 1px 2px 6px rgba(0, 0, 0, 0.6);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
     pointer-events: none;
     text-align: center;
-    background: rgba(0, 0, 0, 0.25);
+    background: rgba(26, 12, 2, 0.8);
+    border: 1px solid rgba(255, 200, 100, 0.24);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     padding: 18px 32px;
     border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     z-index: 1;
 }

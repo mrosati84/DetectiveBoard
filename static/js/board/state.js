@@ -4,11 +4,11 @@ import { getSocketId } from '../realtime.js';
 
 // ---- Card colors ----
 export const CARD_COLORS = [
-    { value: '',        bg: '#fffef0', dark: false, label: 'Bianco' },
+    { value: '',        bg: '#fffef0', dark: false, label: 'White'  },
     { value: '#f5e6c8', bg: '#f5e6c8', dark: false, label: 'Manila' },
-    { value: '#f5d0c8', bg: '#f5d0c8', dark: false, label: 'Rosa'   },
-    { value: '#d5e8d0', bg: '#d5e8d0', dark: false, label: 'Verde'  },
-    { value: '#2a1e14', bg: '#2a1e14', dark: true,  label: 'Scuro'  },
+    { value: '#f5d0c8', bg: '#f5d0c8', dark: false, label: 'Rose'   },
+    { value: '#d5e8d0', bg: '#d5e8d0', dark: false, label: 'Green'  },
+    { value: '#2a1e14', bg: '#2a1e14', dark: true,  label: 'Dark'   },
 ];
 
 export function getColorEntry(color) {

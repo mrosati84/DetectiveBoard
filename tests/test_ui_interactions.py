@@ -2205,3 +2205,110 @@ def test_board_cork_pattern_moves_and_scales_with_viewport(
         assert result["backgroundSize"] == expected_tile
     finally:
         page.context.close()
+
+
+def test_accessibility_dialogs_hit_targets_delete_guard_and_microcopy(
+    browser: Browser, live_server: str, client: Any
+) -> None:
+    """Verify dialog ARIA attributes, hit target sizes, Delete key input guard, and English microcopy."""
+    seed = _seed_board_data(client)
+    page = _open_editor_page(browser, live_server, seed)
+    try:
+        # 1. All 9 modals + #edit-panel have role="dialog", aria-modal="true", and valid unique aria-labelledby
+        dialog_ids = [
+            "modal",
+            "note-modal",
+            "login-modal",
+            "register-modal",
+            "share-modal",
+            "collaborators-modal",
+            "export-modal",
+            "feedback-modal",
+            "help-modal",
+            "edit-panel",
+        ]
+        dialog_info = page.evaluate(
+            """ids => ids.map(id => {
+                const el = document.getElementById(id);
+                const labelledBy = el ? el.getAttribute('aria-labelledby') : null;
+                const heading = labelledBy ? document.getElementById(labelledBy) : null;
+                return {
+                    id,
+                    role: el ? el.getAttribute('role') : null,
+                    ariaModal: el ? el.getAttribute('aria-modal') : null,
+                    labelledBy,
+                    headingExists: Boolean(heading && heading.textContent.trim()),
+                };
+            })""",
+            dialog_ids,
+        )
+        seen_label_ids: set[str] = set()
+        for info in dialog_info:
+            assert info["role"] == "dialog", info
+            assert info["ariaModal"] == "true", info
+            assert info["labelledBy"], info
+            assert info["headingExists"] is True, info
+            assert info["labelledBy"] not in seen_label_ids, info
+            seen_label_ids.add(info["labelledBy"])
+
+        # 2. English color tooltips everywhere & 'Fit' instead of 'Reset Pan' in help modal
+        expected_colors = ["White", "Manila", "Rose", "Green", "Dark"]
+        microcopy = page.evaluate(
+            """() => {
+                const titles = sel => [...document.querySelectorAll(sel)].map(e => e.getAttribute('title'));
+                return {
+                    cardDotTitles: titles('.card .card-color-dot').slice(0, 5),
+                    editDotTitles: titles('#edit-color-picker .color-dot'),
+                    modalDotTitles: titles('#modal-color-picker .color-dot'),
+                    helpText: document.getElementById('help-modal-body').textContent,
+                };
+            }"""
+        )
+        assert microcopy["cardDotTitles"] == expected_colors
+        assert microcopy["editDotTitles"] == expected_colors
+        assert microcopy["modalDotTitles"] == expected_colors
+        assert "Reset Pan" not in microcopy["helpText"]
+        assert "Fit" in microcopy["helpText"]
+
+        # 3. Increased hit targets on .card-color-dot, sidebar buttons, and selection bar buttons
+        dot_box = page.locator(".card .card-color-dot").first.bounding_box()
+        assert dot_box is not None
+        assert dot_box["width"] >= 20
+        assert dot_box["height"] >= 20
+
+        page.click("#menu-toggle")
+        page.wait_for_selector("#menu.open")
+        rename_box = page.locator(".board-rename-btn").first.bounding_box()
+        delete_box = page.locator(".board-delete-btn").first.bounding_box()
+        assert rename_box is not None and rename_box["width"] >= 28 and rename_box["height"] >= 28
+        assert delete_box is not None and delete_box["width"] >= 28 and delete_box["height"] >= 28
+        page.keyboard.press("Escape")
+
+        # Select a card to reveal selection bar and verify button sizes
+        card_selector = f".card[data-id='{seed['cards'][0]['id']}']"
+        page.locator(card_selector).click()
+        page.wait_for_selector("#selection-bar.visible")
+        sel_btn_box = page.locator("#edit-selected-btn").bounding_box()
+        deselect_box = page.locator("#deselect-btn").bounding_box()
+        assert sel_btn_box is not None and sel_btn_box["height"] >= 28
+        assert deselect_box is not None and deselect_box["width"] >= 28 and deselect_box["height"] >= 28
+
+        # 4. Pressing Delete while focused in an input/textarea must NOT delete selected card
+        page.click("#edit-selected-btn")
+        page.wait_for_selector("#edit-panel.open")
+        confirm_called = False
+
+        def _on_dialog(dialog: Any) -> None:
+            nonlocal confirm_called
+            confirm_called = True
+            dialog.dismiss()
+
+        page.on("dialog", _on_dialog)
+        page.focus("#edit-card-title")
+        page.keyboard.press("Delete")
+        page.focus("#edit-card-description")
+        page.keyboard.press("Delete")
+        assert confirm_called is False
+        assert page.locator(card_selector).count() == 1
+    finally:
+        page.context.close()

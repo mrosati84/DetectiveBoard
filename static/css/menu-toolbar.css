@@ -32,7 +32,7 @@
 }
 
 #menu-toggle:focus-visible {
-    outline: 2px solid rgba(255, 200, 100, 0.55);
+    outline: 2px solid var(--focus-ring-dark);
     outline-offset: 2px;
 }
 
@@ -84,11 +84,10 @@
     color: #f5e6c8;
     font-size: 13px;
     font-family: inherit;
-    outline: none;
 }
 
 #new-board-name::placeholder {
-    color: rgba(245, 230, 200, 0.45);
+    color: rgba(245, 230, 200, 0.6);
 }
 
 #new-board-name:focus {
@@ -96,7 +95,14 @@
     background: rgba(255, 255, 255, 0.15);
 }
 
+#new-board-name:focus-visible {
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
+}
+
 #create-board-btn {
+    min-width: 34px;
+    min-height: 34px;
     padding: 7px 13px;
     background: #8b3a0a;
     color: #f5e6c8;
@@ -111,6 +117,11 @@
 
 #create-board-btn:hover {
     background: #a84510;
+}
+
+#create-board-btn:focus-visible {
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
 }
 
 #boards-list {
@@ -135,6 +146,11 @@
     background: rgba(255, 255, 255, 0.1);
 }
 
+.board-item:focus-visible {
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: -2px;
+}
+
 .board-item.active {
     background: rgba(255, 220, 150, 0.18);
 }
@@ -152,15 +168,17 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    min-width: 30px;
+    min-height: 30px;
     background: none;
     border: none;
     color: #c8a86e;
     cursor: pointer;
     font-size: 13px;
-    padding: 3px 5px;
-    border-radius: 3px;
-    opacity: 0.55;
-    transition: opacity 0.12s;
+    padding: 4px;
+    border-radius: 4px;
+    opacity: 0.72;
+    transition: opacity 0.12s, background 0.12s;
     flex-shrink: 0;
 }
 
@@ -169,22 +187,39 @@
     background: rgba(200, 170, 80, 0.2);
 }
 
+.board-rename-btn:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 1px;
+}
+
 .board-delete-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    min-height: 30px;
     background: none;
     border: none;
-    color: #e06060;
+    color: #e87070;
     cursor: pointer;
-    font-size: 14px;
-    padding: 2px 5px;
-    border-radius: 3px;
-    opacity: 0.65;
-    transition: opacity 0.12s;
+    font-size: 16px;
+    padding: 4px;
+    border-radius: 4px;
+    opacity: 0.78;
+    transition: opacity 0.12s, background 0.12s;
     flex-shrink: 0;
 }
 
 .board-delete-btn:hover {
     opacity: 1;
     background: rgba(200, 50, 50, 0.2);
+}
+
+.board-delete-btn:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 1px;
 }
 
 .board-rename-input {
@@ -195,8 +230,7 @@
     color: #f5e6c8;
     font-size: 13px;
     font-family: inherit;
-    padding: 1px 5px;
-    outline: none;
+    padding: 2px 6px;
     min-width: 0;
     transition: border-color 0.12s, background 0.12s;
 }
@@ -204,6 +238,11 @@
 .board-rename-input:focus {
     border-color: rgba(255, 220, 150, 0.75);
     background: rgba(255, 255, 255, 0.13);
+}
+
+.board-rename-input:focus-visible {
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 1px;
 }
 
 .boards-section {
@@ -215,35 +254,43 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: rgba(245, 230, 200, 0.5);
+    color: rgba(245, 230, 200, 0.78);
     padding: 4px 8px 6px;
 }
 
 .boards-empty-msg {
     font-size: 12px;
-    opacity: 0.5;
+    color: rgba(245, 230, 200, 0.74);
     padding: 6px 8px;
 }
 
 .board-collab-badge {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 4px;
+    min-height: 28px;
+    min-width: 32px;
     background: rgba(200, 168, 110, 0.16);
     border: 1px solid rgba(200, 168, 110, 0.35);
     color: #f0d8a8;
     cursor: pointer;
     font-size: 11px;
-    padding: 1px 6px;
+    padding: 3px 8px;
     border-radius: 10px;
     flex-shrink: 0;
-    line-height: 1.4;
+    line-height: 1.2;
     transition: background 0.12s, border-color 0.12s;
 }
 
 .board-collab-badge:hover {
     background: rgba(200, 168, 110, 0.3);
     border-color: rgba(240, 216, 168, 0.6);
+}
+
+.board-collab-badge:focus-visible {
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
 }
 
 .board-item-info {
@@ -256,20 +303,25 @@
 
 .board-item-owner {
     font-size: 11px;
-    color: rgba(245, 230, 200, 0.58);
+    color: rgba(245, 230, 200, 0.75);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .board-leave-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    min-width: 44px;
     background: rgba(200, 80, 60, 0.14);
     border: 1px solid rgba(224, 96, 96, 0.35);
-    color: #f09898;
+    color: #f4a4a4;
     cursor: pointer;
-    font-size: 11px;
-    padding: 2px 7px;
-    border-radius: 3px;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 4px;
     flex-shrink: 0;
     transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
@@ -278,6 +330,11 @@
     background: rgba(200, 50, 50, 0.3);
     border-color: rgba(224, 96, 96, 0.7);
     color: #ffd0d0;
+}
+
+.board-leave-btn:focus-visible {
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
 }
 
 /* ---- Bottom Creation Dock (#toolbar) & Contextual Selection Pill (#selection-bar) ---- */
@@ -344,8 +401,8 @@
 }
 
 .toolbar-btn:focus-visible {
-    outline: 2px solid rgba(255, 200, 100, 0.55);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
 }
 
 .toolbar-btn:active {
@@ -407,7 +464,9 @@
     align-items: center;
     justify-content: center;
     gap: 5px;
-    padding: 6px 11px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 6px 12px;
     border: 1px solid var(--hud-btn-border);
     border-radius: var(--hud-radius-btn);
     background: var(--hud-btn-bg);
@@ -428,8 +487,8 @@
 
 .selection-btn:focus-visible,
 .selection-deselect-btn:focus-visible {
-    outline: 2px solid rgba(255, 200, 100, 0.55);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
 }
 
 .selection-btn:active {
@@ -452,8 +511,10 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
     padding: 0;
     margin-left: 2px;
     border: 1px solid transparent;
@@ -549,7 +610,7 @@
 }
 
 .symbol-color-dot:focus-visible {
-    outline: 2px solid rgba(255, 200, 100, 0.7);
+    outline: 2px solid var(--focus-ring-dark);
     outline-offset: 2px;
 }
 
@@ -602,8 +663,8 @@
 }
 
 .symbol-picker-btn:focus-visible {
-    outline: 2px solid rgba(255, 200, 100, 0.55);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus-ring-dark);
+    outline-offset: 2px;
 }
 
 .symbol-picker-btn:active {

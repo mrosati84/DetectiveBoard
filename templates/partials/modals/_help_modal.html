@@ -1,9 +1,9 @@
 {% from 'partials/_icons.html' import icon %}
 <!-- Help modal -->
 <div id="help-modal-overlay" class="modal-overlay">
-    <div id="help-modal" class="modal">
+    <div id="help-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
         <div id="help-modal-header" class="modal-header">
-            <h2>{{ icon('book-open', 18) }} How to use DetectiveBoard</h2>
+            <h2 id="help-modal-title">{{ icon('book-open', 18) }} How to use DetectiveBoard</h2>
             <button id="help-modal-close" class="modal-close" type="button" data-action="close-help-modal" title="Close">&times;</button>
         </div>
         <div id="help-modal-body">
@@ -12,7 +12,7 @@
                 <ul>
                     <li><strong>Zoom:</strong> scroll the mouse wheel over the board</li>
                     <li><strong>Pan:</strong> hold the middle mouse button and drag</li>
-                    <li><strong>Reset view:</strong> click the <em>Reset Pan</em> button in the top-right corner</li>
+                    <li><strong>Reset view:</strong> click the <em>Fit</em> button in the top-right corner</li>
                 </ul>
             </section>
             <section class="help-section">

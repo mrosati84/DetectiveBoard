@@ -263,9 +263,20 @@ document.addEventListener('DOMContentLoaded', () => {
         onInteractionStart: clearYarnSpotlight,
     });
 
+    const isEditableTarget = (el) => {
+        if (!(el instanceof Element)) return false;
+        return Boolean(el.closest('input, textarea, select, [contenteditable]')) || el.isContentEditable;
+    };
+
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Delete' || e.key === 'Del') {
-            if (state.selectedCardIds.size > 0 || state.selectedNoteIds.size > 0 || state.selectedSymbolIds.size > 0) {
+        if (e.key === 'Delete' || e.key === 'Del' || e.key === 'Backspace') {
+            if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
+                return;
+            }
+            if (
+                (e.key === 'Delete' || e.key === 'Del') &&
+                (state.selectedCardIds.size > 0 || state.selectedNoteIds.size > 0 || state.selectedSymbolIds.size > 0)
+            ) {
                 deleteSelected();
             }
         }
@@ -359,6 +370,7 @@ function renderBoardsList(boardsData) {
             const item = document.createElement('div');
             item.className = 'board-item' + (b.id === state.currentBoardId ? ' active' : '');
             item.dataset.boardId = b.id;
+            item.tabIndex = 0;
             const collabCount = Number(b.collaborators_count || 0);
             const collabBadgeHtml = collabCount > 0
                 ? `<button type="button" class="board-collab-badge" title="Shared with ${collabCount} collaborator${collabCount === 1 ? '' : 's'} — click to manage">${iconMarkup('users', 13)} ${collabCount}</button>`
@@ -372,6 +384,13 @@ function renderBoardsList(boardsData) {
             item.querySelector('.board-item-name').addEventListener('click', () => {
                 document.getElementById('menu').classList.remove('open');
                 loadBoard(b.id);
+            });
+            item.addEventListener('keydown', (e) => {
+                if (e.target === item && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    document.getElementById('menu').classList.remove('open');
+                    loadBoard(b.id);
+                }
             });
             const badgeBtn = item.querySelector('.board-collab-badge');
             if (badgeBtn) {
@@ -404,6 +423,7 @@ function renderBoardsList(boardsData) {
             const item = document.createElement('div');
             item.className = 'board-item board-item-shared' + (b.id === state.currentBoardId ? ' active' : '');
             item.dataset.boardId = b.id;
+            item.tabIndex = 0;
             const ownerLabel = b.owner_username ? `by @${escHtml(b.owner_username)}` : '';
             item.innerHTML = `
                 <div class="board-item-info">
@@ -415,6 +435,13 @@ function renderBoardsList(boardsData) {
             item.querySelector('.board-item-info').addEventListener('click', () => {
                 document.getElementById('menu').classList.remove('open');
                 loadBoard(b.id);
+            });
+            item.addEventListener('keydown', (e) => {
+                if (e.target === item && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    document.getElementById('menu').classList.remove('open');
+                    loadBoard(b.id);
+                }
             });
             item.querySelector('.board-leave-btn').addEventListener('click', (e) => {
                 e.stopPropagation();

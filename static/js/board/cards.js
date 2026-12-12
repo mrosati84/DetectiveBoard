@@ -44,8 +44,7 @@ export function createCardElement(card) {
     const pinPos = card.pin_position || 'center';
     const colorDotsHtml = CARD_COLORS.map(c => {
         const isActive = (card.color || '') === c.value;
-        const extraStyle = c.value === '' ? 'box-shadow:inset 0 0 0 1px #c0a888;' : '';
-        return `<span class="card-color-dot${isActive ? ' active' : ''}" data-color="${c.value}" style="background:${c.bg};${extraStyle}" title="${c.label}"></span>`;
+        return `<button type="button" class="card-color-dot${isActive ? ' active' : ''}" data-color="${c.value}" style="--dot-bg:${c.bg};" title="${c.label}" aria-label="Card color: ${c.label}" aria-pressed="${isActive ? 'true' : 'false'}"></button>`;
     }).join('');
 
     el.innerHTML = `
@@ -66,6 +65,7 @@ export function createCardElement(card) {
 
     el.querySelectorAll('.card-color-dot').forEach(dot => {
         dot.addEventListener('mousedown', e => e.stopPropagation());
+        dot.addEventListener('dblclick', e => e.stopPropagation());
         dot.addEventListener('click', async (e) => {
             e.stopPropagation();
             const newColor = dot.dataset.color;
@@ -91,7 +91,9 @@ export function applyCardColor(card) {
     card.el.style.background = colorEntry.bg;
     card.el.classList.toggle('card-dark', colorEntry.dark);
     card.el.querySelectorAll('.card-color-dot').forEach(dot => {
-        dot.classList.toggle('active', dot.dataset.color === (card.color || ''));
+        const isActive = dot.dataset.color === (card.color || '');
+        dot.classList.toggle('active', isActive);
+        dot.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
 }
 

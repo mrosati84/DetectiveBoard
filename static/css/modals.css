@@ -64,6 +64,11 @@
     color: #333;
 }
 
+.modal-close:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
+}
+
 
 /* ---- Shared Form & Button Controls ---- */
 
@@ -95,6 +100,7 @@
 .form-group input[type="text"],
 .form-group input[type="email"],
 .form-group input[type="password"],
+.form-group select,
 .form-group textarea {
     width: 100%;
     padding: 8px 10px;
@@ -103,15 +109,22 @@
     font-family: inherit;
     font-size: 13px;
     background: #fff;
-    outline: none;
     transition: border-color 0.15s;
 }
 
 .form-group input[type="text"]:focus,
 .form-group input[type="email"]:focus,
 .form-group input[type="password"]:focus,
+.form-group select:focus,
 .form-group textarea:focus {
     border-color: #8b3a0a;
+}
+
+.form-group input:focus-visible,
+.form-group select:focus-visible,
+.form-group textarea:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
 }
 
 .form-group textarea {
@@ -144,6 +157,13 @@
 
 .btn-primary:hover {
     background: #a84510;
+}
+
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-danger:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
 }
 
 .btn-secondary {
@@ -270,6 +290,12 @@
 
 .auth-switch a:hover {
     text-decoration: underline;
+}
+
+.auth-switch a:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
+    border-radius: 2px;
 }
 
 
@@ -418,6 +444,11 @@
     color: #333;
 }
 
+#edit-panel-close:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
+}
+
 
 /* ---- Share modal ---- */
 
@@ -450,11 +481,15 @@
     font-size: 12px;
     background: #f5f5f0;
     color: #333;
-    outline: none;
     cursor: text;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+#share-url-input:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
 }
 
 #share-copy-btn {
@@ -473,6 +508,11 @@
 
 #share-copy-btn:hover {
     background: #236e33;
+}
+
+#share-copy-btn:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
 }
 
 
@@ -577,15 +617,26 @@
     color: #1b2f52;
 }
 
+.collaborator-chip-remove:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 1px;
+    border-radius: 2px;
+}
+
 #collaborators-username-input {
     flex: 1;
     min-width: 140px;
     border: none;
-    outline: none;
     padding: 4px 2px;
     font-size: 13px;
     background: transparent;
     color: #2a1500;
+}
+
+#collaborators-username-input:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
+    border-radius: 2px;
 }
 
 .collaborators-input-hint {
@@ -684,6 +735,11 @@
 .collaborator-remove-btn:hover {
     background: #b52e20;
     color: #fff;
+}
+
+.collaborator-remove-btn:focus-visible {
+    outline: 2px solid var(--focus-ring-light);
+    outline-offset: 2px;
 }
 
 .collaborator-remove-btn:disabled {
