@@ -139,8 +139,9 @@ async function handleRegister(e) {
 
 async function initBoard() {
     const boardEl = document.getElementById('board');
-    const token = boardEl ? boardEl.dataset.shareToken : '';
-    const res = await fetch(`/api/share/${encodeURIComponent(token)}`);
+    const boardUrl = (boardEl && boardEl.dataset.boardUrl)
+        || `/api/share/${encodeURIComponent((boardEl && boardEl.dataset.shareToken) || '')}`;
+    const res = await fetch(boardUrl);
     if (!res.ok) {
         window.location.href = '/';
         return;

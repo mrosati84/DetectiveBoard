@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% from 'partials/_icons.html' import icon %}
 
-{% block title %}DetectiveBoard — Shared Board{% endblock %}
+{% block title %}{% if is_demo %}{{ demo_name }} — Interactive Demo | DetectiveBoard{% else %}DetectiveBoard — Shared Board{% endif %}{% endblock %}
 
 {% block content %}
 <!-- Auth header (read-only) -->
@@ -11,7 +11,12 @@
         <span>DetectiveBoard</span>
     </a>
     <div id="auth-controls">
+        {% if is_demo %}
+        <a href="{{ url_for('content.detective_board_template') }}" class="auth-btn">All templates</a>
+        <span id="shared-badge">{{ icon('compass', 14) }} Interactive demo</span>
+        {% else %}
         <span id="shared-badge">{{ icon('link', 14) }} View only</span>
+        {% endif %}
         <div id="auth-logged-out">
             <button type="button" class="auth-btn" data-action="open-register-modal">Sign up</button>
             <button type="button" class="auth-btn auth-btn-primary" data-action="open-login-modal">Log in</button>
@@ -24,7 +29,7 @@
 </header>
 
 <!-- Cork board -->
-<div id="board" data-share-token="{{ token }}">
+<div id="board" data-share-token="{{ token }}" data-board-url="{{ board_data_url or '' }}">
     <div id="canvas">
         <svg id="connections-svg" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>

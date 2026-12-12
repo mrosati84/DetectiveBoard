@@ -82,13 +82,13 @@
 
 /* ---- Shared links inside paper sections ---- */
 
-.content-page .paper-section a:not(.guide-card):not(.update-card) {
+.content-page .paper-section a:not(.guide-card):not(.update-card):not(.hero-btn) {
     color: var(--text-accent);
     text-decoration: underline;
     text-underline-offset: 3px;
 }
 
-.content-page .paper-section a:not(.guide-card):not(.update-card):hover {
+.content-page .paper-section a:not(.guide-card):not(.update-card):not(.hero-btn):hover {
     color: var(--action-cta-hover);
 }
 
@@ -139,8 +139,34 @@
     padding-left: 20px;
 }
 
-.template-text .hero-btn {
+.template-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
     margin-top: 26px;
+}
+
+.template-actions .hero-btn {
+    margin-top: 0;
+}
+
+.hero-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-card);
+    color: var(--text-primary);
+    border: 1.5px solid var(--border-subtle);
+    text-decoration: none;
+    box-shadow: var(--shadow-paper);
+}
+
+.hero-btn-secondary:hover {
+    background: var(--surface-page-alt);
+    border-color: var(--text-accent);
+    color: var(--text-accent);
+    transform: translateY(-2px);
 }
 
 .template-tip {

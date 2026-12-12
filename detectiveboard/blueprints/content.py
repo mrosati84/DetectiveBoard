@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from flask import Blueprint, current_app, render_template
+from flask import Blueprint, current_app, render_template, url_for
 
 from detectiveboard.content import (
     CONTENT_PAGES,
@@ -18,6 +18,7 @@ from detectiveboard.content import (
     guides,
     page_for,
 )
+from detectiveboard.demo_boards import get_demo_board_payload
 from detectiveboard.updates import get_update_by_slug, load_updates
 
 bp = Blueprint("content", __name__)
@@ -82,4 +83,27 @@ def update_detail(slug: str) -> str | tuple[str, int]:
         page=post,
         post=post,
         breadcrumbs=[HOME_PAGE, UPDATES_INDEX_PAGE, post],
+    )
+
+
+@bp.route("/demo/<slug>")
+def demo_board(slug: str) -> str | tuple[str, int]:
+    board_payload = get_demo_board_payload(slug)
+    if board_payload is None:
+        return (
+            render_template(
+                "404.html",
+                page_title="Demo board not found",
+                page_message="This demo board could not be found.",
+            ),
+            404,
+        )
+    board_meta = cast("dict[str, object]", board_payload["board"])
+    return render_template(
+        "shared.html",
+        token="",
+        board_data_url=url_for("share.get_demo_board", slug=slug),
+        is_demo=True,
+        demo_slug=slug,
+        demo_name=cast("str", board_meta["name"]),
     )

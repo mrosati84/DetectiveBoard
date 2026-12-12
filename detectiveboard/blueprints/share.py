@@ -4,6 +4,7 @@ from flask import Blueprint, Response, jsonify
 
 from detectiveboard.auth import current_user_id, require_auth
 from detectiveboard.database import db_session
+from detectiveboard.demo_boards import get_demo_board_payload
 from detectiveboard.services import boards as boards_service
 from detectiveboard.services import share as share_service
 
@@ -38,4 +39,12 @@ def get_shared_board(token: str) -> Response | tuple[Response, int]:
         payload = share_service.get_shared_board_payload(session, token)
     if payload is None:
         return jsonify({"error": "Board not found"}), 404
+    return jsonify(payload)
+
+
+@bp.route("/api/demo/<slug>", methods=["GET"])
+def get_demo_board(slug: str) -> Response | tuple[Response, int]:
+    payload = get_demo_board_payload(slug)
+    if payload is None:
+        return jsonify({"error": "Demo board not found"}), 404
     return jsonify(payload)
