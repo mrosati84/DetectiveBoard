@@ -2540,3 +2540,160 @@ def test_empty_board_onboarding_and_toolbar_sizing(
         assert page.locator("#empty-board-hint").is_visible() is True
     finally:
         context.close()
+
+
+def test_collaborators_modal_preserves_spaces_and_auth_validation(
+    live_server: str, browser: Browser, client: Any
+) -> None:
+    """Playwright UI test for GH #14: spaced usernames in Collaborate modal & auth validation."""
+    from werkzeug.security import generate_password_hash
+
+    from detectiveboard.database import db_session
+    from detectiveboard.services import accounts
+
+    seeded = _seed_board_data(client)
+
+    # Seed pre-existing legacy accounts whose usernames contain spaces.
+    with db_session() as session:
+        for legacy_name in ("roni iron", "jane doe", "alpha one", "beta two", "gamma three"):
+            accounts.create_user(
+                session, legacy_name, generate_password_hash("password123")
+            )
+        session.commit()
+
+    page = _open_editor_page(browser, live_server, seeded)
+    try:
+        # Open Collaborate modal
+        page.click("#collaborate-btn")
+        page.wait_for_selector("#collaborators-modal-overlay.open", timeout=5000)
+
+        input_loc = page.locator("#collaborators-username-input")
+        chips_loc = page.locator("#collaborators-chips .collaborator-chip")
+        read_chips_js = (
+            "() => [...document.querySelectorAll('#collaborators-chips .collaborator-chip')]"
+            ".map(c => c.firstChild.textContent)"
+        )
+
+        # 1. Typing a username with spaces + Enter creates a single chip and invites successfully
+        input_loc.fill("roni iron")
+        input_loc.press("Enter")
+        assert chips_loc.count() == 1
+        assert page.evaluate(read_chips_js) == ["roni iron"]
+
+        with page.expect_response(
+            lambda r: "/collaborators" in r.url and r.request.method == "POST"
+        ) as resp_invite:
+            page.click("#collaborators-add-btn")
+        assert resp_invite.value.status == 201
+        page.wait_for_selector("#collaborators-form-success:not([hidden])", timeout=5000)
+        assert "roni iron" in (page.locator("#collaborators-form-success").text_content() or "")
+        assert "roni iron" in (page.locator("#collaborators-list").text_content() or "")
+
+        # 2. Pasting a single username with spaces does NOT split on spaces
+        page.evaluate(
+            """() => {
+                const input = document.getElementById('collaborators-username-input');
+                input.focus();
+                const dt = new DataTransfer();
+                dt.setData('text/plain', 'jane doe');
+                const evt = new ClipboardEvent('paste', {
+                    clipboardData: dt,
+                    bubbles: true,
+                    cancelable: true,
+                });
+                const notPrevented = input.dispatchEvent(evt);
+                if (notPrevented) {
+                    input.value = 'jane doe';
+                }
+            }"""
+        )
+        assert chips_loc.count() == 0
+        assert input_loc.input_value() == "jane doe"
+        input_loc.press("Enter")
+        assert chips_loc.count() == 1
+        assert page.evaluate(read_chips_js) == ["jane doe"]
+
+        with page.expect_response(
+            lambda r: "/collaborators" in r.url and r.request.method == "POST"
+        ) as resp_paste_single:
+            page.click("#collaborators-add-btn")
+        assert resp_paste_single.value.status == 201
+        page.wait_for_selector("#collaborators-form-success:not([hidden])", timeout=5000)
+        assert "jane doe" in (page.locator("#collaborators-list").text_content() or "")
+
+        # 3. Pasting comma- and newline-separated lists still splits into multiple chips
+        #    while preserving internal spaces inside each username
+        page.evaluate(
+            """() => {
+                const input = document.getElementById('collaborators-username-input');
+                input.focus();
+                const dt = new DataTransfer();
+                dt.setData('text/plain', 'alpha one, beta two\\ngamma three');
+                const evt = new ClipboardEvent('paste', {
+                    clipboardData: dt,
+                    bubbles: true,
+                    cancelable: true,
+                });
+                input.dispatchEvent(evt);
+            }"""
+        )
+        assert page.evaluate(read_chips_js) == ["alpha one", "beta two", "gamma three"]
+
+        with page.expect_response(
+            lambda r: "/collaborators" in r.url and r.request.method == "POST"
+        ) as resp_multi:
+            page.click("#collaborators-add-btn")
+        assert resp_multi.value.status == 201
+        page.wait_for_selector("#collaborators-form-success:not([hidden])", timeout=5000)
+        list_text = page.locator("#collaborators-list").text_content() or ""
+        for name in ("roni iron", "jane doe", "alpha one", "beta two", "gamma three"):
+            assert name in list_text
+    finally:
+        page.context.close()
+
+    # 4. Logged-out browser context: register rejects spaces/commas; login works for legacy spaced username
+    anon_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    anon_page = anon_ctx.new_page()
+    try:
+        anon_page.goto(f"{live_server}/board", wait_until="networkidle")
+        anon_page.click('[data-action="open-register-modal"]')
+        anon_page.wait_for_selector("#register-modal-overlay.open", timeout=5000)
+
+        anon_page.fill("#register-username", "bad user")
+        anon_page.fill("#register-password", "password123")
+        with anon_page.expect_response(
+            lambda r: r.url.endswith("/api/auth/register") and r.request.method == "POST"
+        ) as reg_space:
+            anon_page.click("#register-form button[type='submit']")
+        assert reg_space.value.status == 400
+        assert (
+            anon_page.locator("#register-error").text_content()
+            == "Username cannot contain spaces"
+        )
+
+        anon_page.fill("#register-username", "bad,user")
+        with anon_page.expect_response(
+            lambda r: r.url.endswith("/api/auth/register") and r.request.method == "POST"
+        ) as reg_comma:
+            anon_page.click("#register-form button[type='submit']")
+        assert reg_comma.value.status == 400
+        assert (
+            anon_page.locator("#register-error").text_content()
+            == "Username cannot contain commas"
+        )
+
+        # Close register modal and log in as legacy spaced username 'roni iron'
+        anon_page.click("#register-modal-overlay .modal-close")
+        anon_page.click('[data-action="open-login-modal"]')
+        anon_page.wait_for_selector("#login-modal-overlay.open", timeout=5000)
+        anon_page.fill("#login-username", "roni iron")
+        anon_page.fill("#login-password", "password123")
+        with anon_page.expect_response(
+            lambda r: r.url.endswith("/api/auth/login") and r.request.method == "POST"
+        ) as login_resp:
+            anon_page.click("#login-form button[type='submit']")
+        assert login_resp.value.status == 200
+        anon_page.wait_for_selector("#auth-logged-in:not([hidden])", timeout=5000)
+        assert anon_page.locator("#auth-username").text_content() == "roni iron"
+    finally:
+        anon_ctx.close()

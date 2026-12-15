@@ -110,6 +110,55 @@ def test_register_username_with_at(client: FlaskClient) -> None:
     assert _json(resp) == {"error": "Username cannot contain @"}
 
 
+def test_register_username_with_whitespace(client: FlaskClient) -> None:
+    for bad_username in ("roni iron", "roni\tiron", "roni\niron", "roni\u00a0iron"):
+        resp = client.post(
+            "/api/auth/register", json={"username": bad_username, "password": PASSWORD}
+        )
+        assert resp.status_code == 400, f"expected 400 for {bad_username!r}"
+        assert _json(resp) == {"error": "Username cannot contain spaces"}
+
+    # Leading/trailing spaces are stripped before validation and remain allowed.
+    clean = _unique_username("padded")
+    ok_resp = client.post(
+        "/api/auth/register", json={"username": f"  {clean}  ", "password": PASSWORD}
+    )
+    assert ok_resp.status_code == 201
+    user = cast("dict[str, object]", _json(ok_resp)["user"])
+    assert user["username"] == clean
+
+
+def test_register_username_with_comma(client: FlaskClient) -> None:
+    resp = client.post(
+        "/api/auth/register", json={"username": "alice,bob", "password": PASSWORD}
+    )
+    assert resp.status_code == 400
+    assert _json(resp) == {"error": "Username cannot contain commas"}
+
+
+def test_login_existing_username_with_spaces(client: FlaskClient) -> None:
+    from werkzeug.security import generate_password_hash
+
+    from detectiveboard.database import db_session
+    from detectiveboard.services import accounts
+
+    legacy_username = f"roni iron {uuid.uuid4().hex[:8]}"
+    with db_session() as session:
+        accounts.create_user(
+            session, legacy_username, generate_password_hash(PASSWORD)
+        )
+        session.commit()
+
+    resp = client.post(
+        "/api/auth/login",
+        json={"username": f"  {legacy_username.upper()}  ", "password": PASSWORD},
+    )
+    assert resp.status_code == 200
+    user = cast("dict[str, object]", _json(resp)["user"])
+    assert user["username"] == legacy_username
+    assert extract_auth_cookie(resp)
+
+
 def test_register_short_password(client: FlaskClient) -> None:
     resp = client.post(
         "/api/auth/register",
