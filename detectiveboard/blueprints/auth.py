@@ -56,6 +56,10 @@ def register() -> Response | tuple[Response, int]:
     username, password = _parse_credentials(data)
     if "@" in username:
         return jsonify({"error": "Username cannot contain @"}), 400
+    if any(ch.isspace() for ch in username):
+        return jsonify({"error": "Username cannot contain spaces"}), 400
+    if "," in username:
+        return jsonify({"error": "Username cannot contain commas"}), 400
     if len(password) < 8:
         return jsonify({"error": "Password must be at least 8 characters"}), 400
 

@@ -445,7 +445,7 @@ export function initCollaboratorsChipInput() {
 
     input.addEventListener('paste', (e) => {
         const text = (e.clipboardData || window.clipboardData).getData('text');
-        if (text && (text.includes(',') || /\s/.test(text.trim()))) {
+        if (text && /[,\r\n]/.test(text)) {
             e.preventDefault();
             commitCollaboratorInput(text);
             input.value = '';
@@ -454,7 +454,7 @@ export function initCollaboratorsChipInput() {
 }
 
 function commitCollaboratorInput(rawText) {
-    const parts = (rawText || '').split(/[\s,]+/);
+    const parts = (rawText || '').split(/[,\r\n]+/);
     let changed = false;
     for (const part of parts) {
         const clean = part.trim().toLowerCase();

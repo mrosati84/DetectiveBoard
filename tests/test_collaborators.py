@@ -168,6 +168,50 @@ def test_add_collaborators_accepts_comma_separated_string(client: FlaskClient) -
     assert body["added"] == [alice_name, bob_name]
 
 
+def test_add_collaborator_with_spaces_in_username(client: FlaskClient) -> None:
+    from werkzeug.security import generate_password_hash
+
+    from detectiveboard.database import db_session
+    from detectiveboard.services import accounts
+
+    owner_token, _, _ = _register(client, _unique_username("owner"))
+    board_id = _create_board(client, owner_token)
+
+    spaced_one = f"roni iron {uuid.uuid4().hex[:6]}"
+    spaced_two = f"jane doe {uuid.uuid4().hex[:6]}"
+    with db_session() as session:
+        user_one = accounts.create_user(
+            session, spaced_one, generate_password_hash(PASSWORD)
+        )
+        user_two = accounts.create_user(
+            session, spaced_two, generate_password_hash(PASSWORD)
+        )
+        session.commit()
+
+    # List payload with internal space and mixed case
+    resp_list = client.post(
+        f"/api/boards/{board_id}/collaborators",
+        json={"usernames": [f"  {spaced_one.upper()}  "]},
+        headers=_auth(owner_token),
+    )
+    assert resp_list.status_code == 201, resp_list.get_data(as_text=True)
+    body_list = _json(resp_list)
+    assert body_list["added"] == [spaced_one]
+
+    # Comma-separated string payload containing spaced usernames
+    resp_str = client.post(
+        f"/api/boards/{board_id}/collaborators",
+        json={"usernames": f" {spaced_one} , {spaced_two.title()} "},
+        headers=_auth(owner_token),
+    )
+    assert resp_str.status_code == 201, resp_str.get_data(as_text=True)
+    body_str = _json(resp_str)
+    assert body_str["added"] == [spaced_two]
+    collabs = cast("list[dict[str, object]]", body_str["collaborators"])
+    assert {c["user_id"] for c in collabs} == {user_one["id"], user_two["id"]}
+    assert {c["username"] for c in collabs} == {spaced_one, spaced_two}
+
+
 def test_add_duplicate_collaborator_is_idempotent(client: FlaskClient) -> None:
     owner_token, _, _ = _register(client, _unique_username("owner"))
     _, alice_name, _ = _register(client, _unique_username("alice"))

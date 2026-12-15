@@ -407,3 +407,45 @@ def test_real_time_collaboration_update_end_to_end(client: FlaskClient) -> None:
         for item in items
     )
 
+
+def test_collaborator_invites_spaces_bugfix_update_end_to_end(
+    client: FlaskClient,
+) -> None:
+    """Verify the collaborator spaces bugfix update post and notification."""
+    from detectiveboard.sync_updates import run_sync
+    from tests.auth_helpers import auth_cookie_header, extract_auth_cookie
+
+    slug = "collaborator-invites-with-spaces-fix"
+    post = get_update_by_slug(slug)
+    assert post is not None
+    assert post.tag == "Fix"
+    assert post.notify is True
+    assert post.draft is False
+
+    detail_resp = client.get(f"/updates/{slug}")
+    assert detail_resp.status_code == 200
+    detail_html = detail_resp.get_data(as_text=True)
+    assert post.title in detail_html
+    assert "Fix" in detail_html
+
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "bugfix_reader_e2e", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    token = extract_auth_cookie(reg)
+
+    broadcasted = run_sync()
+    assert slug in broadcasted
+
+    notifs_resp = client.get("/api/notifications", headers=auth_cookie_header(token))
+    assert notifs_resp.status_code == 200
+    items = cast("list[dict[str, object]]", notifs_resp.get_json()["notifications"])
+    assert any(
+        item["type"] == "update"
+        and item["update_slug"] == slug
+        and item["title"] == post.title
+        for item in items
+    )
+
+
