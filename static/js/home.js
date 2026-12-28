@@ -147,6 +147,10 @@ function initDemoBoards() {
         if (animate) requestAnimationFrame(() => board.classList.add('is-playing'));
     });
 
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => boards.forEach(updateDemoYarnPaths));
+    }
+
     let resizeTimer;
     window.addEventListener('resize', () => {
         clearTimeout(resizeTimer);
@@ -161,13 +165,67 @@ function demoLinks(board) {
         .map(pair => pair.split('>'));
 }
 
+function parseAngleRad(el) {
+    const raw = getComputedStyle(el).getPropertyValue('--r').trim();
+    if (!raw) return 0;
+    const match = raw.match(/^(-?[\d.]+)(deg|rad|turn|grad)?$/i);
+    if (!match) return 0;
+    const value = parseFloat(match[1]);
+    const unit = (match[2] || 'deg').toLowerCase();
+    if (unit === 'rad') return value;
+    if (unit === 'turn') return value * Math.PI * 2;
+    if (unit === 'grad') return (value * Math.PI) / 200;
+    return (value * Math.PI) / 180;
+}
+
 function demoPinPoint(el) {
-    // Anchor the yarn to the centre of the card's pin (offsets ignore CSS transforms).
+    // Anchor the yarn to the visual centre of the card's pin in the board's
+    // local coordinate space, accounting for the pin's own CSS transform
+    // (e.g. translateX(-50%)) and the card's settled rotation (--r), while
+    // ignoring any transient entry-animation transform on the card.
     const pin = el.querySelector('.demo-pin');
+    const pinTransform = getComputedStyle(pin).transform;
+    const pinMatrix = pinTransform && pinTransform !== 'none' ? new DOMMatrix(pinTransform) : null;
+    const pinLocalX = el.clientLeft + pin.offsetLeft + pin.offsetWidth / 2 + (pinMatrix ? pinMatrix.e : 0);
+    const pinLocalY = el.clientTop + pin.offsetTop + pin.offsetHeight / 2 + (pinMatrix ? pinMatrix.f : 0);
+
+    const cx = el.offsetWidth / 2;
+    const cy = el.offsetHeight / 2;
+    const dx = pinLocalX - cx;
+    const dy = pinLocalY - cy;
+
+    const angle = parseAngleRad(el);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
     return {
-        x: el.offsetLeft + pin.offsetLeft + pin.offsetWidth / 2,
-        y: el.offsetTop + pin.offsetTop + pin.offsetHeight / 2,
+        x: el.offsetLeft + cx + dx * cos - dy * sin,
+        y: el.offsetTop + cy + dx * sin + dy * cos,
     };
+}
+
+function updateDemoYarnPaths(board) {
+    const svg = board.querySelector('.demo-yarn');
+    if (!svg) return;
+    const paths = svg.querySelectorAll('path');
+    let pathIdx = 0;
+
+    demoLinks(board).forEach(([from, to]) => {
+        const a = board.querySelector(`[data-node="${from}"]`);
+        const b = board.querySelector(`[data-node="${to}"]`);
+        if (!a || !b) return;
+        const d = yarnPath(demoPinPoint(a), demoPinPoint(b));
+        for (let k = 0; k < 2; k++) {
+            const p = paths[pathIdx++];
+            if (!p) return;
+            p.setAttribute('d', d);
+            if (p.classList.contains('yarn-draw')) {
+                const len = p.getTotalLength();
+                p.style.setProperty('--yarn-len', `${len}`);
+                p.style.strokeDasharray = `${len}`;
+            }
+        }
+    });
 }
 
 // Same sagging cubic Bézier used for real connections in yarn.js.
