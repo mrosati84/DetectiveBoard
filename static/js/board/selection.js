@@ -101,6 +101,49 @@ export function toggleSymbolSelection(symbolId, additive) {
     updateToolbar();
 }
 
+export function hideSelectionBar() {
+    const selectionBar = document.getElementById('selection-bar');
+    if (selectionBar) {
+        selectionBar.classList.remove('visible');
+        selectionBar.setAttribute('aria-hidden', 'true');
+    }
+}
+
+export function applySelectionSets(cardIds, noteIds, symbolIds, options = {}) {
+    const { updateBar = true } = options;
+
+    const validCardIds = new Set();
+    const validNoteIds = new Set();
+    const validSymbolIds = new Set();
+
+    state.cards.forEach(c => {
+        const shouldSelect = cardIds.has(c.id);
+        if (shouldSelect) validCardIds.add(c.id);
+        if (c.el) c.el.classList.toggle('selected', shouldSelect);
+    });
+    state.notes.forEach(n => {
+        const shouldSelect = noteIds.has(n.id);
+        if (shouldSelect) validNoteIds.add(n.id);
+        if (n.el) n.el.classList.toggle('selected', shouldSelect);
+    });
+    state.symbols.forEach(s => {
+        const shouldSelect = symbolIds.has(s.id);
+        if (shouldSelect) validSymbolIds.add(s.id);
+        if (s.el) s.el.classList.toggle('selected', shouldSelect);
+    });
+
+    state.selectedCardIds.clear();
+    validCardIds.forEach(id => state.selectedCardIds.add(id));
+    state.selectedNoteIds.clear();
+    validNoteIds.forEach(id => state.selectedNoteIds.add(id));
+    state.selectedSymbolIds.clear();
+    validSymbolIds.forEach(id => state.selectedSymbolIds.add(id));
+
+    if (updateBar) {
+        updateToolbar();
+    }
+}
+
 export function deselectAll() {
     clearAllSelectedClasses();
     updateToolbar();

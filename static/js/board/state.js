@@ -78,6 +78,7 @@ export const state = {
     isDraggingItem: false,
     isResizingItem: false,
     isRotatingItem: false,
+    isSelectingArea: false,
 };
 
 // ---- Utilities ----

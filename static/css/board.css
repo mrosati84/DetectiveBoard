@@ -342,3 +342,36 @@
     letter-spacing: 0.01em;
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
 }
+
+/* ---- Area (marquee) selection ---- */
+
+#selection-marquee {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    border: 1.5px solid var(--border-selection);
+    background: rgba(204, 26, 0, 0.12);
+    border-radius: var(--radius-xs);
+    box-shadow: inset 0 0 0 1px rgba(255, 254, 240, 0.25);
+    pointer-events: none;
+    z-index: 140;
+    display: none;
+}
+
+#selection-marquee.active {
+    display: block;
+}
+
+#board.selecting-area {
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair !important;
+}
+
+#board.selecting-area .card,
+#board.selecting-area .note,
+#board.selecting-area .symbol .symbol-hit-layer path {
+    cursor: crosshair !important;
+}

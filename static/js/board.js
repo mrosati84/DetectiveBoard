@@ -57,6 +57,11 @@ import {
     deleteEditingCard,
 } from './board/selection.js';
 import {
+    initMarqueeSelection,
+    cancelMarqueeSelection,
+    consumeMarqueeClickSuppression,
+} from './board/marquee.js';
+import {
     checkAuth,
     handleLogin,
     handleRegister,
@@ -166,6 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initSymbolPicker();
     initUploadDropzones();
     initImageIntake();
+    initMarqueeSelection();
     checkAuth();
 
     document.addEventListener('click', (e) => {
@@ -231,6 +237,7 @@ document.addEventListener('DOMContentLoaded', () => {
         closeMenu();
     });
     document.getElementById('board').addEventListener('click', (e) => {
+        if (consumeMarqueeClickSuppression()) return;
         const board = document.getElementById('board');
         const canvas = document.getElementById('canvas');
         const svg = document.getElementById('connections-svg');
@@ -297,6 +304,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         if (e.key === 'Escape') {
+            if (cancelMarqueeSelection()) return;
             closeMenu();
             closeModal();
             closeImageImportModal();
@@ -695,6 +703,7 @@ export async function loadBoard(boardId) {
 }
 
 export function clearBoard() {
+    cancelMarqueeSelection({ restoreSelection: false });
     clearYarnSpotlight();
     clearRemoteCursors();
     clearPresenceBar();
