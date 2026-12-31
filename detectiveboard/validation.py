@@ -193,6 +193,7 @@ def validate_dimension(
     *,
     min_value: float,
     max_value: float,
+    allow_str: bool = False,
 ) -> float | None:
     """Validate a card/note dimension (width or height).
 
@@ -201,7 +202,7 @@ def validate_dimension(
     """
     if raw is None:
         return None
-    value = parse_finite_float(raw, field)
+    value = parse_finite_float(raw, field, allow_str=allow_str)
     if value < min_value or value > max_value:
         raise InvalidRequestError(
             f"{field} must be between {min_value:g} and {max_value:g}"
