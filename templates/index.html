@@ -145,6 +145,9 @@
     <div id="no-board-msg">
         <p id="no-board-text">Open the menu to load or create a board</p>
     </div>
+    <div id="board-drop-overlay" class="board-drop-overlay" aria-hidden="true" hidden>
+        <div class="board-drop-badge" id="board-drop-badge">Drop image to add to board</div>
+    </div>
     <div id="empty-board-hint" class="empty-board-hint" role="region" aria-label="Empty board quick start" hidden>
         <div class="empty-board-pin" aria-hidden="true"></div>
         <h2 class="empty-board-title">Your corkboard is ready</h2>
@@ -152,6 +155,7 @@
         <ul class="empty-board-tips">
             <li><kbd>Double-click</kbd> anywhere on the board to pin a card</li>
             <li><kbd>Shift</kbd> + <kbd>Double-click</kbd> to place a sticky note</li>
+            <li><kbd>Ctrl+V</kbd> or drag &amp; drop an image to pin a photo</li>
             <li>Or use the <strong>bottom dock</strong> to add cards, notes, and symbols</li>
         </ul>
         <div class="empty-board-actions">
@@ -315,21 +319,21 @@
     </div>
     <form id="edit-card-form" enctype="multipart/form-data">
         <div class="form-group">
-            <label for="edit-card-title">Title <span class="required">*</span></label>
-            <input type="text" id="edit-card-title" name="title" required maxlength="200" autocomplete="off">
+            <label for="edit-card-title">Title <span id="edit-card-title-required" class="required">*</span></label>
+            <input type="text" id="edit-card-title" name="title" maxlength="200" autocomplete="off">
         </div>
         <div class="form-group">
             <label for="edit-card-description">Description</label>
             <textarea id="edit-card-description" name="description" placeholder="Optional notes..."></textarea>
         </div>
         <div class="form-group">
-            <label for="edit-card-image">Image <span class="hint">(jpg/png, max 1MB)</span></label>
+            <label for="edit-card-image">Image <span class="hint">(jpg/png/webp, auto-optimized to 1MB)</span></label>
             <div id="edit-current-image-wrap" class="upload-current-image" hidden>
                 <span class="upload-current-label">Current image</span>
                 <img id="edit-current-image" src="" alt="Current card image">
             </div>
             <div class="upload-dropzone" data-upload-dropzone="edit-card-image">
-                <input type="file" id="edit-card-image" class="upload-input" name="image" accept=".jpg,.jpeg,.png">
+                <input type="file" id="edit-card-image" class="upload-input" name="image" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
                 <label for="edit-card-image" class="upload-dropzone-area">
                     <span class="upload-dropzone-icon" aria-hidden="true">
                         <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -340,7 +344,7 @@
                     </span>
                     <span class="upload-dropzone-text">
                         <strong class="upload-dropzone-cta">Choose image</strong>
-                        <span class="upload-dropzone-sub">or drag &amp; drop JPG / PNG</span>
+                        <span class="upload-dropzone-sub">or drag &amp; drop / paste image</span>
                     </span>
                 </label>
                 <div class="upload-preview" id="edit-card-image-preview" hidden>
@@ -409,6 +413,7 @@
 <!-- MODALS -->
 {% include 'partials/modals/_note_modal.html' %}
 {% include 'partials/modals/_card_creation_modal.html' %}
+{% include 'partials/modals/_image_import_modal.html' %}
 {% include 'partials/modals/_login_modal.html' %}
 {% include 'partials/modals/_register_modal.html' %}
 {% include 'partials/modals/_share_modal.html' %}

@@ -31,6 +31,10 @@ import {
     onSaveEditCard,
 } from './board/cards.js';
 import {
+    initImageIntake,
+    closeImageImportModal,
+} from './board/image-intake.js';
+import {
     addNote,
     openNoteModal,
     closeNoteModal,
@@ -143,6 +147,7 @@ const BOARD_ACTIONS = {
         if (trigger) clearUploadInput(trigger.dataset.target);
     },
     'close-card-modal': () => closeModal(),
+    'close-image-import-modal': () => closeImageImportModal(),
     'close-note-modal': () => closeNoteModal(),
     'close-share-modal': () => closeShareModal(),
     'copy-share-url': () => copyShareUrl(),
@@ -160,6 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initExport();
     initSymbolPicker();
     initUploadDropzones();
+    initImageIntake();
     checkAuth();
 
     document.addEventListener('click', (e) => {
@@ -293,6 +299,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.key === 'Escape') {
             closeMenu();
             closeModal();
+            closeImageImportModal();
             closeNoteModal();
             closeSymbolPopover();
             closeEditPanel();
@@ -692,6 +699,7 @@ export function clearBoard() {
     clearRemoteCursors();
     clearPresenceBar();
     closeSymbolPopover();
+    closeImageImportModal();
     document.querySelectorAll('.card').forEach(el => el.remove());
     document.querySelectorAll('.note').forEach(el => el.remove());
     document.querySelectorAll('.symbol').forEach(el => el.remove());

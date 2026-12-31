@@ -7,6 +7,7 @@ import { realtime } from '../realtime.js';
 import { clearYarnSpotlight, renderConnections } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
 import { showToast } from './toast.js';
+import { computePhotoCardSize } from './image-intake.js';
 
 export const CARD_BOUNDS = { minWidth: 150, maxWidth: 800, minHeight: 40, maxHeight: 800 };
 export const NOTE_BOUNDS = { minWidth: 120, maxWidth: 600, minHeight: 100, maxHeight: 600 };
@@ -39,6 +40,15 @@ export function applyItemDimensions(el, item, kind) {
         el.style.height = `${h}px`;
         return;
     }
+    const isImageOnly = el.classList.contains('card-image-only');
+    if (isImageOnly) {
+        el.style.width = item.width != null ? `${item.width}px` : '';
+        el.style.height = item.height != null ? `${item.height}px` : '';
+        el.style.minHeight = '';
+        el.classList.toggle('has-custom-height', item.height != null);
+        return;
+    }
+    el.style.height = '';
     if (item.width != null) {
         el.style.width = `${item.width}px`;
     } else {
@@ -114,6 +124,28 @@ export function makeResizable(el, item, kind) {
                 persistItemResize(item, kind, { width: SYMBOL_DEFAULT_SIZE, height: SYMBOL_DEFAULT_SIZE });
                 return;
             }
+            if (kind === 'card' && el.classList.contains('card-image-only')) {
+                const img = el.querySelector('.card-image');
+                const size = img && img.naturalWidth > 0 && img.naturalHeight > 0
+                    ? computePhotoCardSize(img.naturalWidth, img.naturalHeight)
+                    : { width: null, height: null };
+                item.width = size.width;
+                item.height = size.height;
+                applyItemDimensions(el, item, kind);
+                renderConnections();
+                if (state.currentBoardId) {
+                    realtime.emitCardResize(
+                        state.currentBoardId,
+                        item.id,
+                        item.pos_x,
+                        item.pos_y,
+                        item.width,
+                        item.height,
+                    );
+                }
+                persistItemResize(item, kind, { width: size.width, height: size.height });
+                return;
+            }
             item.width = null;
             item.height = null;
             applyItemDimensions(el, item, kind);
@@ -182,10 +214,24 @@ export function makeResizable(el, item, kind) {
                 return;
             }
 
+            const isImageOnly = kind === 'card' && el.classList.contains('card-image-only');
             const rawWidth = hasE ? startWidth + dx : hasW ? startWidth - dx : startWidth;
             const rawHeight = hasS ? startHeight + dy : hasN ? startHeight - dy : startHeight;
-            const newWidth = Math.round(clamp(rawWidth, bounds.minWidth, bounds.maxWidth));
-            const newHeight = Math.round(clamp(rawHeight, bounds.minHeight, bounds.maxHeight));
+            let newWidth;
+            let newHeight;
+            if (isImageOnly && !shiftKey && startWidth > 0 && startHeight > 0) {
+                const scaleW = rawWidth / startWidth;
+                const scaleH = rawHeight / startHeight;
+                const scale = Math.abs(scaleW - 1) >= Math.abs(scaleH - 1) ? scaleW : scaleH;
+                const minScale = Math.max(bounds.minWidth / startWidth, bounds.minHeight / startHeight);
+                const maxScale = Math.min(bounds.maxWidth / startWidth, bounds.maxHeight / startHeight);
+                const clampedScale = clamp(scale, minScale, maxScale);
+                newWidth = Math.round(clamp(startWidth * clampedScale, bounds.minWidth, bounds.maxWidth));
+                newHeight = Math.round(clamp(startHeight * clampedScale, bounds.minHeight, bounds.maxHeight));
+            } else {
+                newWidth = Math.round(clamp(rawWidth, bounds.minWidth, bounds.maxWidth));
+                newHeight = Math.round(clamp(rawHeight, bounds.minHeight, bounds.maxHeight));
+            }
 
             item.width = newWidth;
             item.height = newHeight;
