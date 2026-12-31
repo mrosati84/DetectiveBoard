@@ -309,3 +309,36 @@
 .empty-board-btn-secondary:hover {
     background: var(--action-secondary-hover);
 }
+
+/* ---- Board drag & drop overlay ---- */
+
+.board-drop-overlay {
+    position: absolute;
+    inset: 12px;
+    border: 2.5px dashed var(--accent-warm);
+    border-radius: var(--radius-lg);
+    background: rgba(245, 230, 200, 0.16);
+    pointer-events: none;
+    z-index: 150;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.board-drop-overlay[hidden] {
+    display: none;
+}
+
+.board-drop-badge {
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: var(--hud-bg-solid);
+    border: 1px solid var(--hud-border-hover);
+    color: var(--text-on-dark-bright);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+}

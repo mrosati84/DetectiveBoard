@@ -9,7 +9,7 @@ import {
     insertCanvasItemInOrder,
 } from './stacking.js';
 import { areConnected, renderConnections } from './yarn.js';
-import { addCard, updateCardElement, closeEditPanel } from './cards.js';
+import { addCard, updateCardElement, closeEditPanel, syncTitleRequiredIndicator } from './cards.js';
 import { addNote } from './notes.js';
 import { addSymbol, applySymbolAppearance, normalizeRotation } from './symbols.js';
 import { applyItemDimensions } from './resize.js';
@@ -73,7 +73,7 @@ function handleBoardAccessLost(boardId, boardName, reason) {
     loadBoards();
 }
 
-function syncEditPanelWithCard(card) {
+export function syncEditPanelWithCard(card) {
     if (state.editingCardId !== card.id) return;
     const panel = document.getElementById('edit-panel');
     if (!panel || !panel.classList.contains('open')) return;
@@ -113,6 +113,7 @@ function syncEditPanelWithCard(card) {
     });
     const colorInput = document.getElementById('edit-card-color');
     if (colorInput) colorInput.value = cardColor;
+    syncTitleRequiredIndicator('edit-card-image');
 }
 
 function applyRemoteBatchPositions(payload) {
@@ -223,7 +224,7 @@ export function initRealtimeSync() {
                 if ('height' in updated) card.height = updated.height ?? null;
                 card.el.style.left = card.pos_x + 'px';
                 card.el.style.top = card.pos_y + 'px';
-                applyItemDimensions(card.el, card);
+                applyItemDimensions(card.el, card, 'card');
                 if (typeof updated.z_index === 'number') {
                     insertCanvasItemInOrder(card.el, card, 'card');
                 }
@@ -421,7 +422,7 @@ export function initRealtimeSync() {
             }
             if ('width' in payload) card.width = payload.width ?? null;
             if ('height' in payload) card.height = payload.height ?? null;
-            applyItemDimensions(card.el, card);
+            applyItemDimensions(card.el, card, 'card');
             renderConnections();
         },
         'note:resize': (payload) => {

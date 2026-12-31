@@ -68,7 +68,7 @@ class Card(Base):
     board_id: Mapped[int | None] = mapped_column(
         ForeignKey("boards.id", ondelete="CASCADE"), nullable=True
     )
-    title: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     pos_x: Mapped[float] = mapped_column(

@@ -21,6 +21,29 @@ import { renderConnections } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
 import { showToast } from './toast.js';
 import { updateExportButton } from '../export.js';
+import { prepareImageFile, computePhotoCardSize } from './image-intake.js';
+
+export function isImageOnlyCard(card) {
+    return Boolean(
+        card &&
+        card.image_path &&
+        !(card.title && card.title.trim()) &&
+        !(card.description && card.description.trim())
+    );
+}
+
+function buildCardContentHtml(card) {
+    const titleHtml = card.title && card.title.trim()
+        ? `<div class="card-title">${escHtml(card.title)}</div>`
+        : '';
+    const descHtml = card.description
+        ? `<div class="card-description">${escHtml(card.description)}</div>`
+        : '';
+    const imgHtml = card.image_path
+        ? `<img src="${card.image_path}" class="card-image" alt="" draggable="false">`
+        : '';
+    return `${titleHtml}${descHtml}${imgHtml}`;
+}
 
 export function addCard(cardData) {
     const card = { ...cardData, z_index: getItemZIndex(cardData) };
@@ -36,6 +59,7 @@ export function createCardElement(card) {
     const el = document.createElement('div');
     el.className = 'card';
     if (card.inactive) el.classList.add('card-inactive');
+    if (isImageOnlyCard(card)) el.classList.add('card-image-only');
     el.style.left = card.pos_x + 'px';
     el.style.top = card.pos_y + 'px';
     el.dataset.id = card.id;
@@ -54,9 +78,7 @@ export function createCardElement(card) {
         <div class="card-pin pin-${pinPos}"></div>
         <div class="card-colors">${colorDotsHtml}</div>
         <div class="card-content">
-            <div class="card-title">${escHtml(card.title)}</div>
-            ${card.description ? `<div class="card-description">${escHtml(card.description)}</div>` : ''}
-            ${card.image_path ? `<img src="${card.image_path}" class="card-image" alt="">` : ''}
+            ${buildCardContentHtml(card)}
         </div>
     `;
 
@@ -96,7 +118,7 @@ export function createCardElement(card) {
         });
     });
 
-    applyItemDimensions(el, card);
+    applyItemDimensions(el, card, 'card');
     makeDraggable(el, card);
     makeResizable(el, card, 'card');
     return el;
@@ -116,6 +138,7 @@ export function applyCardColor(card) {
 let isCreatingCard = false;
 let isSavingEditCard = false;
 const uploadObjectUrls = new Map();
+const preparedUploadFiles = new Map();
 
 function formatFileSize(bytes) {
     if (!Number.isFinite(bytes) || bytes < 0) return '';
@@ -132,23 +155,46 @@ function revokeUploadUrl(inputId) {
     }
 }
 
+export function syncTitleRequiredIndicator(inputId) {
+    if (inputId === 'card-image') {
+        const indicator = document.getElementById('card-title-required');
+        if (!indicator) return;
+        const input = document.getElementById('card-image');
+        const hasImage = preparedUploadFiles.has('card-image') || Boolean(input && input.files && input.files[0]);
+        indicator.hidden = hasImage;
+    } else if (inputId === 'edit-card-image') {
+        const indicator = document.getElementById('edit-card-title-required');
+        if (!indicator) return;
+        const input = document.getElementById('edit-card-image');
+        const editingCard = state.editingCardId
+            ? state.cards.find(c => c.id === state.editingCardId)
+            : null;
+        const hasExisting = Boolean(editingCard && editingCard.image_path);
+        const hasStaged = preparedUploadFiles.has('edit-card-image') || Boolean(input && input.files && input.files[0]);
+        indicator.hidden = hasExisting || hasStaged;
+    }
+}
+
 export function resetUploadDropzone(inputId) {
     revokeUploadUrl(inputId);
+    preparedUploadFiles.delete(inputId);
     const input = document.getElementById(inputId);
     if (input) input.value = '';
     const dropzone = document.querySelector(`.upload-dropzone[data-upload-dropzone="${inputId}"]`);
-    if (!dropzone) return;
-    dropzone.classList.remove('is-dragover', 'has-file');
-    const area = dropzone.querySelector('.upload-dropzone-area');
-    const preview = document.getElementById(`${inputId}-preview`);
-    const thumb = document.getElementById(`${inputId}-preview-thumb`);
-    const nameEl = document.getElementById(`${inputId}-preview-name`);
-    const sizeEl = document.getElementById(`${inputId}-preview-size`);
-    if (area) area.hidden = false;
-    if (preview) preview.hidden = true;
-    if (thumb) thumb.src = '';
-    if (nameEl) nameEl.textContent = '';
-    if (sizeEl) sizeEl.textContent = '';
+    if (dropzone) {
+        dropzone.classList.remove('is-dragover', 'has-file');
+        const area = dropzone.querySelector('.upload-dropzone-area');
+        const preview = document.getElementById(`${inputId}-preview`);
+        const thumb = document.getElementById(`${inputId}-preview-thumb`);
+        const nameEl = document.getElementById(`${inputId}-preview-name`);
+        const sizeEl = document.getElementById(`${inputId}-preview-size`);
+        if (area) area.hidden = false;
+        if (preview) preview.hidden = true;
+        if (thumb) thumb.src = '';
+        if (nameEl) nameEl.textContent = '';
+        if (sizeEl) sizeEl.textContent = '';
+    }
+    syncTitleRequiredIndicator(inputId);
 }
 
 export function clearUploadInput(inputId) {
@@ -161,21 +207,11 @@ export function clearUploadInput(inputId) {
     }
 }
 
-function syncUploadPreview(inputId) {
-    const input = document.getElementById(inputId);
+function renderUploadPreview(inputId, prepared) {
     const dropzone = document.querySelector(`.upload-dropzone[data-upload-dropzone="${inputId}"]`);
-    if (!input || !dropzone) return;
+    if (!dropzone || !prepared || !prepared.file) return;
 
-    const file = input.files && input.files[0];
-    if (!file) {
-        resetUploadDropzone(inputId);
-        return;
-    }
-
-    const errorId = inputId === 'card-image' ? 'card-form-error' : 'edit-card-form-error';
-    setFormError(errorId, '');
-    validateImageSize(inputId, errorId);
-
+    const file = prepared.file;
     revokeUploadUrl(inputId);
     const objectUrl = URL.createObjectURL(file);
     uploadObjectUrls.set(inputId, objectUrl);
@@ -188,10 +224,64 @@ function syncUploadPreview(inputId) {
 
     if (thumb) thumb.src = objectUrl;
     if (nameEl) nameEl.textContent = file.name;
-    if (sizeEl) sizeEl.textContent = formatFileSize(file.size);
+    if (sizeEl) {
+        const sizeText = formatFileSize(file.size);
+        sizeEl.textContent = prepared.wasOptimized ? `${sizeText} · optimized` : sizeText;
+    }
     if (area) area.hidden = true;
     if (preview) preview.hidden = false;
     dropzone.classList.add('has-file');
+    syncTitleRequiredIndicator(inputId);
+}
+
+export async function setUploadDropzoneFile(inputId, rawFile, prePrepared = null) {
+    const input = document.getElementById(inputId);
+    const dropzone = document.querySelector(`.upload-dropzone[data-upload-dropzone="${inputId}"]`);
+    if (!input || !dropzone) return false;
+
+    const errorId = inputId === 'card-image' ? 'card-form-error' : 'edit-card-form-error';
+    setFormError(errorId, '');
+
+    if (!rawFile && !prePrepared) {
+        resetUploadDropzone(inputId);
+        return false;
+    }
+
+    let prepared = prePrepared;
+    if (!prepared) {
+        try {
+            prepared = await prepareImageFile(rawFile);
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Unable to process image.';
+            resetUploadDropzone(inputId);
+            setFormError(errorId, msg);
+            showToast(msg, { type: 'error' });
+            return false;
+        }
+    }
+
+    preparedUploadFiles.set(inputId, prepared);
+    try {
+        const dt = new DataTransfer();
+        dt.items.add(prepared.file);
+        input.files = dt.files;
+    } catch (_) {
+        // Fallback if DataTransfer is unavailable.
+    }
+
+    renderUploadPreview(inputId, prepared);
+    return true;
+}
+
+async function syncUploadPreview(inputId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const file = input.files && input.files[0];
+    if (!file) {
+        resetUploadDropzone(inputId);
+        return;
+    }
+    await setUploadDropzoneFile(inputId, file);
 }
 
 export function initUploadDropzones() {
@@ -228,14 +318,7 @@ export function initUploadDropzones() {
             dropzone.classList.remove('is-dragover');
             const files = e.dataTransfer && e.dataTransfer.files;
             if (!files || files.length === 0) return;
-            try {
-                const dt = new DataTransfer();
-                dt.items.add(files[0]);
-                input.files = dt.files;
-            } catch (_) {
-                // Fallback if DataTransfer is unavailable.
-            }
-            syncUploadPreview(inputId);
+            setUploadDropzoneFile(inputId, files[0]);
         });
     });
 }
@@ -246,7 +329,20 @@ export async function onCreateCard(e) {
 
     const form = e.target;
     clearCreateCardError();
-    if (!validateImageSize('card-image', 'card-form-error')) return;
+
+    const titleInput = document.getElementById('card-title');
+    const title = titleInput ? titleInput.value.trim() : '';
+    const prepared = preparedUploadFiles.get('card-image') || null;
+    const rawFile = document.getElementById('card-image').files[0] || null;
+    const hasImage = Boolean(prepared || rawFile);
+
+    if (!title && !hasImage) {
+        setFormError('card-form-error', 'Please provide a title or an image.');
+        if (titleInput) titleInput.focus();
+        return;
+    }
+
+    if (!prepared && rawFile && !validateImageSize('card-image', 'card-form-error')) return;
 
     const submitBtn = document.getElementById('card-submit-btn') || form.querySelector('button[type="submit"]');
     const originalLabel = submitBtn ? submitBtn.textContent : 'Create Card';
@@ -258,13 +354,28 @@ export async function onCreateCard(e) {
     }
 
     const fd = new FormData(form);
+    if (prepared) {
+        fd.set('image', prepared.file, prepared.file.name);
+    }
+
+    const descInput = document.getElementById('card-description');
+    const description = descInput ? descInput.value.trim() : '';
+    const isPhotoOnly = !title && !description && hasImage;
+    let photoSize = null;
+    if (isPhotoOnly && prepared) {
+        photoSize = computePhotoCardSize(prepared.width, prepared.height);
+        if (photoSize.width != null) fd.set('width', String(photoSize.width));
+        if (photoSize.height != null) fd.set('height', String(photoSize.height));
+    }
 
     let x, y;
+    const estW = (photoSize && photoSize.width) || 210;
+    const estH = (photoSize && photoSize.height) || 130;
     if (state.pendingCreatePos) {
         x = state.pendingCreatePos.x;
         y = state.pendingCreatePos.y;
     } else {
-        const pos = computeNewItemPosition(210, 130);
+        const pos = computeNewItemPosition(estW, estH);
         x = pos.x;
         y = pos.y;
     }
@@ -311,6 +422,18 @@ export function openModal() {
     setTimeout(() => document.getElementById('card-title').focus(), 50);
 }
 
+export function openModalWithImage(preparedImage, pos = null) {
+    if (!state.currentBoardId) return;
+    clearCreateCardError();
+    resetUploadDropzone('card-image');
+    state.pendingCreatePos = pos || null;
+    if (preparedImage && preparedImage.file) {
+        setUploadDropzoneFile('card-image', preparedImage.file, preparedImage);
+    }
+    document.getElementById('modal-overlay').classList.add('open');
+    setTimeout(() => document.getElementById('card-title').focus(), 50);
+}
+
 export function closeModal() {
     document.getElementById('modal-overlay').classList.remove('open');
     document.getElementById('card-form').reset();
@@ -338,6 +461,7 @@ export function openEditPanel(card) {
         imgWrap.hidden = true;
         img.src = '';
     }
+    syncTitleRequiredIndicator('edit-card-image');
 
     const pinPos = card.pin_position || 'center';
     document.querySelectorAll('#edit-card-form input[name="pin_position"]').forEach(r => {
@@ -370,7 +494,20 @@ export async function onSaveEditCard(e) {
     if (!state.editingCardId || isSavingEditCard) return;
 
     clearEditCardError();
-    if (!validateImageSize('edit-card-image', 'edit-card-form-error')) return;
+    const editingCard = state.cards.find(c => c.id === state.editingCardId);
+    const titleInput = document.getElementById('edit-card-title');
+    const title = titleInput ? titleInput.value.trim() : '';
+    const prepared = preparedUploadFiles.get('edit-card-image') || null;
+    const rawFile = document.getElementById('edit-card-image').files[0] || null;
+    const willHaveImage = Boolean(prepared || rawFile || (editingCard && editingCard.image_path));
+
+    if (!title && !willHaveImage) {
+        setFormError('edit-card-form-error', 'Please provide a title or an image.');
+        if (titleInput) titleInput.focus();
+        return;
+    }
+
+    if (!prepared && rawFile && !validateImageSize('edit-card-image', 'edit-card-form-error')) return;
 
     const form = e.target;
     const submitBtn = document.getElementById('edit-card-submit-btn') || form.querySelector('button[type="submit"]');
@@ -383,6 +520,10 @@ export async function onSaveEditCard(e) {
     }
 
     const fd = new FormData(form);
+    if (prepared) {
+        fd.set('image', prepared.file, prepared.file.name);
+    }
+
     try {
         const res = await fetch(`/api/cards/${state.editingCardId}`, {
             method: 'PUT',
@@ -406,6 +547,8 @@ export async function onSaveEditCard(e) {
             card.pin_position = updated.pin_position;
             card.inactive = updated.inactive;
             card.color = updated.color || null;
+            if ('width' in updated) card.width = updated.width ?? null;
+            if ('height' in updated) card.height = updated.height ?? null;
             updateCardElement(card);
             renderConnections();
         }
@@ -429,16 +572,13 @@ export function updateCardElement(card) {
     pinEl.className = `card-pin pin-${card.pin_position || 'center'}`;
 
     card.el.classList.toggle('card-inactive', !!card.inactive);
+    card.el.classList.toggle('card-image-only', isImageOnlyCard(card));
 
     applyCardColor(card);
     if (!card.el.classList.contains('resizing')) {
-        applyItemDimensions(card.el, card);
+        applyItemDimensions(card.el, card, 'card');
     }
 
     const content = card.el.querySelector('.card-content');
-    content.innerHTML = `
-        <div class="card-title">${escHtml(card.title)}</div>
-        ${card.description ? `<div class="card-description">${escHtml(card.description)}</div>` : ''}
-        ${card.image_path ? `<img src="${card.image_path}" class="card-image" alt="">` : ''}
-    `;
+    content.innerHTML = buildCardContentHtml(card);
 }

@@ -66,10 +66,21 @@ def get_card_image_path(session: Session, card_id: int) -> str | None:
     return cast("str", row[0])
 
 
+def get_card_title_and_image(
+    session: Session, card_id: int
+) -> tuple[str | None, str | None] | None:
+    row = session.execute(
+        select(Card.title, Card.image_path).where(Card.id == card_id)
+    ).first()
+    if row is None:
+        return None
+    return cast("str | None", row[0]), cast("str | None", row[1])
+
+
 def create_card(
     session: Session,
     board_id: int,
-    title: str,
+    title: str | None,
     description: str | None,
     pos_x: float,
     pos_y: float,
@@ -78,6 +89,8 @@ def create_card(
     color: str | None,
     image_path: str | None,
     *,
+    width: float | None = None,
+    height: float | None = None,
     max_cards: int | None = None,
 ) -> dict[str, object]:
     if max_cards is not None:
@@ -104,6 +117,8 @@ def create_card(
             inactive=inactive,
             color=color,
             z_index=z_index,
+            width=width,
+            height=height,
         )
         .returning(*CARD_RETURNING)
     ).one()
@@ -147,5 +162,6 @@ __all__ = [
     "delete_card",
     "get_card_board_id",
     "get_card_image_path",
+    "get_card_title_and_image",
     "update_card",
 ]

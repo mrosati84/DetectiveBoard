@@ -172,13 +172,23 @@ const CARD_COLORS_SHARED = [
 
 function createSharedCardElement(card) {
     const el = document.createElement('div');
+    const isImageOnly = Boolean(
+        card.image_path &&
+        !(card.title && card.title.trim()) &&
+        !(card.description && card.description.trim())
+    );
     el.className = 'card card-readonly';
     if (card.inactive) el.classList.add('card-inactive');
+    if (isImageOnly) el.classList.add('card-image-only');
     el.style.left = card.pos_x + 'px';
     el.style.top = card.pos_y + 'px';
     if (card.width != null) el.style.width = `${card.width}px`;
     if (card.height != null) {
-        el.style.minHeight = `${card.height}px`;
+        if (isImageOnly) {
+            el.style.height = `${card.height}px`;
+        } else {
+            el.style.minHeight = `${card.height}px`;
+        }
         el.classList.add('has-custom-height');
     }
     el.dataset.id = card.id;
@@ -187,12 +197,15 @@ function createSharedCardElement(card) {
     const colorEntry = CARD_COLORS_SHARED.find(c => c.value === (card.color || '')) || CARD_COLORS_SHARED[0];
     el.style.background = colorEntry.bg;
     if (colorEntry.dark) el.classList.add('card-dark');
+    const titleHtml = card.title && card.title.trim()
+        ? `<div class="card-title">${escHtml(card.title)}</div>`
+        : '';
     el.innerHTML = `
         <div class="card-pin pin-${pinPos}"></div>
         <div class="card-content">
-            <div class="card-title">${escHtml(card.title)}</div>
+            ${titleHtml}
             ${card.description ? `<div class="card-description">${escHtml(card.description)}</div>` : ''}
-            ${card.image_path ? `<img src="${card.image_path}" class="card-image" alt="">` : ''}
+            ${card.image_path ? `<img src="${card.image_path}" class="card-image" alt="" draggable="false">` : ''}
         </div>
     `;
     card.el = el;

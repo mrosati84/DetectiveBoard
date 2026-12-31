@@ -321,13 +321,15 @@ function stripUiState(root) {
     root.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
     root.querySelectorAll('.resizing').forEach(el => el.classList.remove('resizing'));
     root.querySelectorAll('.rotating').forEach(el => el.classList.remove('rotating'));
+    root.querySelectorAll('.card-drop-target').forEach(el => el.classList.remove('card-drop-target'));
     root.querySelectorAll('.resize-handle').forEach(el => el.remove());
     root.querySelectorAll('.rotate-handle').forEach(el => el.remove());
     root.querySelectorAll('.symbol-hit-layer').forEach(el => el.remove());
     root.querySelectorAll('.yarn-hit').forEach(el => el.remove());
     root.querySelectorAll('#cursors-layer, .cursors-layer').forEach(el => el.remove());
     // Hide (not remove) the on-card color buttons so card heights match the board.
-    root.querySelectorAll('.card-colors').forEach(el => { el.style.visibility = 'hidden'; });
+    root.querySelectorAll('.card:not(.card-image-only) .card-colors').forEach(el => { el.style.visibility = 'hidden'; });
+    root.querySelectorAll('.card.card-image-only .card-colors').forEach(el => { el.style.display = 'none'; });
 
     // A note being edited holds a textarea: show its saved content instead.
     root.querySelectorAll('.note-edit-area').forEach(area => {
