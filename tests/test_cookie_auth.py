@@ -12,6 +12,7 @@ import jwt as pyjwt
 import pytest
 from flask.testing import FlaskClient
 from playwright.sync_api import Browser, sync_playwright
+from playwright.sync_api import Response as PlaywrightResponse
 from sqlalchemy import delete, insert, select
 from werkzeug.serving import make_server
 from werkzeug.test import TestResponse
@@ -318,6 +319,88 @@ def test_csrf_blocks_cross_site_and_invalid_origins(client: FlaskClient) -> None
 
 
 # ---------------------------------------------------------------------------
+# Server-side homepage redirect for authenticated users
+# ---------------------------------------------------------------------------
+
+
+def test_home_redirects_authenticated_user_server_side(client: FlaskClient) -> None:
+    anon = client.get("/")
+    assert anon.status_code == 200
+    assert anon.mimetype == "text/html"
+    assert "Cookie" in anon.vary
+
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "redirect_home_user", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    token = extract_auth_cookie(reg)
+
+    authed = client.get("/", headers=auth_cookie_header(token))
+    assert authed.status_code == 302
+    assert authed.headers["Location"] == "/board"
+    assert "no-store" in authed.headers.get("Cache-Control", "")
+    assert "Cookie" in authed.vary
+
+    # Content pages remain readable for authenticated users.
+    guide = client.get("/guides/", headers=auth_cookie_header(token))
+    assert guide.status_code == 200
+
+
+def test_home_renders_for_invalid_expired_revoked_or_deleted_user_cookie(
+    client: FlaskClient,
+) -> None:
+    assert client.get("/", headers=auth_cookie_header("not-a-jwt")).status_code == 200
+
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "stale_home_user", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    token = extract_auth_cookie(reg)
+    user_id = cast("int", reg.get_json()["user"]["id"])
+    secret = cast("str", app.config["SECRET_KEY"])
+
+    expired = pyjwt.encode(
+        {
+            "user_id": user_id,
+            "jti": "expired-home-jti",
+            "exp": datetime.now(UTC) - timedelta(hours=1),
+        },
+        secret,
+        algorithm="HS256",
+    )
+    assert client.get("/", headers=auth_cookie_header(expired)).status_code == 200
+
+    no_jti = pyjwt.encode(
+        {
+            "user_id": user_id,
+            "exp": datetime.now(UTC) + timedelta(hours=1),
+        },
+        secret,
+        algorithm="HS256",
+    )
+    assert client.get("/", headers=auth_cookie_header(no_jti)).status_code == 200
+
+    # Revoke a fresh token and verify / renders 200.
+    login = client.post(
+        "/api/auth/login",
+        json={"username": "stale_home_user", "password": "password123"},
+    )
+    assert login.status_code == 200
+    revoked_token = extract_auth_cookie(login)
+    assert client.post("/api/auth/logout", headers=auth_cookie_header(revoked_token)).status_code == 200
+    assert client.get("/", headers=auth_cookie_header(revoked_token)).status_code == 200
+
+    # Delete user from DB; previously valid token must still render / (200).
+    with db_session() as session:
+        session.execute(delete(User).where(User.id == user_id))
+        session.commit()
+
+    assert client.get("/", headers=auth_cookie_header(token)).status_code == 200
+
+
+# ---------------------------------------------------------------------------
 # Browser E2E: HttpOnly cookie auth without localStorage token
 # ---------------------------------------------------------------------------
 
@@ -385,5 +468,45 @@ def test_browser_login_uses_httponly_cookie_not_localstorage_and_logout_revokes(
         # Old token is now revoked server-side.
         c = app.test_client(use_cookies=False)
         assert c.get("/api/auth/me", headers=auth_cookie_header(old_token)).status_code == 401
+    finally:
+        context.close()
+
+
+def test_browser_authenticated_home_redirects_server_side_without_home_flash(
+    cookie_browser: Browser, cookie_live_server: str
+) -> None:
+    context = cookie_browser.new_context()
+    page = context.new_page()
+    try:
+        # Register via /board so the browser holds a valid HttpOnly session cookie.
+        page.goto(f"{cookie_live_server}/board", wait_until="networkidle")
+        page.click("#auth-logged-out .auth-btn:has-text('Sign up')")
+        page.fill("#register-username", "browser_redirect_user")
+        page.fill("#register-password", "password123")
+        page.click("#register-form button[type='submit']")
+        page.wait_for_selector("#auth-logged-in", state="visible")
+
+        responses: list[tuple[str, int]] = []
+
+        def _on_response(resp: PlaywrightResponse) -> None:
+            if resp.url in (f"{cookie_live_server}/", f"{cookie_live_server}/board"):
+                responses.append((resp.url, resp.status))
+
+        page.on("response", _on_response)
+
+        # Navigating to / while authenticated must immediately 302 to /board.
+        page.goto(f"{cookie_live_server}/", wait_until="networkidle")
+        assert page.url == f"{cookie_live_server}/board"
+        assert page.locator("#auth-logged-in").is_visible()
+        home_statuses = [status for url, status in responses if url == f"{cookie_live_server}/"]
+        assert home_statuses == [302]
+
+        # Logging out should render the homepage normally (200).
+        responses.clear()
+        page.click("#auth-logged-in button:has-text('Log out')")
+        page.wait_for_url(f"{cookie_live_server}/")
+        assert page.locator("#hero-title").is_visible()
+        logout_home_statuses = [status for url, status in responses if url == f"{cookie_live_server}/"]
+        assert logout_home_statuses == [200]
     finally:
         context.close()

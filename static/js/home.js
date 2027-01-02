@@ -9,19 +9,7 @@ const HOME_ACTIONS = {
     'switch-to-login': (e) => { e.preventDefault(); closeRegisterModal(); openLoginModal(); },
 };
 
-document.addEventListener('DOMContentLoaded', async () => {
-    // Already authenticated on the homepage → go straight to the board.
-    // Guides and template pages stay readable for logged-in users.
-    if (window.location.pathname === '/') {
-        try {
-            const res = await fetch('/api/auth/me');
-            if (res.ok) {
-                window.location.href = '/board';
-                return;
-            }
-        } catch (_) {}
-    }
-
+document.addEventListener('DOMContentLoaded', () => {
     initDemoBoards();
 
     document.addEventListener('click', (e) => {

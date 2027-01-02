@@ -16,6 +16,7 @@ from detectiveboard.validation import json_body
 
 __all__ = [
     "AUTH_COOKIE_NAME",
+    "authenticated_user_id",
     "clear_auth_cookie",
     "cookie_secure",
     "create_token",
@@ -88,37 +89,50 @@ def current_user_id() -> int:
     return cast("int", g.user_id)
 
 
+def _resolve_request_user() -> tuple[int | None, str | None]:
+    token = (request.cookies.get(AUTH_COOKIE_NAME) or "").strip()
+    if not token:
+        return None, "Authentication required"
+    try:
+        payload = decode_token(token)
+    except pyjwt.ExpiredSignatureError:
+        return None, "Token expired"
+    except pyjwt.InvalidTokenError:
+        return None, "Invalid token"
+
+    raw_user_id = payload.get("user_id")
+    raw_jti = payload.get("jti")
+    if (
+        isinstance(raw_user_id, bool)
+        or not isinstance(raw_user_id, int)
+        or not isinstance(raw_jti, str)
+        or not raw_jti.strip()
+    ):
+        return None, "Invalid token"
+
+    jti = raw_jti.strip()
+    with db_session() as session:
+        if accounts.is_token_revoked(session, jti):
+            return None, "Token revoked"
+        if accounts.get_user_by_id(session, raw_user_id) is None:
+            return None, "Invalid token"
+
+    return raw_user_id, None
+
+
+def authenticated_user_id() -> int | None:
+    """Return the authenticated user's id for the current request, or ``None``."""
+    user_id, _ = _resolve_request_user()
+    return user_id
+
+
 def require_auth[F: Callable[..., object]](f: F) -> F:
     @wraps(f)
     def decorated(*args: object, **kwargs: object) -> object:
-        token = (request.cookies.get(AUTH_COOKIE_NAME) or "").strip()
-        if not token:
-            return jsonify({"error": "Authentication required"}), 401
-        try:
-            payload = decode_token(token)
-        except pyjwt.ExpiredSignatureError:
-            return jsonify({"error": "Token expired"}), 401
-        except pyjwt.InvalidTokenError:
-            return jsonify({"error": "Invalid token"}), 401
-
-        raw_user_id = payload.get("user_id")
-        raw_jti = payload.get("jti")
-        if (
-            isinstance(raw_user_id, bool)
-            or not isinstance(raw_user_id, int)
-            or not isinstance(raw_jti, str)
-            or not raw_jti.strip()
-        ):
-            return jsonify({"error": "Invalid token"}), 401
-
-        jti = raw_jti.strip()
-        with db_session() as session:
-            if accounts.is_token_revoked(session, jti):
-                return jsonify({"error": "Token revoked"}), 401
-            if accounts.get_user_by_id(session, raw_user_id) is None:
-                return jsonify({"error": "Invalid token"}), 401
-
-        g.user_id = raw_user_id
+        user_id, error = _resolve_request_user()
+        if user_id is None:
+            return jsonify({"error": error}), 401
+        g.user_id = user_id
         return f(*args, **kwargs)
 
     return cast("F", decorated)

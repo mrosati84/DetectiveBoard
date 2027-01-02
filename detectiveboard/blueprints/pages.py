@@ -9,13 +9,16 @@ from flask import (
     abort,
     current_app,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
     send_from_directory,
+    url_for,
 )
 from werkzeug.wrappers.response import Response as WerkzeugResponse
 
+from detectiveboard.auth import authenticated_user_id
 from detectiveboard.config import BASE_DIR
 from detectiveboard.content import HOME_FAQ, ContentPage, indexable_pages
 from detectiveboard.database import db_session
@@ -131,8 +134,15 @@ def web_manifest() -> Response:
 
 
 @bp.route("/")
-def home() -> str:
-    return render_template("home.html", faq=HOME_FAQ)
+def home() -> WerkzeugResponse:
+    if authenticated_user_id() is not None:
+        resp = redirect(url_for("pages.board"), code=302)
+        resp.headers["Cache-Control"] = "no-store"
+        resp.vary.add("Cookie")
+        return resp
+    resp = make_response(render_template("home.html", faq=HOME_FAQ))
+    resp.vary.add("Cookie")
+    return resp
 
 
 @bp.route("/board")
