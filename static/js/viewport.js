@@ -400,6 +400,16 @@ export function initViewportInteractions(options) {
         document.addEventListener('mouseup', onMouseUp);
     });
 
+    // Prevent Linux primary-selection paste on MMB release outside editable fields.
+    board.addEventListener('auxclick', (e) => {
+        if (e.button !== 1) return;
+        const isEditable = e.target instanceof Element &&
+            Boolean(e.target.closest('input, textarea, select, [contenteditable]'));
+        if (!isEditable) {
+            e.preventDefault();
+        }
+    });
+
     // Scroll wheel: pan (two-finger swipe) or zoom (ctrl+scroll / trackpad pinch)
     board.addEventListener('wheel', (e) => {
         e.preventDefault();

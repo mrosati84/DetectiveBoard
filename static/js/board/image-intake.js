@@ -30,10 +30,27 @@ const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif']);
 const GRID_COLUMNS = 3;
 const GRID_GAP = 24;
 
+const MMB_PASTE_SUPPRESS_MS = 250;
+
 let activeImport = null;
 let dragDepth = 0;
 let currentDropTargetEl = null;
+let isMiddleMouseDown = false;
+let lastMiddleMouseTs = -Infinity;
+let lastPasteShortcutTs = -Infinity;
 const lastBoardPointer = { x: 0, y: 0, inside: false };
+
+function isMiddleClickPaste() {
+    const now = performance.now();
+    if (lastPasteShortcutTs >= lastMiddleMouseTs && now - lastPasteShortcutTs < 500) {
+        return false;
+    }
+    return (
+        state.isPanning ||
+        isMiddleMouseDown ||
+        now - lastMiddleMouseTs < MMB_PASTE_SUPPRESS_MS
+    );
+}
 
 function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -795,9 +812,50 @@ export function initImageIntake() {
         lastBoardPointer.inside = false;
     });
 
+    // Track Middle Mouse Button (MMB) pan/click vs explicit Ctrl+V / Cmd+V shortcut
+    // so Linux primary-selection paste triggered by MMB never pastes board items or images.
+    document.addEventListener('mousedown', (e) => {
+        if (e.button === 1) {
+            isMiddleMouseDown = true;
+            lastMiddleMouseTs = performance.now();
+        }
+    }, { capture: true });
+
+    document.addEventListener('mouseup', (e) => {
+        if (e.button === 1) {
+            isMiddleMouseDown = false;
+            lastMiddleMouseTs = performance.now();
+        }
+    }, { capture: true });
+
+    document.addEventListener('auxclick', (e) => {
+        if (e.button === 1) {
+            lastMiddleMouseTs = performance.now();
+            if (!isEditableTarget(e.target)) {
+                e.preventDefault();
+            }
+        }
+    }, { capture: true });
+
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v') {
+            lastPasteShortcutTs = performance.now();
+            isMiddleMouseDown = false;
+        }
+    }, { capture: true });
+
+    window.addEventListener('blur', () => {
+        isMiddleMouseDown = false;
+    });
+
     // Global paste handler for clipboard images / screenshots and copied board elements.
     document.addEventListener('paste', (e) => {
         if (!state.currentUser || !state.currentBoardId) return;
+
+        if (isMiddleClickPaste() && !isEditableTarget(e.target) && !isEditableTarget(document.activeElement)) {
+            e.preventDefault();
+            return;
+        }
 
         const files = extractClipboardImageFiles(e.clipboardData);
         if (files.length === 0) {

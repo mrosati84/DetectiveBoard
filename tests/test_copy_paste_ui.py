@@ -411,3 +411,54 @@ def test_copy_paste_does_not_interfere_with_note_editing_or_image_paste(
         assert "Ctrl + V" in help_text
     finally:
         page.context.close()
+
+
+def test_middle_mouse_button_pan_and_click_never_triggers_paste(
+    browser: Browser, live_server: str, client: Any, upload_dir: Path
+) -> None:
+    seed = _seed_boards(client)
+    page = _open_board_by_name(browser, live_server, seed["token"], "Board A")
+    try:
+        page.wait_for_selector(f'.card[data-id="{seed["card_2"]["id"]}"]')
+        _select_items_by_id(page, [seed["card_2"]["id"]], [], [])
+        page.keyboard.press("Control+c")
+        expect(page.locator(".card")).to_have_count(3)
+
+        # MMB click on board must not trigger paste (even if Linux fires paste right after).
+        page.mouse.click(640, 400, button="middle")
+        page.evaluate(
+            """() => {
+                const evt = new ClipboardEvent('paste', {
+                    clipboardData: new DataTransfer(),
+                    bubbles: true,
+                    cancelable: true,
+                });
+                document.dispatchEvent(evt);
+            }"""
+        )
+        page.wait_for_timeout(150)
+        expect(page.locator(".card")).to_have_count(3)
+
+        # MMB drag-pan on board must not trigger paste either.
+        page.mouse.move(640, 400)
+        page.mouse.down(button="middle")
+        page.mouse.move(760, 460)
+        page.mouse.up(button="middle")
+        page.evaluate(
+            """() => {
+                const evt = new ClipboardEvent('paste', {
+                    clipboardData: new DataTransfer(),
+                    bubbles: true,
+                    cancelable: true,
+                });
+                document.dispatchEvent(evt);
+            }"""
+        )
+        page.wait_for_timeout(150)
+        expect(page.locator(".card")).to_have_count(3)
+
+        # Explicit Ctrl+V immediately after MMB pan still pastes normally.
+        page.keyboard.press("Control+v")
+        expect(page.locator(".card")).to_have_count(4)
+    finally:
+        page.context.close()
