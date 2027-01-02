@@ -26,6 +26,7 @@ const BOARD_EVENTS = [
     'symbol:rotate',
     'items:drag',
     'items:positions',
+    'items:pasted',
     'presence:update',
     'cursor:move',
     'cursor:remove',

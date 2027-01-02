@@ -1,7 +1,7 @@
 // Real-time board sync, toasts, live cursors, and online presence bar.
 
 import { state, updateEmptyBoardState } from './state.js';
-import { viewport } from '../viewport.js';
+import { viewport, updateFitButtonState } from '../viewport.js';
 import { realtime } from '../realtime.js';
 import {
     getItemZIndex,
@@ -480,6 +480,61 @@ export function initRealtimeSync() {
         },
         'items:positions': (payload) => {
             applyRemoteBatchPositions(payload);
+        },
+        'items:pasted': (payload) => {
+            if (!payload || payload.board_id !== state.currentBoardId) return;
+            const incoming = [];
+            if (Array.isArray(payload.cards)) {
+                payload.cards.forEach(card => {
+                    if (card && card.id != null && !state.cards.some(c => c.id === card.id)) {
+                        incoming.push({ kind: 'card', item: card });
+                    }
+                });
+            }
+            if (Array.isArray(payload.notes)) {
+                payload.notes.forEach(note => {
+                    if (note && note.id != null && !state.notes.some(n => n.id === note.id)) {
+                        incoming.push({ kind: 'note', item: note });
+                    }
+                });
+            }
+            if (Array.isArray(payload.symbols)) {
+                payload.symbols.forEach(symbol => {
+                    if (symbol && symbol.id != null && !state.symbols.some(s => s.id === symbol.id)) {
+                        incoming.push({ kind: 'symbol', item: symbol });
+                    }
+                });
+            }
+            incoming.sort((a, b) => compareStackEntries(
+                getItemZIndex(a.item), a.kind, a.item.id,
+                getItemZIndex(b.item), b.kind, b.item.id
+            ));
+            incoming.forEach(entry => {
+                if (entry.kind === 'card') {
+                    addCard(entry.item);
+                } else if (entry.kind === 'note') {
+                    addNote(entry.item);
+                } else {
+                    addSymbol(entry.item);
+                }
+            });
+            if (Array.isArray(payload.connections)) {
+                payload.connections.forEach(conn => {
+                    if (!conn || conn.card_id_1 == null || conn.card_id_2 == null) return;
+                    if (
+                        state.connections.some(c => c.id === conn.id) ||
+                        areConnected(conn.card_id_1, conn.card_id_2)
+                    ) {
+                        return;
+                    }
+                    state.connections.push(conn);
+                });
+            }
+            renderConnections();
+            updateEmptyBoardState();
+            updateToolbar();
+            updateExportButton();
+            updateFitButtonState();
         },
         'presence:update': (payload) => {
             if (!payload || payload.board_id !== state.currentBoardId) return;

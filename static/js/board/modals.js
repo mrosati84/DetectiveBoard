@@ -12,6 +12,7 @@ import { clearPresenceBar, clearRemoteCursors } from './realtime-sync.js';
 import { closeMenu, loadBoards, clearBoard } from '../board.js';
 import { showConfirm } from './confirm.js';
 import { showToast } from './toast.js';
+import { clearClipboard } from './clipboard.js';
 
 export { showConfirm };
 
@@ -46,6 +47,7 @@ export function onLoggedIn() {
 
 export function onLoggedOut() {
     realtime.disconnect();
+    clearClipboard();
     state.currentUser = null;
     document.getElementById('auth-logged-out').hidden = false;
     document.getElementById('auth-logged-in').hidden = true;
@@ -108,6 +110,7 @@ export async function handleRegister(e) {
 
 export async function logout() {
     realtime.disconnect();
+    clearClipboard();
     clearNotifications();
     clearPresenceBar();
     clearRemoteCursors();
