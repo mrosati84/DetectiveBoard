@@ -14,6 +14,8 @@ import { renderConnections } from './yarn.js';
 import { handleUnauthorized } from './modals.js';
 import { syncEditPanelWithCard } from './realtime-sync.js';
 import { showToast } from './toast.js';
+import { isConfirmOpen } from './confirm.js';
+import { hasClipboardItems, pasteFromClipboard } from './clipboard.js';
 
 export const MAX_MULTI_DROP_FILES = 10;
 
@@ -793,12 +795,19 @@ export function initImageIntake() {
         lastBoardPointer.inside = false;
     });
 
-    // Global paste handler for clipboard images / screenshots.
+    // Global paste handler for clipboard images / screenshots and copied board elements.
     document.addEventListener('paste', (e) => {
         if (!state.currentUser || !state.currentBoardId) return;
 
         const files = extractClipboardImageFiles(e.clipboardData);
-        if (files.length === 0) return;
+        if (files.length === 0) {
+            if (isConfirmOpen() || isAnyModalOpen()) return;
+            if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+            if (!hasClipboardItems()) return;
+            e.preventDefault();
+            pasteFromClipboard();
+            return;
+        }
 
         const createModal = document.getElementById('modal-overlay');
         if (createModal && createModal.classList.contains('open')) {

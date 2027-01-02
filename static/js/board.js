@@ -56,6 +56,7 @@ import {
     deleteSelected,
     deleteEditingCard,
 } from './board/selection.js';
+import { copySelectedItems } from './board/clipboard.js';
 import {
     initMarqueeSelection,
     cancelMarqueeSelection,
@@ -292,6 +293,30 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
+            const hasOpenModal = Boolean(
+                isConfirmOpen() ||
+                document.querySelector('.modal-overlay.open') ||
+                document.getElementById('edit-panel')?.classList.contains('open')
+            );
+            const hasTextSelection = Boolean(window.getSelection && window.getSelection().toString().length > 0);
+            const hasBoardSelection = (
+                state.selectedCardIds.size + state.selectedNoteIds.size + state.selectedSymbolIds.size
+            ) > 0;
+            if (
+                state.currentUser &&
+                state.currentBoardId &&
+                !hasOpenModal &&
+                !hasTextSelection &&
+                hasBoardSelection &&
+                !isEditableTarget(e.target) &&
+                !isEditableTarget(document.activeElement)
+            ) {
+                e.preventDefault();
+                copySelectedItems();
+            }
+            return;
+        }
         if (e.key === 'Delete' || e.key === 'Del' || e.key === 'Backspace') {
             if (isConfirmOpen() || isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
                 return;
